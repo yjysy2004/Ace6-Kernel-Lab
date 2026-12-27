@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.img
+*.ko
+*.pem
+*.key
+*.zip
+*.tar.gz
+Image
+out/
+reports/
+common/

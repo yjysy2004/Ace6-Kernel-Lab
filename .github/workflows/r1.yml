@@ -1,0 +1,66 @@
+name: Ace6 R1 — kernel and dual Recovery ABI
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ace6-r1-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      JOBS: '3'
+      OPENBLAS_NUM_THREADS: '1'
+      PYTHONDONTWRITEBYTECODE: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare LLVM 18 and dependencies
+        run: |
+          echo "WORK=$RUNNER_TEMP/ace6-r1" >> "$GITHUB_ENV"
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            build-essential clang-18 lld-18 llvm-18 llvm-18-tools flex bison bc libelf-dev \
+            libssl-dev libzstd-dev zlib1g-dev pahole python3-numpy python3-lz4 python3-pyelftools
+          /usr/bin/python3 -c 'import numpy, lz4.block, elftools'
+          df -h "$RUNNER_TEMP"
+      - name: Check inputs, build HMBIRD and link ARM64 Image
+        run: |
+          export PATH="/usr/lib/llvm-18/bin:/usr/bin:$PATH"
+          bash baseline/build.sh ci-compile
+      - name: Check boot, stock Recovery, Aera Recovery and stock ABI
+        run: |
+          rc=0
+          /usr/bin/python3 baseline/check_abi.py "$WORK/out/arch/arm64/boot/Image" > "$WORK/reports/image-abi.json" || rc=$?
+          /usr/bin/python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import os, json, pathlib
+          doc=json.loads((pathlib.Path(os.environ['WORK'])/'reports/image-abi.json').read_text())
+          print('### Offline ABI checks — not a flash approval\n\n|Profile|Matched|Missing|Changed|\n|---|---:|---:|---:|')
+          for name, row in doc.items():
+              if isinstance(row,dict):
+                  print(f"|{name}|{row['equal']}/{row['total']}|{len(row['missing'])}|{len(row['changed'])}|")
+          print('\nPhysical boot and both recovery tests are still required.')
+          PY
+          exit "$rc"
+      - name: Upload build logs and compatibility report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ace6-r1-diagnostics
+          path: ${{ runner.temp }}/ace6-r1/reports/
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Retain lab Image only if every check passed
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ace6-r1-lab-not-for-flashing
+          path: ${{ runner.temp }}/ace6-r1/out/arch/arm64/boot/Image
+          retention-days: 7
+          if-no-files-found: error
