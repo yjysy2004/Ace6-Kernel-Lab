@@ -8,13 +8,11 @@ import re
 import sys
 
 HERE = Path(__file__).resolve().parent
-DAILY = ('droidspaces', 'ntsync', 'storage')
+DAILY = ('droidspaces', 'ntsync', 'storage', 'legacy')
 ROOT = ('finasu',)
-PROFILES = {'control': (), 'containers': ('droidspaces',), 'games': ('ntsync',), 'desktop': DAILY + ('desktop',),
+PROFILES = {'control': (), 'containers': ('droidspaces',), 'games': ('ntsync',),
             'storage': ('storage',), 'daily': DAILY, 'daily-nas': DAILY + ('nas',),
-            'daily-root': DAILY + ROOT, 'desktop-root': DAILY + ('desktop',) + ROOT,
-            'daily-nas-root': DAILY + ('nas',) + ROOT,
-            'full-root': DAILY + ('desktop', 'nas') + ROOT}
+            'daily-root': DAILY + ROOT, 'full-root': DAILY + ('nas',) + ROOT}
 REQUIRED = ('HMBIRD_SCHED ARM64_4K_PAGES IKCONFIG MODULE_SIG MODULE_SIG_PROTECT MODVERSIONS '
             'CFI_CLANG TRIM_UNUSED_KSYMS SECURITY_SELINUX GKI_DYNAMIC_TASK_STRUCT_SIZE '
             'USB_CONFIGFS_F_FS USB_F_FS USB_DWC3 BLK_DEV_DM DM_USER DM_SNAPSHOT DM_VERITY '

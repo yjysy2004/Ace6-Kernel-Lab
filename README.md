@@ -8,15 +8,15 @@ PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Ima
 
 | profile | 编译目标 |
 |---|---|
-| `daily-root` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS，加 FinaSU 2.2.1 与 SUSFS Inline 全功能 |
-| `full-root` | daily-root 加 USER_NS、tmpfs ACL/xattr 和 SMB 客户端 |
-| `desktop-root` | daily-root 加 USER_NS、tmpfs ACL/xattr |
-| `daily-nas-root` | daily-root 加 SMB 2.1/3 客户端，禁用 SMB1/2.0 |
-| `daily` / `desktop` / `daily-nas` | 对应的非 root 对照档 |
+| `daily-root` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS、旧 AK3 的 USER_NS/tmpfs/netfilter 配置，加 FinaSU 2.2.1 与 SUSFS Inline 全功能 |
+| `full-root` | daily-root 加 SMB 2.1/3 客户端，禁用 SMB1/2.0 |
+| `daily` / `daily-nas` | 对应的非 root 对照档（不含 FinaSU） |
 | `containers` / `games` / `storage` | 只加基础容器 / NTSYNC / NTFS3 与 SquashFS |
 | `control` | 不启用新功能，用于排查 R2 构建流程 |
 
 构建检查 `olddefconfig` 与最终 Image 中的 IKCONFIG，另查任务布局。root 档把锁定的 FinaSU v2.2.1 完整 Git 历史克隆到 `$WORK/FinaSU`（不是浅克隆），核对提交后软链为 `drivers/kernelsu`；同时应用仓库内锁定的 SUSFS 2.4.0 内核补丁、`fs/susfs.c` 与头文件。Kbuild 使用 `KSU_REQUIRE_PREINIT=1`，预初始化 runner 依赖 `CONFIG_HEADERS_INSTALL=y`。管理器证书使用已验签官方 APK 的 716 字节 DER 和摘要注入。SUSFS 的全部子功能启用，后端为 SUSFS Inline。预编译通用 LKM、容器外置补丁模块、用户态工具均不会自动装入。
+
+旧 AK3 相比此前 R2 实际开启的 7 项配置现在已并入默认 `daily`/`daily-root`：`USER_NS`、`TMPFS_POSIX_ACL`、`TMPFS_XATTR`、`NETFILTER_XT_MATCH_RECENT`、`NETFILTER_XT_TARGET_LOG`、`NF_LOG_IPV6`、`NF_LOG_SYSLOG`；原来重复的 `desktop` 及独立 compat 档不再单独列出。旧包的 `MQ_IOSCHED_ADIOS=m` 在源码树没有实现且包内没有模块，不加入。
 
 构建不会自动装入管理器 APK，也不改系统分区；测试者需自行安装已验签官方 `FinaSU_v2.2.1_33463-release.apk`（不在仓库内）。root 档的内建驱动会改变 KSU 专属 SELinux 域的行为并包含隐藏组件，这是上游内建路径，已按 master 的要求启用；详见 [功能对照](<R2-FEATURES.md>)。不要同时加载旧的外置 `kernelsu`、`droidspaces_core` 或旧 SUSFS 模块。若更新 FinaSU，签名变更需重新核查管理器证书摘要与长度；SUSFS 需按 FinaSU 的合同重新校验。
 
