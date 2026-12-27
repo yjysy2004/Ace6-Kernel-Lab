@@ -21,7 +21,7 @@ export KBUILD_BUILD_USER=ace6 KBUILD_BUILD_HOST=r1-lab
 (cd "$HERE" && sha256sum -c inputs.sha256)
 python3 "$HERE/test_abi.py" -v
 if [[ $MODE == verify ]]; then
-  git -C "$SRC" apply --reverse --check "$HERE/zone-mark.patch" "$HERE/fengchi-ace6.patch"
+  python3 "$HERE/check_sources.py" "$SRC"
   python3 "$HERE/check_objects.py" "$OUT"
   exit 0
 fi
@@ -30,7 +30,9 @@ if [[ -e /sys/class/power_supply/battery || -d /storage/emulated/0 ]]; then
   [[ $JOBS == 1 ]] || { echo 'Mobile builds require JOBS=1.' >&2; exit 65; }
   python3 "$HERE/guard.py" --check
 fi
+state=$(sha256sum "$HERE/inputs.sha256" | cut -d' ' -f1)
 if [[ ! -d $SRC ]]; then
+  [[ ! -e $OUT ]] || { echo 'Choose a fresh WORK: output directory already exists' >&2; exit 65; }
   ARCHIVE=${ARCHIVE:-$WORK/ace6-$REV.tar.gz}
   if [[ ! -f $ARCHIVE ]]; then
     curl -q -fLSs --retry 2 --connect-timeout 30 --max-time 2400 "https://codeload.github.com/OnePlusOSS/android_kernel_common_oneplus_sm8750/tar.gz/$REV" -o "$ARCHIVE"
@@ -38,26 +40,37 @@ if [[ ! -d $SRC ]]; then
   printf '%s  %s\n' "$SHA" "$ARCHIVE" | sha256sum -c -
   mkdir "$SRC"
   tar --no-same-owner -xzf "$ARCHIVE" --strip-components=1 -C "$SRC"
-  git -C "$SRC" apply --check "$HERE/fengchi-ace6.patch" "$HERE/zone-mark.patch"
-  git -C "$SRC" apply --whitespace=nowarn "$HERE/fengchi-ace6.patch" "$HERE/zone-mark.patch"
+  for patch in fengchi-ace6 zone-mark ack-exports ack-io-locks ack-memory; do
+    git -C "$SRC" apply --check "$HERE/$patch.patch"
+    git -C "$SRC" apply --whitespace=nowarn "$HERE/$patch.patch"
+  done
+  printf '%s\n' "$state" > "$WORK/r11.inputs"
 else
-  git -C "$SRC" apply --reverse --check "$HERE/zone-mark.patch" "$HERE/fengchi-ace6.patch"
+  [[ -f $WORK/r11.inputs && $(<"$WORK/r11.inputs") == "$state" ]] || {
+    echo 'Old or unknown tree. Use a fresh WORK for R1.1.' >&2; exit 65;
+  }
 fi
+python3 "$HERE/check_sources.py" "$SRC" | tee "$LOG/source-coverage.json"
 mkdir -p "$OUT"
 if [[ ! -e $OUT/.config ]]; then
   cp "$HERE/stock.config" "$OUT/.config"
-  "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION '-android15-8-ace6-r1-lab-4k'
+  "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION '-android15-8-ace6-r1.1-lab-4k'
   cut -f1 "$HERE/stock-exports.tsv" > "$OUT/abi_symbollist.raw"
 fi
 cut -f1 "$HERE/stock-exports.tsv" | cmp - "$OUT/abi_symbollist.raw"
-kmake() { python3 "$HERE/guard.py" nice -n 15 make -C "$SRC" O="$OUT" ARCH=arm64 LLVM=1 -j"$JOBS" "$@"; }
+cc_args=()
+if [[ ${USE_CCACHE:-0} == 1 ]]; then
+  ccache --version
+  cc_args=('CC=ccache clang')
+fi
+kmake() { python3 "$HERE/guard.py" nice -n 15 make -C "$SRC" O="$OUT" ARCH=arm64 LLVM=1 "${cc_args[@]}" -j"$JOBS" "$@"; }
 clang --version | tee "$LOG/toolchain.txt"
 kmake olddefconfig
 for opt in ARM64_4K_PAGES HMBIRD_SCHED ANDROID_VENDOR_HOOKS CFI_CLANG MODVERSIONS MODULE_SIG MODULE_SIG_PROTECT TRIM_UNUSED_KSYMS SECURITY_SELINUX DEBUG_INFO_BTF; do
   grep -Fxq "CONFIG_${opt}=y" "$OUT/.config" || { echo "missing $opt" >&2; exit 66; }
 done
 grep -Fxq 'CONFIG_UNUSED_KSYMS_WHITELIST="abi_symbollist.raw"' "$OUT/.config"
-grep -Fxq 'CONFIG_LOCALVERSION="-android15-8-ace6-r1-lab-4k"' "$OUT/.config"
+grep -Fxq 'CONFIG_LOCALVERSION="-android15-8-ace6-r1.1-lab-4k"' "$OUT/.config"
 if grep -Eq '^CONFIG_(KSU|KSU_SUSFS|CFI_PERMISSIVE)=[ym]' "$OUT/.config"; then exit 67; fi
 "$SRC/scripts/diffconfig" "$HERE/stock.config" "$OUT/.config" > "$LOG/config-delta.txt"
 kmake drivers/android/vendor_hooks.o mm/vmscan.o kernel/sched/core.o kernel/sched/build_policy.o 2>&1 | tee "$LOG/objects.log"
@@ -66,8 +79,8 @@ if [[ $MODE == image || $MODE == ci-compile ]]; then
   kmake Image 2>&1 | tee "$LOG/image.log"
   img="$OUT/arch/arm64/boot/Image"
   test -s "$img"
-  sha256sum "$img" | tee "$LOG/image.sha256"
-  # Actions runs check_abi.py in its own required step before retaining the image.
+  (cd "$(dirname "$img")" && sha256sum Image) | tee "$LOG/image.sha256"
+  # CI retains a diagnostic copy; the two independent gates still fail closed.
   if [[ $MODE == ci-compile ]]; then exit 0; fi
   # 2: missing scanned dependency; 1: wider stock mismatch. Neither is a release.
   python3 "$HERE/check_abi.py" "$img" | tee "$LOG/image-abi.json"

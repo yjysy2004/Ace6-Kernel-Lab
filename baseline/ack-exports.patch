@@ -1,0 +1,157 @@
+diff --git a/drivers/ufs/core/ufs-mcq.c b/drivers/ufs/core/ufs-mcq.c
+--- a/drivers/ufs/core/ufs-mcq.c
++++ b/drivers/ufs/core/ufs-mcq.c
+@@ -301,17 +301,18 @@
+ 	hwq->cq_head_slot = hwq->cq_tail_slot;
+ 	spin_unlock_irqrestore(&hwq->cq_lock, flags);
+ }
+ 
+-unsigned long ufshcd_mcq_poll_cqe_lock(struct ufs_hba *hba,
+-				       struct ufs_hw_queue *hwq)
++unsigned long ufshcd_mcq_poll_n_cqe_lock(struct ufs_hba *hba,
++					 struct ufs_hw_queue *hwq,
++					 unsigned int max_compl)
+ {
+ 	unsigned long completed_reqs = 0;
+ 	unsigned long flags;
+ 
+ 	spin_lock_irqsave(&hwq->cq_lock, flags);
+ 	ufshcd_mcq_update_cq_tail_slot(hwq);
+-	while (!ufshcd_mcq_is_cq_empty(hwq)) {
++	while (!ufshcd_mcq_is_cq_empty(hwq) && completed_reqs < max_compl) {
+ 		ufshcd_mcq_process_cqe(hba, hwq);
+ 		ufshcd_mcq_inc_cq_head_slot(hwq);
+ 		completed_reqs++;
+ 	}
+@@ -320,8 +321,15 @@
+ 		ufshcd_mcq_update_cq_head(hwq);
+ 	spin_unlock_irqrestore(&hwq->cq_lock, flags);
+ 
+ 	return completed_reqs;
++}
++EXPORT_SYMBOL_GPL(ufshcd_mcq_poll_n_cqe_lock);
++
++unsigned long ufshcd_mcq_poll_cqe_lock(struct ufs_hba *hba,
++				       struct ufs_hw_queue *hwq)
++{
++	return ufshcd_mcq_poll_n_cqe_lock(hba, hwq, hwq->max_entries);
+ }
+ EXPORT_SYMBOL_GPL(ufshcd_mcq_poll_cqe_lock);
+ 
+ void ufshcd_mcq_make_queues_operational(struct ufs_hba *hba)
+diff --git a/fs/inode.c b/fs/inode.c
+--- a/fs/inode.c
++++ b/fs/inode.c
+@@ -484,8 +484,9 @@
+ void inode_add_lru(struct inode *inode)
+ {
+ 	__inode_add_lru(inode, false);
+ }
++EXPORT_SYMBOL(inode_add_lru);
+ 
+ static void inode_lru_list_del(struct inode *inode)
+ {
+ 	if (list_lru_del(&inode->i_sb->s_inode_lru, &inode->i_lru))
+diff --git a/include/ufs/ufshcd.h b/include/ufs/ufshcd.h
+--- a/include/ufs/ufshcd.h
++++ b/include/ufs/ufshcd.h
+@@ -1320,8 +1320,12 @@
+ void ufshcd_schedule_eh_work(struct ufs_hba *hba);
+ void ufshcd_mcq_config_mac(struct ufs_hba *hba, u32 max_active_cmds);
+ u32 ufshcd_mcq_read_cqis(struct ufs_hba *hba, int i);
+ void ufshcd_mcq_write_cqis(struct ufs_hba *hba, u32 val, int i);
++#define HAVE_UFSHCD_MCQ_POLL_N_CQE_LOCK
++unsigned long ufshcd_mcq_poll_n_cqe_lock(struct ufs_hba *hba,
++					 struct ufs_hw_queue *hwq,
++					 unsigned int max_compl);
+ unsigned long ufshcd_mcq_poll_cqe_lock(struct ufs_hba *hba,
+ 					 struct ufs_hw_queue *hwq);
+ void ufshcd_mcq_make_queues_operational(struct ufs_hba *hba);
+ void ufshcd_mcq_enable_esi(struct ufs_hba *hba);
+diff --git a/mm/filemap.c b/mm/filemap.c
+--- a/mm/filemap.c
++++ b/mm/filemap.c
+@@ -249,8 +249,9 @@
+ 	trace_mm_filemap_delete_from_page_cache(folio);
+ 	filemap_unaccount_folio(mapping, folio);
+ 	page_cache_delete(mapping, folio, shadow);
+ }
++EXPORT_SYMBOL(__filemap_remove_folio);
+ 
+ void filemap_free_folio(struct address_space *mapping, struct folio *folio)
+ {
+ 	void (*free_folio)(struct folio *);
+diff --git a/mm/internal.h b/mm/internal.h
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -454,8 +454,10 @@
+  * in mm/vmscan.c:
+  */
+ bool isolate_lru_page(struct page *page);
+ bool folio_isolate_lru(struct folio *folio);
++void prep_new_page(struct page *page, unsigned int order, gfp_t gfp_flags,
++		   unsigned int alloc_flags);
+ void putback_lru_page(struct page *page);
+ void folio_putback_lru(struct folio *folio);
+ extern void reclaim_throttle(pg_data_t *pgdat, enum vmscan_throttle_state reason);
+ 
+diff --git a/mm/memcontrol.c b/mm/memcontrol.c
+--- a/mm/memcontrol.c
++++ b/mm/memcontrol.c
+@@ -1253,8 +1253,9 @@
+ 		css_put(&prev->css);
+ 
+ 	return memcg;
+ }
++EXPORT_SYMBOL_GPL(mem_cgroup_iter);
+ 
+ /**
+  * mem_cgroup_iter_break - abort a hierarchy walk prematurely
+  * @root: hierarchy root
+diff --git a/mm/page_alloc.c b/mm/page_alloc.c
+--- a/mm/page_alloc.c
++++ b/mm/page_alloc.c
+@@ -1697,9 +1697,9 @@
+ 	set_page_owner(page, order, gfp_flags);
+ 	page_table_check_alloc(page, order);
+ }
+ 
+-static void prep_new_page(struct page *page, unsigned int order, gfp_t gfp_flags,
++void prep_new_page(struct page *page, unsigned int order, gfp_t gfp_flags,
+ 							unsigned int alloc_flags)
+ {
+ 	post_alloc_hook(page, order, gfp_flags);
+ 
+@@ -1717,8 +1717,9 @@
+ 	else
+ 		clear_page_pfmemalloc(page);
+ 	trace_android_vh_test_clear_look_around_ref(page);
+ }
++EXPORT_SYMBOL_GPL(prep_new_page);
+ 
+ #ifdef CONFIG_TRANSPARENT_HUGEPAGE
+ void prep_new_hpage(struct page *page, gfp_t gfp_flags, unsigned int alloc_flags)
+ {
+diff --git a/mm/vmscan.c b/mm/vmscan.c
+--- a/mm/vmscan.c
++++ b/mm/vmscan.c
+@@ -2538,8 +2538,9 @@
+ 	}
+ 
+ 	return ret;
+ }
++EXPORT_SYMBOL_GPL(folio_isolate_lru);
+ 
+ /*
+  * A direct reclaimer may isolate SWAP_CLUSTER_MAX pages from the LRU list and
+  * then get rescheduled. When there are massive number of tasks doing page
+@@ -7373,8 +7374,9 @@
+ 	set_task_reclaim_state(current, NULL);
+ 
+ 	return nr_reclaimed;
+ }
++EXPORT_SYMBOL_GPL(try_to_free_pages);
+ 
+ #ifdef CONFIG_MEMCG
+ 
+ /* Only used by soft limit reclaim. Do not reuse for anything else. */

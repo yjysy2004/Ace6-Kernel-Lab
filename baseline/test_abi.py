@@ -29,6 +29,13 @@ class AuditTests(unittest.TestCase):
             self.assertIn(HOOK, r[path]['changed'])
         self.assertFalse(r['early_match'])
 
+    def test_unscanned_symbol_still_blocks_full_gate(self):
+        self.stock.pop('vendor_data_pad')
+        r = report(self.stock)
+        self.assertTrue(r['early_match'])
+        self.assertFalse(r['stock_match'] or r['flash_approved'])
+        self.assertEqual(r['stock']['missing'], ['vendor_data_pad'])
+
     def test_distinct_recovery_paths(self):
         common=load('recovery-list.tsv')
         oem=load('stock-rec.tsv'); aera=load('aera-rec.tsv')
