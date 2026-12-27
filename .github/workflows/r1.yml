@@ -9,11 +9,11 @@ on:
         default: check
         options: [check, update-finasu, update-fengchi, update-oneplus, build]
       profile:
-        description: '功能组合（仅 build 生效；均为不可刷实验镜像）'
+        description: '功能组合（仅 build 生效；root 档内建 FinaSU 2.2.1 与完整 SUSFS）'
         type: choice
         required: false
-        default: daily
-        options: [daily, containers, games, storage, desktop, daily-nas, control]
+        default: daily-root
+        options: [daily-root, full-root, desktop-root, daily-nas-root, daily, desktop, daily-nas, containers, games, storage, control]
 permissions:
   contents: read
 concurrency:
@@ -50,7 +50,7 @@ jobs:
     timeout-minutes: 150
     env:
       JOBS: '3'
-      PROFILE: ${{ inputs.profile || 'daily' }}
+      PROFILE: ${{ inputs.profile || 'daily-root' }}
       USE_CCACHE: '1'
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPILERCHECK: content
@@ -78,7 +78,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ace6-ccache
-          key: ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-${{ env.PROFILE }}-${{ hashFiles('baseline/*.patch', 'baseline/*.config', 'baseline/build.sh', 'baseline/features.py', 'baseline/upstream.lock.json') }}
+          key: ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-${{ env.PROFILE }}-${{ hashFiles('baseline/*.patch', 'baseline/*.config', 'baseline/build.sh', 'baseline/features.py', 'baseline/upstream.lock.json', 'baseline/susfs/**') }}
           restore-keys: |
             ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-
       - name: Check inputs, build HMBIRD and link ARM64 Image

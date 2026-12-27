@@ -9,14 +9,20 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 DAILY = ('droidspaces', 'ntsync', 'storage')
+ROOT = ('finasu',)
 PROFILES = {'control': (), 'containers': ('droidspaces',), 'games': ('ntsync',), 'desktop': DAILY + ('desktop',),
-            'storage': ('storage',), 'daily': DAILY, 'daily-nas': DAILY + ('nas',)}
+            'storage': ('storage',), 'daily': DAILY, 'daily-nas': DAILY + ('nas',),
+            'daily-root': DAILY + ROOT, 'desktop-root': DAILY + ('desktop',) + ROOT,
+            'daily-nas-root': DAILY + ('nas',) + ROOT,
+            'full-root': DAILY + ('desktop', 'nas') + ROOT}
 REQUIRED = ('HMBIRD_SCHED ARM64_4K_PAGES IKCONFIG MODULE_SIG MODULE_SIG_PROTECT MODVERSIONS '
             'CFI_CLANG TRIM_UNUSED_KSYMS SECURITY_SELINUX GKI_DYNAMIC_TASK_STRUCT_SIZE '
             'USB_CONFIGFS_F_FS USB_F_FS USB_DWC3 BLK_DEV_DM DM_USER DM_SNAPSHOT DM_VERITY '
             'SCSI_UFSHCD F2FS_FS EXT4_FS EROFS_FS DEBUG_INFO_BTF').split()
 CONTAINER = ('NAMESPACES NET_NS PID_NS UTS_NS IPC_NS SYSVIPC POSIX_MQUEUE DEVTMPFS CGROUPS '
              'TMPFS OVERLAY_FS VETH BRIDGE NF_NAT BINFMT_MISC BLK_DEV_LOOP').split()
+FINASU = ('KSU KSU_SUSFS KSU_HOOK_SUSFS_INLINE KPROBES KALLSYMS_ALL EXT4_FS HEADERS_INSTALL '
+          'THREAD_INFO_IN_TASK COMPAT').split()
 
 
 def parse(text):
@@ -68,10 +74,14 @@ def report(profile, text):
         expected.update(dict.fromkeys(CONTAINER, 'y'))
     if 'ntsync' in features:
         expected['COMPAT'] = 'y'
+    if 'finasu' in features:
+        expected.update(dict.fromkeys(FINASU, 'y'))
     expected.update(requested(profile))
     for option in ('SYSVIPC','PID_NS','IPC_NS','POSIX_MQUEUE','NTSYNC','NTFS3_FS','SQUASHFS','CIFS','USER_NS'):
         expected.setdefault(option, 'n')
-    expected.update(KSU='n', KSU_SUSFS='n', CFI_PERMISSIVE='n', DEVTMPFS_MOUNT='n',
+    if 'finasu' not in features:
+        expected.update(KSU='n', KSU_SUSFS='n', KSU_HOOK_SUSFS_INLINE='n')
+    expected.update(CFI_PERMISSIVE='n', DEVTMPFS_MOUNT='n', KSU_HOOK_TRACEPOINT='n',
                     GKI_TASK_STRUCT_VENDOR_SIZE_MAX='1024', LOCALVERSION_AUTO='n',
                     LOCALVERSION=f'"-android15-8-ace6-r2-{profile}-4k"')
     diff = {k: [v, actual.get(k, 'n')] for k,v in expected.items() if actual.get(k,'n') != v}

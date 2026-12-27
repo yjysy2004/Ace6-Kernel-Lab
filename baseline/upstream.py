@@ -146,13 +146,17 @@ def candidate(lock, src, new):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('mode', choices=['pins','check']+['update-'+s for s in TARGETS])
+    parser.add_argument('mode', choices=['pins','finasu-pins','check']+['update-'+s for s in TARGETS])
     parser.add_argument('--out', type=Path)
     args = parser.parse_args()
     lock = json.loads((HERE/LOCK).read_text())
     validate(lock)
     if args.mode == 'pins':
         print(lock['oneplus']['ref'], lock['oneplus']['sha256'])
+        return 0
+    if args.mode == 'finasu-pins':
+        f = lock['finasu']
+        print(f['ref'], f['tag'], f['signer_sha256'])
         return 0
     target = args.mode.removeprefix('update-')
     if target != 'check':

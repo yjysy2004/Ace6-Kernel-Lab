@@ -1,22 +1,24 @@
 # OnePlus Ace 6 · R2 可选功能实验分支
 
-PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；不增加第三方 Root 或修改厂商分区。
+PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；root 档内建 FinaSU 2.2.1 与完整 SUSFS，非 root 档不启用；不修改厂商分区。
 
 ## 选择功能
 
-[功能对照和实机验收](<R2-FEATURES.md>)。R1.2 以 `c7d3c71` 单独保留。选择 `build` 后指定 `profile`，或在本地指定同名 `PROFILE`。默认 `daily`，仅提供内核支持，不附带应用、rootfs 或固件。每次切换配置使用新的 WORK。
+[功能对照和实机验收](<R2-FEATURES.md>)。R1.2 以 `c7d3c71` 单独保留。选择 `build` 后指定 `profile`，或在本地指定同名 `PROFILE`。默认 `daily-root`，仅提供内核支持，不附带应用、rootfs 或固件。每次切换配置使用新的 WORK。
 
 | profile | 编译目标 |
 |---|---|
-| `daily` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS |
-| `desktop` | daily 加 USER_NS、tmpfs ACL 和扩展属性 |
-| `daily-nas` | daily 加 SMB 2.1/3 客户端，禁用 SMB1/2.0 |
+| `daily-root` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS，加 FinaSU 2.2.1 与 SUSFS Inline 全功能 |
+| `full-root` | daily-root 加 USER_NS、tmpfs ACL/xattr 和 SMB 客户端 |
+| `desktop-root` | daily-root 加 USER_NS、tmpfs ACL/xattr |
+| `daily-nas-root` | daily-root 加 SMB 2.1/3 客户端，禁用 SMB1/2.0 |
+| `daily` / `desktop` / `daily-nas` | 对应的非 root 对照档 |
 | `containers` / `games` / `storage` | 只加基础容器 / NTSYNC / NTFS3 与 SquashFS |
 | `control` | 不启用新功能，用于排查 R2 构建流程 |
 
-构建检查 `olddefconfig` 与最终 Image 中的 IKCONFIG，另查任务布局。预编译通用 LKM、容器外置补丁模块、用户态工具均不会自动装入。
+构建检查 `olddefconfig` 与最终 Image 中的 IKCONFIG，另查任务布局。root 档把锁定的 FinaSU v2.2.1 完整 Git 历史克隆到 `$WORK/FinaSU`（不是浅克隆），核对提交后软链为 `drivers/kernelsu`；同时应用仓库内锁定的 SUSFS 2.4.0 内核补丁、`fs/susfs.c` 与头文件。Kbuild 使用 `KSU_REQUIRE_PREINIT=1`，预初始化 runner 依赖 `CONFIG_HEADERS_INSTALL=y`。管理器证书使用已验签官方 APK 的 716 字节 DER 和摘要注入。SUSFS 的全部子功能启用，后端为 SUSFS Inline。预编译通用 LKM、容器外置补丁模块、用户态工具均不会自动装入。
 
-FinaSU 2.2.1 官方内建驱动目前没有纯授权管理模式：默认包含 SELinux 域宽松和隐藏组件，且内嵌管理器证书摘要与已验签 APK 不同。R2 保持不内建、不附预编译 LKM；详见 [功能对照](<R2-FEATURES.md>)。容器、NTSYNC 和文件系统支持是独立的新增能力，不依赖 Root 方案。
+构建不会自动装入管理器 APK，也不改系统分区；测试者需自行安装已验签官方 `FinaSU_v2.2.1_33463-release.apk`（不在仓库内）。root 档的内建驱动会改变 KSU 专属 SELinux 域的行为并包含隐藏组件，这是上游内建路径，已按 master 的要求启用；详见 [功能对照](<R2-FEATURES.md>)。不要同时加载旧的外置 `kernelsu`、`droidspaces_core` 或旧 SUSFS 模块。若更新 FinaSU，签名变更需重新核查管理器证书摘要与长度；SUSFS 需按 FinaSU 的合同重新校验。
 
 ## 查更新与维护版本
 
@@ -38,7 +40,7 @@ python3 -B baseline/upstream.py update-finasu --out review
 
 生成候选不会写仓库、推送、建 PR 或合并。相同版本只出报告。遇到错误应查看日志，不能当作“已是最新版”。每次只选一个来源，下载 `ace6-upstream-review-*`，检查差异并在独立分支用 `git apply --check` 验证再决定是否应用。各补丁都基于生成时的锁文件，不要叠用旧补丁。应用后从新 WORK 试贴并跑四项检查。ACK、NTSYNC 和容器移植必须人工审核，不能自动替换。
 
-`baseline/upstream.lock.json` 记录 [FinaSU](https://github.com/LyraVoid/FinaSU/releases) 的目标版本，不代表驱动已编进内核。R1.2 初始目标 v2.2.1 / 33463 / UAPI 7。官方 6.6 预编译 LKM 的版本节为空，不能凭文件名或 APK 验签放行。不要在本基线加载该模块。
+`baseline/upstream.lock.json` 记录 [FinaSU](https://github.com/LyraVoid/FinaSU/releases) 的目标版本。R1.2 是无 Root 基线；R2 root 档内建锁定的官方 v2.2.1 / 33463 / UAPI 7 源码。官方 6.6 预编译 LKM 的版本节为空，不能凭文件名或 APK 验签放行；这里不使用该预编译模块。
 
 ## 构建和判读
 

@@ -9,8 +9,13 @@ case "$MODE" in verify|objects|image|ci-compile) ;; *) echo 'usage: bash build.s
 [[ $WORK = /* && $WORK != / && $WORK != *[[:space:]]* && $WORK != /storage/* ]] || exit 64
 pin=$(python3 "$HERE/upstream.py" pins)
 read -r REV SHA <<< "$pin"
-PROFILE=${PROFILE:-daily}
+PROFILE=${PROFILE:-daily-root}
 features=$(python3 "$HERE/features.py" list "$PROFILE")
+WITH_FINASU=0
+if [[ " $features " == *' finasu '* ]]; then
+  WITH_FINASU=1
+  read -r FINASU_REF FINASU_TAG FINASU_SIGNER <<< "$(python3 "$HERE/upstream.py" finasu-pins)"
+fi
 patches=(fengchi-ace6 zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout)
 for feature in $features; do
   case $feature in droidspaces|ntsync) patches+=("$feature");; esac
@@ -50,10 +55,36 @@ if [[ ! -d $SRC ]]; then
     git -C "$SRC" apply --check "$HERE/$patch.patch"
     git -C "$SRC" apply --whitespace=nowarn "$HERE/$patch.patch"
   done
+  if [[ $WITH_FINASU == 1 ]]; then
+    finasu_dir="$WORK/FinaSU"
+    if [[ ! -d $finasu_dir/.git ]]; then
+      git clone --branch "$FINASU_TAG" --single-branch https://github.com/LyraVoid/FinaSU.git "$finasu_dir"
+    fi
+    [[ $(git -C "$finasu_dir" rev-parse HEAD) == "$FINASU_REF" ]] || {
+      echo 'FinaSU checkout does not match the locked commit.' >&2; exit 65;
+    }
+    [[ ! -f $finasu_dir/.git/shallow ]] || {
+      echo 'FinaSU clone is shallow; the official version number would be wrong.' >&2; exit 65;
+    }
+    ln -s "$finasu_dir/kernel" "$SRC/drivers/kernelsu"
+    for patch in finasu-drivers susfs; do
+      git -C "$SRC" apply --check "$HERE/$patch.patch"
+      git -C "$SRC" apply --whitespace=nowarn "$HERE/$patch.patch"
+    done
+    install -m 0644 "$HERE/susfs/fs/susfs.c" "$SRC/fs/susfs.c"
+    install -m 0644 "$HERE/susfs/include/linux/susfs.h" "$SRC/include/linux/susfs.h"
+    install -m 0644 "$HERE/susfs/include/linux/susfs_def.h" "$SRC/include/linux/susfs_def.h"
+    sh "$SRC/drivers/kernelsu/tools/check_susfs_inline.sh" "$SRC"
+  fi
   printf '%s\n' "$state" > "$WORK/r2.inputs"
 else
   [[ -f $WORK/r2.inputs && $(<"$WORK/r2.inputs") == "$state" ]] || {
     echo 'Old or mismatched profile. Use a fresh WORK for R2.' >&2; exit 65;
+  }
+fi
+if [[ $WITH_FINASU == 1 ]]; then
+  [[ -d $SRC/drivers/kernelsu && -f $SRC/fs/susfs.c ]] || {
+    echo 'FinaSU/SUSFS tree is incomplete; use a fresh WORK.' >&2; exit 65;
   }
 fi
 python3 "$HERE/check_sources.py" "$SRC" | tee "$LOG/source-coverage.json"
@@ -76,7 +107,12 @@ if [[ ${USE_CCACHE:-0} == 1 ]]; then
   ccache --version
   cc_args=('CC=ccache clang')
 fi
-kmake() { python3 "$HERE/guard.py" nice -n 15 make -C "$SRC" O="$OUT" ARCH=arm64 LLVM=1 "${cc_args[@]}" -j"$JOBS" "$@"; }
+make_args=()
+if [[ $WITH_FINASU == 1 ]]; then
+  # The official v2.2.1 APK's single v2 signer certificate is 716 bytes (0x2cc).
+  make_args=("KSU_REQUIRE_PREINIT=1" "KSU_EXPECTED_SIZE=0x2cc" "KSU_EXPECTED_HASH=$FINASU_SIGNER")
+fi
+kmake() { python3 "$HERE/guard.py" nice -n 15 make -C "$SRC" O="$OUT" ARCH=arm64 LLVM=1 "${cc_args[@]}" "${make_args[@]}" -j"$JOBS" "$@"; }
 clang --version | tee "$LOG/toolchain.txt"
 kmake olddefconfig
 for opt in ARM64_4K_PAGES HMBIRD_SCHED ANDROID_VENDOR_HOOKS CFI_CLANG MODVERSIONS MODULE_SIG MODULE_SIG_PROTECT TRIM_UNUSED_KSYMS SECURITY_SELINUX DEBUG_INFO_BTF ARCH_WANTS_DYNAMIC_TASK_STRUCT GKI_DYNAMIC_TASK_STRUCT_SIZE ANDROID_KABI_RESERVE; do
@@ -85,7 +121,8 @@ done
 grep -Fxq 'CONFIG_UNUSED_KSYMS_WHITELIST="abi_symbollist.raw"' "$OUT/.config"
 python3 "$HERE/features.py" config "$PROFILE" "$OUT/.config" | tee "$LOG/requested-config.json"
 grep -Fxq 'CONFIG_GKI_TASK_STRUCT_VENDOR_SIZE_MAX=1024' "$OUT/.config"
-if grep -Eq '^CONFIG_(KSU|KSU_SUSFS|CFI_PERMISSIVE)=[ym]' "$OUT/.config"; then exit 67; fi
+if grep -Eq '^CONFIG_CFI_PERMISSIVE=[ym]' "$OUT/.config"; then exit 67; fi
+if [[ $WITH_FINASU == 0 ]] && grep -Eq '^CONFIG_(KSU|KSU_SUSFS)=[ym]' "$OUT/.config"; then exit 67; fi
 "$SRC/scripts/diffconfig" "$HERE/stock.config" "$OUT/.config" > "$LOG/config-delta.txt"
 kmake drivers/android/vendor_hooks.o mm/vmscan.o kernel/sched/core.o kernel/sched/build_policy.o 2>&1 | tee "$LOG/objects.log"
 python3 "$HERE/check_objects.py" "$OUT" | tee "$LOG/objects.json"
