@@ -1,6 +1,22 @@
-# OnePlus Ace 6 · R1.2 双 Recovery 实验基线
+# OnePlus Ace 6 · R2 可选功能实验分支
 
 PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；不增加第三方 Root 或修改厂商分区。
+
+## 选择功能
+
+[功能对照和实机验收](<R2-FEATURES.md>)。R1.2 以 `c7d3c71` 单独保留。选择 `build` 后指定 `profile`，或在本地指定同名 `PROFILE`。默认 `daily`，仅提供内核支持，不附带应用、rootfs 或固件。每次切换配置使用新的 WORK。
+
+| profile | 编译目标 |
+|---|---|
+| `daily` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS |
+| `desktop` | daily 加 USER_NS、tmpfs ACL 和扩展属性 |
+| `daily-nas` | daily 加 SMB 2.1/3 客户端，禁用 SMB1/2.0 |
+| `containers` / `games` / `storage` | 只加基础容器 / NTSYNC / NTFS3 与 SquashFS |
+| `control` | 不启用新功能，用于排查 R2 构建流程 |
+
+构建检查 `olddefconfig` 与最终 Image 中的 IKCONFIG，另查任务布局。预编译通用 LKM、容器外置补丁模块、用户态工具均不会自动装入。
+
+FinaSU 2.2.1 官方内建驱动目前没有纯授权管理模式：默认包含 SELinux 域宽松和隐藏组件，且内嵌管理器证书摘要与已验签 APK 不同。R2 保持不内建、不附预编译 LKM；详见 [功能对照](<R2-FEATURES.md>)。容器、NTSYNC 和文件系统支持是独立的新增能力，不依赖 Root 方案。
 
 ## 查更新与维护版本
 
@@ -18,9 +34,9 @@ python3 -B baseline/upstream.py update-finasu --out review
 | `update-finasu` | 只生成版本锁候选，检查新正式版、源码 UAPI、APK 摘要与同一签名（需 apksigner）；接口跨代要人工审核。 |
 | `update-fengchi` | 比对补丁 Git blob，必要时在同一候选中更新补丁及 SHA-256。 |
 | `update-oneplus` | 新提交按固定 SHA 下载对应内核源码归档并重算 SHA-256。 |
-| `build` | 仅编译已提交的锁定基线。不会先拉最新分支或自动应用候选。 |
+| `build` | 仅编译已提交的锁定输入与选定功能。不会先拉最新分支或自动应用候选。 |
 
-生成候选不会写仓库、推送、建 PR 或合并。相同版本只出报告。遇到错误应查看日志，不能当作“已是最新版”。每次只选一个来源，下载 `ace6-upstream-review-*`，检查差异并在独立分支用 `git apply --check` 验证再决定是否应用。各补丁都基于生成时的锁文件，不要叠用旧补丁。应用后从新 WORK 试贴并跑三项检查。ACK 是回移参考，不能用升级引用代替逐个审查补丁。
+生成候选不会写仓库、推送、建 PR 或合并。相同版本只出报告。遇到错误应查看日志，不能当作“已是最新版”。每次只选一个来源，下载 `ace6-upstream-review-*`，检查差异并在独立分支用 `git apply --check` 验证再决定是否应用。各补丁都基于生成时的锁文件，不要叠用旧补丁。应用后从新 WORK 试贴并跑四项检查。ACK、NTSYNC 和容器移植必须人工审核，不能自动替换。
 
 `baseline/upstream.lock.json` 记录 [FinaSU](https://github.com/LyraVoid/FinaSU/releases) 的目标版本，不代表驱动已编进内核。R1.2 初始目标 v2.2.1 / 33463 / UAPI 7。官方 6.6 预编译 LKM 的版本节为空，不能凭文件名或 APK 验签放行。不要在本基线加载该模块。
 
@@ -30,7 +46,7 @@ python3 -B baseline/upstream.py update-finasu --out review
 
 离线检查覆盖普通启动、原厂 Recovery、Aera Recovery、vendor_boot 和 vendor_dlkm。最终还对照原厂 9116 个导出。`check_abi.py` 返回 2 表示扫描到的模块仍有缺口，1 表示更广的原厂接口有差异，0 只表示符号与 CRC 检查通过。两种 Recovery 都要真机测试；不能用单侧结果代替另一侧。没有完整的 system_dlkm 验证，也没有真机放行。
 
-构建报告和诊断镜像分别保留 7 天。只要成功生成 Image，就在私有 Actions 中留存带 SHA-256、提交号、检查状态的分析包。双 REC 和已扫描依赖、全表、BTF 布局三项任一失败仍为红灯。无 AK3、无发布、不允许据此刷机。两种 REC 都需实测启动、存储、返回系统、Fastbootd 枚举及当前槽动态分区查询。
+构建报告和诊断镜像分别保留 7 天。只要成功生成 Image，就在私有 Actions 中留存带 SHA-256、提交号、检查状态的分析包。双 REC 和已扫描依赖、全表、BTF 布局、成品功能四项任一失败仍为红灯。无 AK3、无发布、不允许据此刷机。两种 REC 都需实测启动、存储、返回系统、Fastbootd 枚举及当前槽动态分区查询。
 
 ## R1.2 候选补丁
 

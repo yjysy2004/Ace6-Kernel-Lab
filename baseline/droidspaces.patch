@@ -1,0 +1,40 @@
+Subject: [PATCH] sched: fit SysV IPC state in free GKI task slots 6-8
+
+Adapt the Droidspaces below-6.12 6/7/8 layout by nullptr-t-oss:
+https://github.com/ravindu644/Droidspaces-OSS/blob/main/Documentation/resources/kernel-patches/GKI/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_6_7_8.patch
+
+On PLQ110 arm64 slot 1 belongs to dmabuf_info. Slots 6-8 are plain
+u64s at 3616, 3624 and 3632. Use Android's checked replacement for
+the pointer and the two-pointer list head. Keep the ordinary SysV
+fields when building without Android kABI reservations.
+
+diff --git a/include/linux/sched.h b/include/linux/sched.h
+--- a/include/linux/sched.h
++++ b/include/linux/sched.h
+@@ -1076,7 +1076,7 @@ struct task_struct {
+ 
+ 	struct nameidata		*nameidata;
+ 
+-#ifdef CONFIG_SYSVIPC
++#if defined(CONFIG_SYSVIPC) && !defined(CONFIG_ANDROID_KABI_RESERVE)
+ 	struct sysv_sem			sysvsem;
+ 	struct sysv_shm			sysvshm;
+ #endif
+@@ -1526,9 +1526,17 @@ struct task_struct {
+ 	ANDROID_KABI_RESERVE(3);
+ 	ANDROID_KABI_RESERVE(4);
+ 	ANDROID_KABI_RESERVE(5);
++#if defined(CONFIG_SYSVIPC) && defined(CONFIG_ANDROID_KABI_RESERVE)
++	/* Keep all following task members at their original GKI offsets. */
++	ANDROID_KABI_USE(6, struct sysv_sem sysvsem);
++	_ANDROID_KABI_REPLACE(ANDROID_KABI_RESERVE(7);
++			      ANDROID_KABI_RESERVE(8),
++			      struct sysv_shm sysvshm);
++#else
+ 	ANDROID_KABI_RESERVE(6);
+ 	ANDROID_KABI_RESERVE(7);
+ 	ANDROID_KABI_RESERVE(8);
++#endif
+ 
+ #ifdef CONFIG_RV
+ 	/*

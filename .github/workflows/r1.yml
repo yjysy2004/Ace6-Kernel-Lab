@@ -1,4 +1,4 @@
-name: Ace6 R1.2 — upstream and kernel checks
+name: Ace6 R2 — features and kernel checks
 on:
   workflow_dispatch:
     inputs:
@@ -8,6 +8,12 @@ on:
         required: true
         default: check
         options: [check, update-finasu, update-fengchi, update-oneplus, build]
+      profile:
+        description: '功能组合（仅 build 生效；均为不可刷实验镜像）'
+        type: choice
+        required: false
+        default: daily
+        options: [daily, containers, games, storage, desktop, daily-nas, control]
 permissions:
   contents: read
 concurrency:
@@ -44,6 +50,7 @@ jobs:
     timeout-minutes: 150
     env:
       JOBS: '3'
+      PROFILE: ${{ inputs.profile || 'daily' }}
       USE_CCACHE: '1'
       CCACHE_MAXSIZE: 2G
       CCACHE_COMPILERCHECK: content
@@ -71,7 +78,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ace6-ccache
-          key: ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-${{ hashFiles('baseline/*.patch', 'baseline/build.sh', 'baseline/upstream.lock.json') }}
+          key: ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-${{ env.PROFILE }}-${{ hashFiles('baseline/*.patch', 'baseline/*.config', 'baseline/build.sh', 'baseline/features.py', 'baseline/upstream.lock.json') }}
           restore-keys: |
             ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-
       - name: Check inputs, build HMBIRD and link ARM64 Image
@@ -105,7 +112,11 @@ jobs:
       - name: Require PLQ110 task layout including DMA-BUF and HMBIRD fields
         id: layout
         if: "!cancelled() && steps.compile.outcome == 'success'"
-        run: /usr/bin/python3 baseline/check_layout.py "$WORK/out/vmlinux" | tee "$WORK/reports/task-layout.json"
+        run: /usr/bin/python3 baseline/check_layout.py "$WORK/out/vmlinux" "$PROFILE" | tee "$WORK/reports/task-layout.json"
+      - name: Confirm selected features in the linked Image
+        id: features
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        run: /usr/bin/python3 baseline/features.py image "$PROFILE" "$WORK/out/arch/arm64/boot/Image" | tee "$WORK/reports/features.json"
       - name: Collect diagnostic Image even when ABI mismatches
         id: collect
         if: "!cancelled() && steps.compile.outcome == 'success'"
@@ -113,19 +124,22 @@ jobs:
           SCANNED: ${{ steps.scanned.outcome }}
           STOCK: ${{ steps.stock.outcome }}
           LAYOUT: ${{ steps.layout.outcome }}
+          FEATURES: ${{ steps.features.outcome }}
         run: |
           dir="$WORK/analysis-only"
           mkdir -p "$dir"
           cp "$WORK/out/arch/arm64/boot/Image" "$WORK/reports/image.sha256" "$dir/"
           (cd "$dir" && sha256sum -c image.sha256)
           printf 'NOT FOR FLASHING. Offline diagnostics only. No physical boot tests.\nCommit: %s\nScanned: %s\nStock: %s\nLayout: %s\n' "$GITHUB_SHA" "$SCANNED" "$STOCK" "$LAYOUT" > "$dir/DO-NOT-FLASH.txt"
+          printf 'Profile: %s\nEmbedded features: %s\n' "$PROFILE" "$FEATURES" >> "$dir/DO-NOT-FLASH.txt"
+          if [[ -s $WORK/reports/features.json ]]; then cp "$WORK/reports/features.json" "$dir/"; fi
           if [[ -s $WORK/reports/task-layout.json ]]; then cp "$WORK/reports/task-layout.json" "$dir/"; fi
           if [[ -s $WORK/reports/image-abi.json ]]; then cp "$WORK/reports/image-abi.json" "$dir/"; fi
       - name: Retain unapproved lab Image for offline diagnosis only
         if: "!cancelled() && steps.collect.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ace6-r12-ANALYSIS-ONLY-DO-NOT-FLASH-${{ github.run_attempt }}
+          name: ace6-r2-${{ env.PROFILE }}-ANALYSIS-ONLY-DO-NOT-FLASH-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ace6-r1/analysis-only/
           retention-days: 7
           if-no-files-found: error
@@ -133,7 +147,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ace6-r12-diagnostics-${{ github.run_attempt }}
+          name: ace6-r2-${{ env.PROFILE }}-diagnostics-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ace6-r1/reports/
           retention-days: 7
           if-no-files-found: warn

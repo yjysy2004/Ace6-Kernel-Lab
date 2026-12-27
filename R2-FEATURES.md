@@ -1,0 +1,40 @@
+# Ace 6：选哪组功能，怎么判断有用
+
+推荐先测 `daily`。它补足容器和 Windows 兼容层所需的内核能力，新增两种文件系统，不改变 CPU、I/O、网络和温控的默认策略。如果需要非特权容器或 tmpfs 权限元数据，选 `desktop` 另测。`daily-nas` 面向有 NAS 需求的用户，不是默认项。
+
+这里的“有”指静态配置或补丁，不等于运行中正在使用。R2 是待编译、待实测的候选工程，R1.2 是已通过离线检查的参照。AK3 是安装载体，不是内核功能。
+
+| 功能 | 原厂 / R1.2 | 旧 AK3 样本 | R2 建议与实际用处 |
+|---|---|---|---|
+| 原厂与第三方 REC | 原厂可进；R1.2 仅离线通过 | 两者均报告进不去 | 强制保留水位钩子、原厂全表和 BTF 检查，Fastbootd 另实测 |
+| 风驰 HMBIRD | 有 | 有 | 保留。调度支持不等于所有场景都在运行风驰 |
+| FinaSU 2.2.1 / 33463 | 未内建 | 有 KSU；版本标记不一致 | 管理器、标签和 UAPI 7 已核实。官方内建驱动无纯授权模式，默认启用 SELinux 域宽松及隐藏组件，暂不接入日用内核；单独审计后才可考虑精简集成 |
+| Droidspaces | 缺少若干原生配置 | 有 PID/IPC 等 | `daily` 提供原生 PID、IPC、SysV IPC、POSIX 消息队列、devtmpfs 和网络地址类型匹配，减少对外置内核补丁的依赖 |
+| USER_NS 与 tmpfs ACL/xattr | 无 | 有 | `desktop` 单独启用。支持用户映射和权限元数据，需软件实际使用；不保证 Docker 或完整桌面可用 |
+| NTSYNC | 无 | 已启用 | `daily` 加入事件、信号量、互斥量和多对象等待。仅支持此接口的 Wine/Proton 能用，不能替代 GPU 驱动，不保证提帧 |
+| NTFS3 | 无 | 无 | `daily` 新增 Windows 磁盘读写与 LZX/XPRESS 读取支持，文件管理器自动挂载取决于系统 |
+| SquashFS | 无 | 无 | `daily` 新增只读压缩镜像，支持 zlib、XZ、LZ4、LZO、Zstd 与扩展属性 |
+| SMB 网络文件系统 | 无 | 无 | `daily-nas` 可选客户端，配合挂载工具访问 NAS，不开放服务器 |
+| ADIOS | 无 | 配为模块，包内未带模块 | 暂不推荐。先与现有 mq-deadline、Kyber、BFQ 比较真实应用启动与后台写入延迟 |
+| BBR / FQ / WireGuard | 有 | 有 | 无需重新集成；配置支持 BBR 不等于 TCP 默认使用 BBR，不会直接降低 UDP 游戏延迟 |
+| ZRAM 多压缩、回写、MGLRU | 有 | 有 | 保留厂商策略。先比较内存压力、换入和游戏帧时间；不默认修改压缩算法或写回量 |
+| exFAT、F2FS 压缩、OverlayFS、FUSE | 有 | 有 | 保留，不计入新增功能 |
+| BinderFS、KVM、binfmt_misc | 有 | 有 | 保留。仅有内核配置不代表应用能访问虚拟化设备 |
+| Xbox / PlayStation 手柄、USB 音频、USB HID 功能 | 有 | 有 | 已有内核支持，实际兼容性还依赖 USB 模式与 Android 用户空间 |
+| 超频、停用温控、替换原厂调度 | 非目标 | 未验证 | 不纳入日用版。功耗与持续性能需实测，不用理论跑分代替 |
+
+## 工程依据与限制
+
+- [Droidspaces 官方说明](https://github.com/ravindu644/Droidspaces-OSS/blob/main/Documentation/Kernel-Configuration.md)：6.6 上新增 SysV 字段需保持原厂布局。使用空闲的第 6、7、8 个 Android KABI 保留位，内核保留大小与对齐断言。检查 `sysvsem=3616/8`、`sysvshm=3624/16`、`dmabuf_info=3576/8`、`thread=3648/1120` 和结构总长度 4800。基础配置没有 USER_NS，容器 root 不等于隔离好的沙箱，仅使用可信负载。
+- [Linux stable NTSYNC](https://github.com/gregkh/linux/tree/68322516d3972657bbf338e17fd1dcad276aa2ad)：锁定 v6.18.71 的 UAPI 和实现，补 6.6 显式头文件。AArch32 compat ioctl 路由仅是内核能力，不保证设备可运行任意 32 位程序。设备节点仍受 ueventd 和 SELinux 控制。
+- [FinaSU 2.2.1](https://github.com/LyraVoid/FinaSU/releases/tag/v2.2.1)：核对驱动与管理器不能只比较名字。官方 6.6 预编译件标记 6.6.127，版本节为空，266 个强导入中 86 个不在原厂内核导出表内，不能证明适配。不要叠加载现有外置驱动。官方内核源码在普通启动阶段把 KSU 专属 SELinux 域设为宽松，且 Kbuild 无条件链接路径隐藏、挂载视图过滤、UTS 视图和 ADB root 等组件；关闭 SUSFS 或动态管理器不能排除这些对象。这与本工程保留原厂安全保护、禁止隐匿规避改造的目标冲突。官方 Kbuild 内嵌的管理器证书摘要 `c371…d2d6` 也与已验签 v2.2.1 APK 的证书摘要 `2d89…8458` 不一致；APK 为单一 v2 signer，证书 DER 716 字节，需另行核实实际识别与管理器授权，不能靠改信认集或放宽验签解决。因此 R2 默认不内建官方驱动，也不附带其预编译 LKM。后续若做精简授权管理，应独立审计并单独成档，不能把当前 R2 称为已集成 FinaSU。
+- 一加公开树的 `MODULE_SCMVERSION` 依赖 `LOCALVERSION_AUTO`，是模块来源标记，非性能功能。`OPLUS_KSTACK_LAZY_MAP`、`OPLUS_VMALLOC_PARTIAL_MAP` 未找到可验证的对应实现。`ARM64_ERRATUM_4118414` 属于 TLB 勘误处理，需核对支持的 CPU 型号和上游实现，不通过添加空选项补齐。以上均不是已解决项。
+
+## 验收，未完成前不发布
+
+1. 确认当前固件、当前槽、OTA 合并状态和已验证的恢复路径。检查现有容器补丁、授权模块的自动加载冲突。不得在本机直接叠装，也不假定切槽能回退。工程不附安装脚本。
+2. 云端逐项查 3272 个去重依赖、9116 个原厂导出与 CRC、关键 BTF 字段、成品 IKCONFIG。通过这些检查也不等于完整 system_dlkm 兼容或签名加载通过。
+3. 实机测试需另行确认。两套 REC 独立登记：启动、显示触控、存储与原有解密功能、Fastbootd 入口、电脑枚举、is-userspace、当前槽 17 个逻辑分区查询和回系统。无须执行写入命令。
+4. 容器测 PID 1、SysV 与消息队列隔离、PTY、overlay、网络和正常退出。NTSYNC 检查设备注册和实际应用对 ioctl 的调用。存储先用可丢弃样本测试只读挂载，不对重要硬盘做首次写入测试。
+5. 在具备 Python 的同一环境运行 `python3 -B baseline/device_check.py` 输出只读 JSON，开始与结束分别另存后，用 `python3 -B baseline/device_check.py START.json END.json` 比较同一次启动下的放电区间。只读 sysfs 不代表容器外进程的可见性。原厂和新内核分别取样，不能跨重启拼接。环境中已有外置模块不能当作纯净原厂。
+6. 统一固件、信号、屏幕亮度、网络和起始温度；全程不充电，静置至少 2 小时，游戏固定场景至少 30 分钟，每项三轮取中位数。记录温度、平均电流、帧时间和后台进程；采样条件不一致时不报告节电比例。
