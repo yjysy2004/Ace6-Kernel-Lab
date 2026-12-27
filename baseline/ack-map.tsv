@@ -57,4 +57,4 @@ mem_cgroup_iter	1	ack-exports.patch	mm/memcontrol.c	mm/memcontrol.c:1281	mm/memc
 prep_new_page	1	ack-exports.patch	mm/page_alloc.c	mm/page_alloc.c:1755	mm/page_alloc.c
 try_to_free_pages	1	ack-exports.patch	mm/vmscan.c	mm/vmscan.c:7526	mm/vmscan.c
 ufshcd_mcq_poll_n_cqe_lock	1	ack-exports.patch	drivers/ufs/core/ufs-mcq.c	drivers/ufs/core/ufs-mcq.c:339	drivers/ufs/core/ufs-mcq.c
-vendor_data_pad	1	dynamic-task-deferred	init/init_task.c	init/init_task.c:223	init/init_task.c
+vendor_data_pad	1	ack-task-data.patch	include/linux/sched/task.h:58	init/init_task.c:223	init/init_task.c

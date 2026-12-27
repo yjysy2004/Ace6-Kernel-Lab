@@ -1,13 +1,45 @@
-name: Ace6 R1.1 — kernel and dual Recovery ABI
+name: Ace6 R1.2 — upstream and kernel checks
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: '只查版本 / 生成单项候选补丁 / 编译锁定基线'
+        type: choice
+        required: true
+        default: check
+        options: [check, update-finasu, update-fengchi, update-oneplus, build]
 permissions:
   contents: read
 concurrency:
   group: ace6-r1-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  upstream:
+    if: inputs.mode != 'build'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare upstream without changing the repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          python3 -B baseline/test_upstream.py -v
+          mkdir "$RUNNER_TEMP/review"
+          python3 -B baseline/upstream.py "${MODE:-check}" --out "$RUNNER_TEMP/review" | tee "$RUNNER_TEMP/review/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep review report and optional patch
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ace6-upstream-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review/
+          retention-days: 7
   build:
+    if: inputs.mode == 'build'
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
@@ -39,7 +71,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/ace6-ccache
-          key: ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-${{ hashFiles('baseline/*.patch', 'baseline/build.sh') }}
+          key: ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-${{ hashFiles('baseline/*.patch', 'baseline/build.sh', 'baseline/upstream.lock.json') }}
           restore-keys: |
             ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-
       - name: Check inputs, build HMBIRD and link ARM64 Image
@@ -70,24 +102,30 @@ jobs:
         id: stock
         if: "!cancelled() && steps.audit.outcome == 'success'"
         run: /usr/bin/python3 baseline/gates.py stock "$WORK/reports/image-abi.json"
+      - name: Require PLQ110 task layout including DMA-BUF and HMBIRD fields
+        id: layout
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        run: /usr/bin/python3 baseline/check_layout.py "$WORK/out/vmlinux" | tee "$WORK/reports/task-layout.json"
       - name: Collect diagnostic Image even when ABI mismatches
         id: collect
         if: "!cancelled() && steps.compile.outcome == 'success'"
         env:
           SCANNED: ${{ steps.scanned.outcome }}
           STOCK: ${{ steps.stock.outcome }}
+          LAYOUT: ${{ steps.layout.outcome }}
         run: |
           dir="$WORK/analysis-only"
           mkdir -p "$dir"
           cp "$WORK/out/arch/arm64/boot/Image" "$WORK/reports/image.sha256" "$dir/"
           (cd "$dir" && sha256sum -c image.sha256)
-          printf 'NOT FOR FLASHING. Offline diagnostics only. No physical boot tests.\nCommit: %s\nScanned: %s\nStock: %s\n' "$GITHUB_SHA" "$SCANNED" "$STOCK" > "$dir/DO-NOT-FLASH.txt"
+          printf 'NOT FOR FLASHING. Offline diagnostics only. No physical boot tests.\nCommit: %s\nScanned: %s\nStock: %s\nLayout: %s\n' "$GITHUB_SHA" "$SCANNED" "$STOCK" "$LAYOUT" > "$dir/DO-NOT-FLASH.txt"
+          if [[ -s $WORK/reports/task-layout.json ]]; then cp "$WORK/reports/task-layout.json" "$dir/"; fi
           if [[ -s $WORK/reports/image-abi.json ]]; then cp "$WORK/reports/image-abi.json" "$dir/"; fi
       - name: Retain unapproved lab Image for offline diagnosis only
         if: "!cancelled() && steps.collect.outcome == 'success'"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ace6-r11-ANALYSIS-ONLY-DO-NOT-FLASH-${{ github.run_attempt }}
+          name: ace6-r12-ANALYSIS-ONLY-DO-NOT-FLASH-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ace6-r1/analysis-only/
           retention-days: 7
           if-no-files-found: error
@@ -95,7 +133,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ace6-r11-diagnostics-${{ github.run_attempt }}
+          name: ace6-r12-diagnostics-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ace6-r1/reports/
           retention-days: 7
           if-no-files-found: warn

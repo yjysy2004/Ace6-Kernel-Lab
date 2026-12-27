@@ -1,20 +1,42 @@
-# OnePlus Ace 6 · R1.1 双 Recovery 实验基线
+# OnePlus Ace 6 · R1.2 双 Recovery 实验基线
 
 PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；不增加第三方 Root 或修改厂商分区。
 
+## 查更新与维护版本
+
+Actions 选择本分支的 `r1.yml`，默认 `check`。旧版 main 未合并时请指定分支，避免误跑旧流程。也可在仓库根目录用 Python 3.11+、Git、gh 和 curl：
+
+```sh
+python3 -B baseline/upstream.py check
+mkdir -p review
+python3 -B baseline/upstream.py update-finasu --out review
+```
+
+| mode | 行为 |
+|---|---|
+| `check` | 只读比较一加 Ace 6 的固定维护分支、ACK android15-6.6、风驰 finasu-ace6 与 FinaSU 最新正式版；不自动换分支。 |
+| `update-finasu` | 只生成版本锁候选，检查新正式版、源码 UAPI、APK 摘要与同一签名（需 apksigner）；接口跨代要人工审核。 |
+| `update-fengchi` | 比对补丁 Git blob，必要时在同一候选中更新补丁及 SHA-256。 |
+| `update-oneplus` | 新提交按固定 SHA 下载对应内核源码归档并重算 SHA-256。 |
+| `build` | 仅编译已提交的锁定基线。不会先拉最新分支或自动应用候选。 |
+
+生成候选不会写仓库、推送、建 PR 或合并。相同版本只出报告。遇到错误应查看日志，不能当作“已是最新版”。每次只选一个来源，下载 `ace6-upstream-review-*`，检查差异并在独立分支用 `git apply --check` 验证再决定是否应用。各补丁都基于生成时的锁文件，不要叠用旧补丁。应用后从新 WORK 试贴并跑三项检查。ACK 是回移参考，不能用升级引用代替逐个审查补丁。
+
+`baseline/upstream.lock.json` 记录 [FinaSU](https://github.com/LyraVoid/FinaSU/releases) 的目标版本，不代表驱动已编进内核。R1.2 初始目标 v2.2.1 / 33463 / UAPI 7。官方 6.6 预编译 LKM 的版本节为空，不能凭文件名或 APK 验签放行。不要在本基线加载该模块。
+
 ## 构建和判读
 
-在 Actions 中手动运行 **Ace6 R1.1 — kernel and dual Recovery ABI**。工作流使用 Ubuntu 24.04 和 LLVM 18，从固定的官方源码归档开始。先编译四个关键对象，检查回收路径对 `android_vh_mm_get_zone_mark` 的引用、导出和 CRC `0xb74f2db0`，然后链接 Image。使用新 WORK，不复用 R1 的源码或输出目录。云端只缓存 ccache（2G 上限，按编译器内容检查），不缓存内核源码树、密钥或最终镜像。首轮没有热缓存，实际命中率以日志为准。
+手动选择 `build`。工作流使用 Ubuntu 24.04 和 LLVM 18，从固定的官方源码归档开始。先编译四个关键对象，检查回收路径对 `android_vh_mm_get_zone_mark` 的引用、导出和 CRC `0xb74f2db0`，然后链接 Image。使用新 WORK，不复用旧树或输出目录。云端只缓存 ccache（2G 上限，按编译器内容检查），不缓存内核源码树、密钥或最终镜像。
 
 离线检查覆盖普通启动、原厂 Recovery、Aera Recovery、vendor_boot 和 vendor_dlkm。最终还对照原厂 9116 个导出。`check_abi.py` 返回 2 表示扫描到的模块仍有缺口，1 表示更广的原厂接口有差异，0 只表示符号与 CRC 检查通过。两种 Recovery 都要真机测试；不能用单侧结果代替另一侧。没有完整的 system_dlkm 验证，也没有真机放行。
 
-构建报告和诊断镜像分别保留 7 天。只要成功生成 Image，就在私有 Actions 中留存带 SHA-256、提交号、检查状态的分析包。即使有产物，两项检查任一失败仍为红灯。无 AK3、无发布、不允许据此刷机。仓库不含手机原始分区、驱动二进制、私钥或凭据。
+构建报告和诊断镜像分别保留 7 天。只要成功生成 Image，就在私有 Actions 中留存带 SHA-256、提交号、检查状态的分析包。双 REC 和已扫描依赖、全表、BTF 布局三项任一失败仍为红灯。无 AK3、无发布、不允许据此刷机。两种 REC 都需实测启动、存储、返回系统、Fastbootd 枚举及当前槽动态分区查询。
 
-## R1.1 候选补丁
+## R1.2 候选补丁
 
 首轮缺失的 110 个符号已按 [Android common 6.6.165](https://android.googlesource.com/kernel/common/+/c0a5051a72853684b8d1badb447b68bed00a3f92/) 对照，行号见 `baseline/ack-map.tsv`。在一加 6.6.118 上逐项回移 51 组钩子的声明、调用、导出（102 个符号），以及 7 个函数，包括保留原 UFS 入口的有界 CQ 轮询。保留一加 EROFS 检查和原有回收条件。源码检查不等于已编译通过，更不等于运行时兼容。
 
-`vendor_data_pad` 依赖 `CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE` 和实际任务结构体分配、访问语义。本轮不单独补数组、不绕过全表检查。若它仍缺失，原厂全表步骤应当失败。任务结构体、Oplus 栈映射、system_dlkm 和实机行为仍须独立核对。
+R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早期参数、初始任务专用 `vendor_data_pad` 和 fork 时的尾部清零。1024 是上限，非默认追加值。`plq110-task-layout.patch` 单独将 dmabuf_info 从槽 3 对齐至原厂槽 1；保留槽 2、3，不移植其他版本的额外字段。`check_layout.py` 核对最终 vmlinux BTF 与固件 1796446010005 的关键偏移，和 CRC 检查相互独立。Oplus 栈映射、system_dlkm 和实机行为仍须独立核对。
 
 ## 来源
 

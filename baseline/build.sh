@@ -7,8 +7,8 @@ MODE=${1:-verify}
 case "$MODE" in verify|objects|image|ci-compile) ;; *) echo 'usage: bash build.sh verify|objects|image|ci-compile' >&2; exit 64;; esac
 : "${WORK:?set WORK to a private Linux filesystem path}"
 [[ $WORK = /* && $WORK != / && $WORK != *[[:space:]]* && $WORK != /storage/* ]] || exit 64
-REV=65b954a773b183a9999b06bb1b2f921f12eaaf11
-SHA=c1c46f87f5a02eb95d4c87f6d19d8a6e898503506e654ce38f79d6c7029b8e1b
+pin=$(python3 "$HERE/upstream.py" pins)
+read -r REV SHA <<< "$pin"
 JOBS=${JOBS:-2}
 [[ $JOBS =~ ^[1-9][0-9]?$ ]] || exit 64
 SRC="$WORK/common"; OUT="$WORK/out"; LOG="$WORK/reports"
@@ -30,7 +30,7 @@ if [[ -e /sys/class/power_supply/battery || -d /storage/emulated/0 ]]; then
   [[ $JOBS == 1 ]] || { echo 'Mobile builds require JOBS=1.' >&2; exit 65; }
   python3 "$HERE/guard.py" --check
 fi
-state=$(sha256sum "$HERE/inputs.sha256" | cut -d' ' -f1)
+state=$(cat "$HERE/inputs.sha256" "$HERE/upstream.lock.json" | sha256sum | cut -d' ' -f1)
 if [[ ! -d $SRC ]]; then
   [[ ! -e $OUT ]] || { echo 'Choose a fresh WORK: output directory already exists' >&2; exit 65; }
   ARCHIVE=${ARCHIVE:-$WORK/ace6-$REV.tar.gz}
@@ -40,21 +40,24 @@ if [[ ! -d $SRC ]]; then
   printf '%s  %s\n' "$SHA" "$ARCHIVE" | sha256sum -c -
   mkdir "$SRC"
   tar --no-same-owner -xzf "$ARCHIVE" --strip-components=1 -C "$SRC"
-  for patch in fengchi-ace6 zone-mark ack-exports ack-io-locks ack-memory; do
+  for patch in fengchi-ace6 zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout; do
     git -C "$SRC" apply --check "$HERE/$patch.patch"
     git -C "$SRC" apply --whitespace=nowarn "$HERE/$patch.patch"
   done
-  printf '%s\n' "$state" > "$WORK/r11.inputs"
+  printf '%s\n' "$state" > "$WORK/r12.inputs"
 else
-  [[ -f $WORK/r11.inputs && $(<"$WORK/r11.inputs") == "$state" ]] || {
-    echo 'Old or unknown tree. Use a fresh WORK for R1.1.' >&2; exit 65;
+  [[ -f $WORK/r12.inputs && $(<"$WORK/r12.inputs") == "$state" ]] || {
+    echo 'Old or unknown tree. Use a fresh WORK for R1.2.' >&2; exit 65;
   }
 fi
 python3 "$HERE/check_sources.py" "$SRC" | tee "$LOG/source-coverage.json"
+if [[ $MODE == ci-compile && ${GITHUB_ACTIONS:-} == true && ! -d /storage/emulated/0 && ! -e /sys/class/power_supply/battery ]]; then
+  python3 "$HERE/test_task.py" "$SRC" | tee "$LOG/task-boundaries.txt"
+fi
 mkdir -p "$OUT"
 if [[ ! -e $OUT/.config ]]; then
   cp "$HERE/stock.config" "$OUT/.config"
-  "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION '-android15-8-ace6-r1.1-lab-4k'
+  "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION '-android15-8-ace6-r1.2-lab-4k'
   cut -f1 "$HERE/stock-exports.tsv" > "$OUT/abi_symbollist.raw"
 fi
 cut -f1 "$HERE/stock-exports.tsv" | cmp - "$OUT/abi_symbollist.raw"
@@ -66,11 +69,12 @@ fi
 kmake() { python3 "$HERE/guard.py" nice -n 15 make -C "$SRC" O="$OUT" ARCH=arm64 LLVM=1 "${cc_args[@]}" -j"$JOBS" "$@"; }
 clang --version | tee "$LOG/toolchain.txt"
 kmake olddefconfig
-for opt in ARM64_4K_PAGES HMBIRD_SCHED ANDROID_VENDOR_HOOKS CFI_CLANG MODVERSIONS MODULE_SIG MODULE_SIG_PROTECT TRIM_UNUSED_KSYMS SECURITY_SELINUX DEBUG_INFO_BTF; do
+for opt in ARM64_4K_PAGES HMBIRD_SCHED ANDROID_VENDOR_HOOKS CFI_CLANG MODVERSIONS MODULE_SIG MODULE_SIG_PROTECT TRIM_UNUSED_KSYMS SECURITY_SELINUX DEBUG_INFO_BTF ARCH_WANTS_DYNAMIC_TASK_STRUCT GKI_DYNAMIC_TASK_STRUCT_SIZE ANDROID_KABI_RESERVE; do
   grep -Fxq "CONFIG_${opt}=y" "$OUT/.config" || { echo "missing $opt" >&2; exit 66; }
 done
 grep -Fxq 'CONFIG_UNUSED_KSYMS_WHITELIST="abi_symbollist.raw"' "$OUT/.config"
-grep -Fxq 'CONFIG_LOCALVERSION="-android15-8-ace6-r1.1-lab-4k"' "$OUT/.config"
+grep -Fxq 'CONFIG_LOCALVERSION="-android15-8-ace6-r1.2-lab-4k"' "$OUT/.config"
+grep -Fxq 'CONFIG_GKI_TASK_STRUCT_VENDOR_SIZE_MAX=1024' "$OUT/.config"
 if grep -Eq '^CONFIG_(KSU|KSU_SUSFS|CFI_PERMISSIVE)=[ym]' "$OUT/.config"; then exit 67; fi
 "$SRC/scripts/diffconfig" "$HERE/stock.config" "$OUT/.config" > "$LOG/config-delta.txt"
 kmake drivers/android/vendor_hooks.o mm/vmscan.o kernel/sched/core.o kernel/sched/build_policy.o 2>&1 | tee "$LOG/objects.log"
@@ -80,8 +84,9 @@ if [[ $MODE == image || $MODE == ci-compile ]]; then
   img="$OUT/arch/arm64/boot/Image"
   test -s "$img"
   (cd "$(dirname "$img")" && sha256sum Image) | tee "$LOG/image.sha256"
-  # CI retains a diagnostic copy; the two independent gates still fail closed.
+  # CI runs the three checks independently and retains an offline copy on failure.
   if [[ $MODE == ci-compile ]]; then exit 0; fi
+  python3 "$HERE/check_layout.py" "$OUT/vmlinux" | tee "$LOG/task-layout.json"
   # 2: missing scanned dependency; 1: wider stock mismatch. Neither is a release.
   python3 "$HERE/check_abi.py" "$img" | tee "$LOG/image-abi.json"
   echo 'Offline export checks passed. Both recovery environments still need physical testing.'
