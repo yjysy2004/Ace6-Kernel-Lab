@@ -20,6 +20,8 @@ PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Ima
 
 构建不会自动装入管理器 APK，也不改系统分区；测试者需自行安装已验签官方 `FinaSU_v2.2.1_33463-release.apk`（不在仓库内）。root 档的内建驱动会改变 KSU 专属 SELinux 域的行为并包含隐藏组件，这是上游内建路径，已按 master 的要求启用；详见 [功能对照](<R2-FEATURES.md>)。不要同时加载旧的外置 `kernelsu`、`droidspaces_core` 或旧 SUSFS 模块。若更新 FinaSU，签名变更需重新核查管理器证书摘要与长度；SUSFS 需按 FinaSU 的合同重新校验。
 
+构建还给 FinaSU v2.2.1 应用 `baseline/finasu-compat.patch`：它在 SUSFS 开启时引用了 SUSFS 未提供的 `susfs_is_fuse_dirent_sus_path`。补丁只把 FinaSU 独立路径隐藏中“无 inode 缓存的 FUSE 目录项”按不保留处理，不影响 SUSFS 自身功能；对应上游 issue #128。锁定 SUSFS 仍为 2.4.0，不使用其单参数新接口。
+
 ## 查更新与维护版本
 
 Actions 选择本分支的 `r1.yml`，默认 `check`。旧版 main 未合并时请指定分支，避免误跑旧流程。也可在仓库根目录用 Python 3.11+、Git、gh 和 curl：

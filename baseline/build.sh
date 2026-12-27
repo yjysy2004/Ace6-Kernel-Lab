@@ -66,6 +66,8 @@ if [[ ! -d $SRC ]]; then
     [[ ! -f $finasu_dir/.git/shallow ]] || {
       echo 'FinaSU clone is shallow; the official version number would be wrong.' >&2; exit 65;
     }
+    git -C "$finasu_dir" apply --check "$HERE/finasu-compat.patch"
+    git -C "$finasu_dir" apply --whitespace=nowarn "$HERE/finasu-compat.patch"
     ln -s "$finasu_dir/kernel" "$SRC/drivers/kernelsu"
     for patch in finasu-drivers susfs; do
       git -C "$SRC" apply --check "$HERE/$patch.patch"
