@@ -24,7 +24,7 @@ v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计�
 - **功能清单**：FinaSU、SUSFS、Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、Netfilter、BBR/FQ、ZRAM/MGLRU、KVM、USB gadget 等，并写明用什么软件接入。
 - **功能模块说明**：v1.4.0 新增按功能分组的折叠说明，逐项写明用途、默认状态和限制。默认折叠，展开只显示本地说明，不读取内核、不触发健康接口核验，也不会启用任何功能。
 
-本批日用构建新增编入 `DAMON_PADDR`、`DAMON_RECLAIM`、`DAMON_LRU_SORT`、`KSM`、`ZSWAP`、`OSNOISE_TRACER`、`TIMERLAT_TRACER`；其中 KSM 默认停止，DAMON 主动回收/冷热排序、ZSWAP、OSNoise/Timerlat 默认不运行。`ZSWAP_DEFAULT_ON` 保持关闭，现有 ZRAM、ZRAM writeback 和厂商 hybridswap 均不改动。Perfetto 属于系统用户态工具，内核只提供 tracepoints，模块不自动启动采集。
+本批日用构建新增编入 `DAMON_PADDR`、`DAMON_RECLAIM`、`DAMON_LRU_SORT`、`ZSWAP`、`OSNOISE_TRACER`、`TIMERLAT_TRACER`；DAMON 主动回收/冷热排序、ZSWAP、OSNoise/Timerlat 默认不运行。`ZSWAP_DEFAULT_ON` 保持关闭，现有 ZRAM、ZRAM writeback 和厂商 hybridswap 均不改动。Perfetto 属于系统用户态工具，内核只提供 tracepoints，模块不自动启动采集。KSM 经过第 17 轮验证会改变原厂模块 CRC，不进入日用构建。
 
 ## 可以切换的选项
 

@@ -33,7 +33,7 @@
       ['DAMON_PADDR', '本批编入', 'compiled', '物理地址访问监测基础，为主动回收和冷热排序提供数据；默认不启动采样。'],
       ['DAMON_RECLAIM', '本批编入 · 默认关闭', 'manager', '按内存压力水位和 CPU 时间预算主动回收冷页，可与 MGLRU 对照；默认 enabled=false，按需开启。'],
       ['DAMON_LRU_SORT', '本批编入 · 默认关闭', 'manager', '按冷热访问给 LRU 排序，优先保护频繁访问的页；默认不启动，开启前先做对照测试。'],
-      ['KSM', '本批编入 · 默认停止', 'manager', '合并内容相同的匿名页。需要应用 MADV_MERGEABLE 和手动开启；周期扫描会增加 CPU，先过 ABI 和稳定性验证。'],
+      ['KSM', '本次未编入 · 独立实验', 'absent', '合并内容相同的匿名页。第 17 轮验证发现启用 KSM 会改变 mm_struct 布局并导致原厂模块 CRC 不一致，所以日用版不编入，保留为独立实验。'],
       ['ZSWAP', '本批编入 · 默认关闭', 'manager', '交换路径前端的压缩缓存。本批仅编入、默认关闭；不改现有 ZRAM、ZRAM writeback 或厂商 hybridswap。']
     ]],
     ['性能诊断', [

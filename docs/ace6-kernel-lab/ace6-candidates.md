@@ -26,7 +26,7 @@
 | 压缩交换 | `ZRAM` `ZRAM_MULTI_COMP` `ZRAM_WRITEBACK` | m / y / y | 先测 | 测实际压缩比、失败、写回页；不默认启用写回 |
 | 内存热度采样 | `DAMON` `DAMON_VADDR` `DAMON_SYSFS` | y / y / y | 复用 | 限定进程、时间和采样频率，结束即停 |
 | 主动回收与冷热排序 | `DAMON_PADDR` `DAMON_RECLAIM` `DAMON_LRU_SORT` | n / — / — | 本批日用配置，默认关闭 | 已加入 `memory-diagnostics.config`；设置压力水位和时间预算后再和 MGLRU 对照 |
-| 同页合并 | `KSM` | n | 本批日用配置，默认停止 | 编入后需应用配合 `MADV_MERGEABLE`，先验证 ABI、mm_struct 布局与周期扫描成本 |
+| 同页合并 | `KSM` | n | 独立实验 | 第 17 轮实测启用 KSM 会导致原厂符号 CRC 改变（5844 项）；不能进入 GKI 兼容的日用构建 |
 | 第二层压缩缓存 | `ZSWAP` | n | 本批日用配置，默认关闭 | 配置用 `ZSWAP_DEFAULT_ON=n`；不改现有 ZRAM、ZRAM writeback 或厂商 hybridswap |
 | 块设备调度 | `IOSCHED_BFQ` `MQ_IOSCHED_KYBER` `MQ_IOSCHED_DEADLINE` | y / y / y | 复用 | 先查 UFS 实际提供和选中项，比较加载时延，不全局切换 |
 | I/O 延迟控制 | `BLK_CGROUP_IOLATENCY` | n | 实验 | 需要 cgroup 和服务策略，测后台下载对前台加载的干扰 |
