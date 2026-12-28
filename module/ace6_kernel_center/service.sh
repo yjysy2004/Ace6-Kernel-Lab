@@ -37,4 +37,3 @@ restore_memory_switch() {
 
 restore_memory_switch DAMON_RECLAIM /sys/module/damon_reclaim/parameters/enabled
 restore_memory_switch DAMON_LRU_SORT /sys/module/damon_lru_sort/parameters/enabled
-restore_memory_switch ZSWAP /sys/module/zswap/parameters/enabled

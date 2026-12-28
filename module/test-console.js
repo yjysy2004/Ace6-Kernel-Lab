@@ -6,20 +6,20 @@ for (const [,id] of fs.readFileSync(base+'webroot/index.html','utf8').matchAll(/
 global.document={getElementById:id=>dom[id], createElement:elem, addEventListener(k,f){this[k]=f;}};
 const actions=[];
 let calls=0, tick, allow=false, success=false;
-const memorySetting={DAMON_RECLAIM:'',DAMON_LRU_SORT:'',ZSWAP:''};
-const memoryRuntime={DAMON_RECLAIM:'off',DAMON_LRU_SORT:'off',ZSWAP:'off'};
+const memorySetting={DAMON_RECLAIM:'',DAMON_LRU_SORT:''};
+const memoryRuntime={DAMON_RECLAIM:'off',DAMON_LRU_SORT:'off'};
 function memoryFields(){
-  return ['DAMON_RECLAIM','DAMON_LRU_SORT','ZSWAP'].map(key =>
+  return ['DAMON_RECLAIM','DAMON_LRU_SORT'].map(key =>
     key+'_NOW='+memoryRuntime[key]+'\n'+key+'_SETTING='+memorySetting[key]+'\n').join('');
 }
 global.setInterval=f=>{tick=f;return 1;}; global.clearInterval=()=>tick=null;
 global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   calls++;
   if (allow && cmd.endsWith(' bbr on')) return 'BBR=on';
-  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|zswap) (on|off)$/);
+  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort) (on|off)$/);
   if (memory) {
     if (!allow) return '';
-    const key=memory[1] === 'damon_reclaim' ? 'DAMON_RECLAIM' : memory[1] === 'damon_lru_sort' ? 'DAMON_LRU_SORT' : 'ZSWAP';
+    const key=memory[1] === 'damon_reclaim' ? 'DAMON_RECLAIM' : 'DAMON_LRU_SORT';
     memorySetting[key]=memoryRuntime[key]=memory[2];
     return key+'='+memory[2];
   }
@@ -60,6 +60,4 @@ dom.reclaimToggle.disabled=false; dom.reclaimToggle.checked=true; dom.reclaimTog
 assert(dom.history.textContent.includes('已回读确认')); assert.equal(dom.reclaimNow.textContent,'运行中');
 dom.lruSortToggle.disabled=false; dom.lruSortToggle.checked=true; dom.lruSortToggle.change({target:{checked:true}});
 assert.equal(dom.lruSortNow.textContent,'运行中');
-dom.zswapToggle.disabled=false; dom.zswapToggle.checked=true; dom.zswapToggle.change({target:{checked:true}});
-assert.equal(dom.zswapNow.textContent,'运行中');
 console.log('console tests passed');

@@ -61,7 +61,6 @@
         <div><span>MGLRU</span><strong id="mglruNow">—</strong></div>
         <div><span>DAMON 主动回收</span><strong id="reclaimNow">—</strong></div>
         <div><span>DAMON 冷热排序</span><strong id="lruSortNow">—</strong></div>
-        <div><span>ZSWAP</span><strong id="zswapNow">—</strong></div>
       </div>
     </section>
 
@@ -104,16 +103,6 @@
         </div>
         <label class="switch" aria-label="DAMON 冷热排序开关">
           <input id="lruSortToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>ZSWAP</strong>
-          <p>交换页的压缩前端缓存，默认关闭。不会替换或重置现有 ZRAM、ZRAM writeback 或厂商 hybridswap。</p>
-        </div>
-        <label class="switch" aria-label="ZSWAP 开关">
-          <input id="zswapToggle" type="checkbox">
           <span class="slider"></span>
         </label>
       </div>

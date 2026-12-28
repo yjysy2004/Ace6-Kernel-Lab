@@ -34,7 +34,7 @@
       ['DAMON_RECLAIM', '可切换 · 默认关闭', 'manager', '按内存压力水位和 CPU 时间预算主动回收冷页，可与 MGLRU 对照；默认关闭，控制台可开启并保存开机设置。'],
       ['DAMON_LRU_SORT', '可切换 · 默认关闭', 'manager', '按冷热访问给 LRU 排序，优先保护频繁访问的页；默认关闭，开启前先做对照测试。'],
       ['KSM', '本次未编入 · 独立实验', 'absent', '合并内容相同的匿名页。第 17 轮验证发现启用 KSM 会改变 mm_struct 布局并导致原厂模块 CRC 不一致，所以日用版不编入，保留为独立实验。'],
-      ['ZSWAP', '可切换 · 默认关闭', 'manager', '交换路径前端的压缩缓存。本批仅编入、默认关闭；不改现有 ZRAM、ZRAM writeback 或厂商 hybridswap。']
+      ['ZSWAP', '本次未编入 · 独立实验', 'absent', '交换路径前端的压缩缓存。第 18 轮实测启用 ZSWAP 会给 mem_cgroup 增加字段并改变 2032 个原厂导出 CRC，所以日用版不编入；现有 ZRAM、ZRAM writeback 和厂商 hybridswap 保持原样。']
     ]],
     ['性能诊断', [
       ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
@@ -319,11 +319,10 @@
   }
 
   var savedBBR = false, savedNtsync = false;
-  var savedReclaim = false, savedLruSort = false, savedZswap = false;
+  var savedReclaim = false, savedLruSort = false;
   var memorySwitches = {
     reclaim: {id: 'reclaimToggle', command: 'damon_reclaim', key: 'DAMON_RECLAIM', label: 'DAMON 主动回收', on: '开启 DAMON 主动回收', off: '关闭 DAMON 主动回收'},
-    lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'},
-    zswap: {id: 'zswapToggle', command: 'zswap', key: 'ZSWAP', label: 'ZSWAP', on: '开启 ZSWAP', off: '关闭 ZSWAP'}
+    lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'}
   };
   function memoryState(value) {
     if (value === 'on') return '运行中';
@@ -349,12 +348,10 @@
     setText('mglruNow', state.MGLRU || '未读取到');
     setText('reclaimNow', memoryState(state.DAMON_RECLAIM_NOW));
     setText('lruSortNow', memoryState(state.DAMON_LRU_SORT_NOW));
-    setText('zswapNow', memoryState(state.ZSWAP_NOW));
     $('bbrToggle').checked = savedBBR = state.BBR_SETTING === 'on';
     $('ntsyncToggle').checked = savedNtsync = state.NTSYNC_SETTING === 'on';
     $('reclaimToggle').checked = savedReclaim = state.DAMON_RECLAIM_SETTING === 'on';
     $('lruSortToggle').checked = savedLruSort = state.DAMON_LRU_SORT_SETTING === 'on';
-    $('zswapToggle').checked = savedZswap = state.ZSWAP_SETTING === 'on';
   }
 
   function refresh(known) {
@@ -425,7 +422,7 @@
     var meta = memorySwitches[kind];
     if (!meta) return;
     if (busy || unavailable || $(meta.id).disabled) return log('当前不可操作');
-    var prior = kind === 'reclaim' ? savedReclaim : kind === 'lruSort' ? savedLruSort : savedZswap;
+    var prior = kind === 'reclaim' ? savedReclaim : savedLruSort;
     var label = meta.command + (enabled ? ' on' : ' off');
     if (!window.confirm((enabled ? meta.on : meta.off) + '，并保存开机设置？')) {
       $(meta.id).checked = prior;
@@ -433,7 +430,7 @@
       return;
     }
     busy = true;
-    ['bbrToggle', 'ntsyncToggle', 'reclaimToggle', 'lruSortToggle', 'zswapToggle'].forEach(function (id) {
+    ['bbrToggle', 'ntsyncToggle', 'reclaimToggle', 'lruSortToggle'].forEach(function (id) {
       $(id).disabled = true;
     });
     var actual = null;
@@ -492,9 +489,6 @@
     });
     $('lruSortToggle').addEventListener('change', function (event) {
       toggleMemory('lruSort', event.target.checked);
-    });
-    $('zswapToggle').addEventListener('change', function (event) {
-      toggleMemory('zswap', event.target.checked);
     });
   }
 
