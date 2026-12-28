@@ -45,15 +45,20 @@ jobs:
           gh api "$repo/actions/artifacts/18017191739/zip" > build.zip
       - name: Verify inputs and repack without executing installer code
         run: python3 -B baseline/package_beta3.py "$RUNNER_TEMP/beta3"
-      - name: Create new prerelease at the kernel source commit
+      - name: Upload only the verified ZIP to the empty Beta3 draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/beta3"
-          gh release create r2-daily-root-beta3 Ace6-R2-daily-root-beta3-AnyKernel3.zip \
-            --repo "$GITHUB_REPOSITORY" --target b2316d204c371fc5c32d246d68f19df34bbd81cf \
-            --prerelease --latest=false --title 'Ace 6 · R2 daily-root Beta3 · Wi-Fi 模块兼容性测试' --notes-file notes.md
+          file=Ace6-R2-daily-root-beta3-AnyKernel3.zip
+          sha=a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667
+          echo "$sha  $file" | sha256sum -c -
+          endpoint="repos/$GITHUB_REPOSITORY/releases/500288398"
+          gh api "$endpoint" | jq -e '.draft and .prerelease and .tag_name == "r2-daily-root-beta3" and (.assets | length == 0)'
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/zip' \
+            --data-binary "@$file" "https://uploads.github.com/$endpoint/assets?name=$file" | \
+            jq -e --arg hash "sha256:$sha" '.state == "uploaded" and .digest == $hash'
   upstream:
     if: inputs.mode != 'build' && inputs.mode != 'release-beta3'
     runs-on: ubuntu-24.04
