@@ -16,7 +16,8 @@ if [[ " $features " == *' finasu '* ]]; then
   WITH_FINASU=1
   read -r FINASU_REF FINASU_TAG FINASU_SIGNER <<< "$(python3 "$HERE/upstream.py" finasu-pins)"
 fi
-patches=(fengchi-ace6 zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout)
+export ACE6_BTF_DEDUP="$HERE/btf_dedup.py"
+patches=(fengchi-ace6 zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout btf-dedup)
 for feature in $features; do
   case $feature in droidspaces|ntsync) patches+=("$feature");; esac
 done
