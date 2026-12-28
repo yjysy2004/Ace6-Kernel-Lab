@@ -95,7 +95,7 @@
 | 崩溃留痕 | `PSTORE` `PSTORE_RAM` `PSTORE_CONSOLE` | y / y / y | 先测 | 检查设备树保留区和上次启动记录可见性；仅本地脱敏摘要 |
 | 事件直方图 | `FTRACE` `HIST_TRIGGERS` | y / y | 先测 | 按需汇总延迟分布，测完清理，避免持续写日志 |
 | BPF 与类型信息 | `BPF_LSM` `DEBUG_INFO_BTF` `BPF_SYSCALL` | y / y / y | 复用 | 核对运行时 LSM、BTF 和合法程序实际加载结果 |
-| 调度噪声与计时延迟 | `OSNOISE_TRACER` `TIMERLAT_TRACER` | n / n | 本批日用配置，默认不运行 | 已加入 `memory-diagnostics.config`；启用测量线程会改变待机行为，必须限时 |
+| 调度噪声与计时延迟 | `OSNOISE_TRACER` `TIMERLAT_TRACER` | n / n | 独立实验 | 第 20 轮实测会选中 `TRACER_MAX_TRACE` 并改变 trace 导出符号 CRC（31 项）；日用版不编入，后续只限时实验 |
 | 应用自限沙箱 | `SECURITY_LANDLOCK` | n | 选装 | 应用主动采用文件访问限制；以本树 ABI 为准，不替代 SELinux |
 | 文件真实性与存储加密 | `FS_VERITY` `FS_ENCRYPTION` `DM_VERITY` | y / y / y | 复用 | 保持现有安全链；编入并不说明所有文件都已启用 |
 

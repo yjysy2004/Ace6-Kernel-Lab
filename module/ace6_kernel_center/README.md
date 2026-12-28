@@ -24,9 +24,9 @@ v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计�
 - **功能清单**：FinaSU、SUSFS、Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、Netfilter、BBR/FQ、ZRAM/MGLRU、KVM、USB gadget 等，并写明用什么软件接入。
 - **功能模块说明**：v1.4.0 新增按功能分组的折叠说明，逐项写明用途、默认状态和限制。默认折叠，展开只显示本地说明，不读取内核、不触发健康接口核验，也不会启用任何功能。
 
-本批日用构建新增编入 `DAMON_PADDR`、`DAMON_RECLAIM`、`DAMON_LRU_SORT`、`OSNOISE_TRACER`、`TIMERLAT_TRACER`；DAMON 主动回收/冷热排序、OSNoise/Timerlat 默认不运行。现有 ZRAM、ZRAM writeback 和厂商 hybridswap 均不改动。Perfetto 属于系统用户态工具，内核只提供 tracepoints，模块不自动启动采集。KSM 经过第 17 轮验证、ZSWAP 经过第 18 轮验证都会改变原厂模块 CRC，均不进入日用构建。
+本批日用构建新增编入 `DAMON_PADDR`、`DAMON_RECLAIM`、`DAMON_LRU_SORT`；DAMON 主动回收/冷热排序默认不运行。现有 ZRAM、ZRAM writeback 和厂商 hybridswap 均不改动。Perfetto 属于系统用户态工具，内核只提供 tracepoints，模块不自动启动采集。KSM、ZSWAP、OSNoise 和 Timerlat 都会改变原厂模块 CRC，暂不进入日用构建，保留为独立实验。
 
-v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT` 提供受控运行开关：默认关闭，只在对应的 `/sys/module/*/parameters/enabled` 可写时开放；操作前确认，写入后回读，用户主动开启的设置由 `service.sh` 在下次开机恢复。KSM 和 ZSWAP 暂不提供开关，留作独立的 ABI 兼容待办。
+v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT` 提供受控运行开关：默认关闭，只在对应的 `/sys/module/*/parameters/enabled` 可写时开放；操作前确认，写入后回读，用户主动开启的设置由 `service.sh` 在下次开机恢复。KSM、ZSWAP、OSNoise 和 Timerlat 暂不提供开关，留作独立的 ABI 兼容待办。
 
 ## 可以切换的选项
 

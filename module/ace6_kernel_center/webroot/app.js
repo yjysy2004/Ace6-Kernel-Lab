@@ -38,8 +38,8 @@
     ]],
     ['性能诊断', [
       ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
-      ['OSNoise', '本批编入 · 默认不运行', 'manager', '观察 IRQ、软中断、线程和硬件噪声。只有手动选择 osnoise tracer 才运行；采集会改变系统行为，需限时。'],
-      ['Timerlat', '本批编入 · 默认不运行', 'manager', '每 CPU 高精度定时器延迟测量。启用会创建实时测量线程和周期计时，默认不启用，只能限时使用。'],
+      ['OSNoise', '本次未编入 · 独立实验', 'absent', '观察 IRQ、软中断、线程和硬件噪声。第 20 轮验证发现启用 OSNOISE_TRACER 会选中 TRACER_MAX_TRACE 并改变 trace 导出符号 CRC，日用版不编入；后续作为独立实验，采集时必须限时。'],
+      ['Timerlat', '本次未编入 · 独立实验', 'absent', '每 CPU 高精度定时器延迟测量。依赖 OSNOISE_TRACER，同样会影响原厂 trace 符号 CRC，日用版不编入；独立实验启用时会创建实时测量线程，只能限时使用。'],
       ['/proc/ace6_health', '只读按需', 'runtime', '返回调度、上下文切换、交换、主缺页、OOM、回收累计值。需要 CAP_SYS_ADMIN 和配对的读取器，请求时才核验执行文件。'],
       ['watch / status', '手动按需', 'runtime', 'watch 每 3 秒采样一次、最多 20 次，切后台立即停止；status 刷新只读取基础状态，不触发健康配对。'],
       ['KVM / Gunyah', '已编译 · 当前不可用', 'absent', 'KVM 配置保留，但实机没有 /dev/kvm；通用虚拟化与 Gunyah 兼容性另项研究，不把 KVM 编译状态当作可用的硬件加速。']
