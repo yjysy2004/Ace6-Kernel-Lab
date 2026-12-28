@@ -7,7 +7,7 @@ on:
         type: choice
         required: true
         default: check
-        options: [check, update-finasu, update-fengchi, update-oneplus, build]
+        options: [check, update-finasu, update-fengchi, update-oneplus, build, release-beta3]
       profile:
         description: '功能组合（仅 build 生效；root 档内建 FinaSU 2.2.1 与完整 SUSFS）'
         type: choice
@@ -20,8 +20,42 @@ concurrency:
   group: ace6-r1-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  beta3:
+    if: inputs.mode == 'release-beta3' && inputs.profile == 'daily-root' && github.ref == 'refs/heads/r2-features' && github.repository == 'yjysy2004/Ace6-Kernel-Lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch pinned Beta2 installer and build 9 from this private repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .private)" = true
+          test "$(gh api "$repo/actions/runs/52210422696" --jq '[.head_sha,.conclusion,.run_attempt]|@tsv')" = $'b2316d204c371fc5c32d246d68f19df34bbd81cf\tsuccess\t1'
+          mkdir "$RUNNER_TEMP/beta3"
+          cd "$RUNNER_TEMP/beta3"
+          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/954204643" > installer.zip
+          gh api "$repo/actions/artifacts/18017191739/zip" > build.zip
+      - name: Verify inputs and repack without executing installer code
+        run: python3 -B baseline/package_beta3.py "$RUNNER_TEMP/beta3"
+      - name: Create new prerelease at the kernel source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/beta3"
+          gh release create r2-daily-root-beta3 Ace6-R2-daily-root-beta3-AnyKernel3.zip \
+            --repo "$GITHUB_REPOSITORY" --target b2316d204c371fc5c32d246d68f19df34bbd81cf \
+            --prerelease --latest=false --title 'Ace 6 · R2 daily-root Beta3 · Wi-Fi 模块兼容性测试' --notes-file notes.md
   upstream:
-    if: inputs.mode != 'build'
+    if: inputs.mode != 'build' && inputs.mode != 'release-beta3'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
