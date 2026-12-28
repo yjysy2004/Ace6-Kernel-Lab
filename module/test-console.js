@@ -9,20 +9,24 @@ global.setInterval=f=>{tick=f;return 1;}; global.clearInterval=()=>tick=null;
 global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   calls++;
   if (allow && cmd.endsWith(' bbr on')) return 'BBR=on';
-  const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status) \| base64 \| tr -d '\\r\\n'$/);
+  const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|who|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
   assert(match);
   const action=match[1];
   let data={snapshot:'CONFIG_BPF_LSM=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC=fq\nNTSYNC_SETTING=\n'}[action];
-  if (process.env.LIVE_READ && !allow) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
+  if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
+  if (['usage','who','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
+  if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
   if (success && action==='status') data='TCP_CONGESTION=bbr\nDEFAULT_QDISC=fq\nBBR_SETTING=on\nNTSYNC_SETTING=\n';
   return Buffer.from(data).toString('base64');
 }}};
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
 console.log(dom.configCount.textContent);
+assert(dom.bridgeReport.textContent.includes(process.env.LIVE_READ ? '未确认' : '可运行任务 5'));
+send('who'); send('pid 1234'); assert(dom.useReport.textContent.includes('fixture'));
 send('config BPF_LSM'); assert(dom.history.textContent.includes('CONFIG_BPF_LSM = y'));
 send('mem'); send('status'); const before=calls;
-send('bbr on; id'); send('config x$(id)'); assert.equal(calls,before);
+send('bbr on; id'); send('config x$(id)'); send('pid 1; id'); send('pid -1'); send('pid 0'); assert.equal(calls,before);
 send('watch'); for(let i=1;i<20;i++) tick(); assert(!tick);
 dom.bbrToggle.disabled=false; send('bbr on'); assert(dom.history.textContent.includes('已取消'));
 allow=true; dom.bbrToggle.disabled=false; send('bbr on'); assert(dom.history.textContent.includes('回读不一致'));

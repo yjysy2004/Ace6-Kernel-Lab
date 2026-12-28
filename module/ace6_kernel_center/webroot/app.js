@@ -79,12 +79,12 @@
 
   // fastCmd may return only the final line. Frame read-only replies on one line.
   function readState(action) {
-    if (!['status', 'snapshot', 'metrics'].includes(action)) throw new Error('未知查询');
+    if (!['status', 'snapshot', 'metrics', 'usage', 'bridge', 'who'].includes(action) && !/^pid [1-9][0-9]{0,6}$/.test(action)) throw new Error('未知查询');
     var frame = run(CONTROL + ' ' + action + " | base64 | tr -d '\\r\\n'").trim();
     if (!frame) throw new Error('未收到数据');
     var bytes = Uint8Array.from(atob(frame), function (c) { return c.charCodeAt(0); });
     var text = new TextDecoder().decode(bytes);
-    var end = {status:'NTSYNC_SETTING=', metrics:'SAMPLE_END=yes', snapshot:'SNAPSHOT_END=yes'}[action];
+    var end = {status:'NTSYNC_SETTING=', metrics:'SAMPLE_END=yes', snapshot:'SNAPSHOT_END=yes', bridge:'BRIDGE_END=1'}[action] || 'REPORT_END=yes';
     if (!text.trimEnd().split('\n').pop().startsWith(end)) throw new Error('响应不完整');
     return text;
   }
@@ -116,10 +116,30 @@
     } catch (err) { log(err.message); stop(); }
   }
 
+  function evidence(action) {
+    var key = action === 'bridge' ? 'bridgeReport' : 'useReport';
+    var text;
+    try {
+      text = readState(action);
+      if (action === 'bridge') {
+        var b = parseStatus(text);
+        if (b.BRIDGE_ABI !== '1' || !['RUNNABLE','SWITCHES','SWAP_IN','SWAP_OUT','MAJOR_FAULTS','OOM_EVENTS','RECLAIMED'].every(function(k){return /^\d+$/.test(b[k]);})) throw new Error('协议不匹配');
+        text = 'Bridge v1 · 已响应\n可运行任务 ' + b.RUNNABLE + ' · 上下文切换 ' + b.SWITCHES + '\n换入 / 换出页 ' + b.SWAP_IN + ' / ' + b.SWAP_OUT + '\n主缺页 ' + b.MAJOR_FAULTS + ' · OOM ' + b.OOM_EVENTS + '\n直接回收 + kswapd 页数 ' + b.RECLAIMED;
+      } else text = text.trimEnd().split('\n').slice(0,-1).join('\n');
+    } catch (err) {
+      text = action === 'bridge' ? 'Bridge 未确认 · 旧内核、配对不符或权限不足' : '采样不可用 · 检查进程及读取权限';
+    }
+    setText(key, action + ' · ' + new Date().toLocaleTimeString() + '\n' + text);
+    return text;
+  }
+
+  function probe() { evidence('bridge'); evidence('usage'); }
+
   function dispatch(input) {
     var cmd = input.trim().toLowerCase();
     try {
-      if (cmd === 'help') return log('status 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on/off · ntsync on/off 需确认');
+      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · pid 1234 进程句柄 · bridge 内核计数\nstatus 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on/off · ntsync on/off 需确认');
+      if (['usage','who','bridge'].includes(cmd) || /^pid [1-9][0-9]{0,6}$/.test(cmd)) return log(cmd + '\n' + evidence(cmd));
       if (cmd === 'clear') { historyLines = []; $('history').textContent = ''; return; }
       if (cmd === 'stop') return stop();
       if (cmd === 'watch') {
@@ -256,6 +276,8 @@
   }
 
   function boot() {
+    $('probe').addEventListener('click', probe);
+    probe();
     $('consoleForm').addEventListener('submit', function (e) {
       e.preventDefault(); dispatch($('command').value); $('command').value = '';
     });

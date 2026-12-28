@@ -40,6 +40,65 @@ snapshot() {
     printf 'SNAPSHOT_END=yes\n'
 }
 
+usage_report() {
+    awk 'BEGIN {split("ntfs3 squashfs cifs overlay tmpfs ext4 f2fs erofs binfmt_misc",a); for(i in a) types[a[i]]=1}
+         {for(i=7;i<NF;i++) if ($i=="-"){if($(i+1) in types) count[$(i+1)]++;break}}
+         END {if(NR) for(t in types) print "挂载 " t "：" count[t]+0}' /proc/self/mountinfo 2>/dev/null || echo '挂载：未知'
+    awk 'NR>1 && $1 ~ /zram/ {print "ZRAM 交换已启用 · 已用 KiB " $4; found=1}
+         END {if(!found) print "ZRAM 交换：未观察到"}' /proc/swaps 2>/dev/null || echo '交换：未知'
+    awk '{print "ZRAM 读失败 / 写失败：" $1 " / " $2}' /sys/block/zram0/io_stat 2>/dev/null || echo 'ZRAM I/O：未知'
+    awk -F'[: ]+' '/^[ ]*wlan[0-9]+:/ {sub(/^ +/,"");print $1 " 收 / 发包：" $3 " / " $11 " · 错误 " $4 " / " $12}' /proc/net/dev 2>/dev/null
+    awk '$1 ~ /^(veth|bridge|wireguard|kvm|ntsync|ntfs3|squashfs|cifs|qca_cld3_kiwi_v2)$/ {print "模块 " $1 " 引用数 " $3}' /proc/modules 2>/dev/null
+    for u in /sys/class/udc/*/state; do
+        if [ -r "$u" ]; then printf 'USB gadget：%s\n' "$(cat "$u")"; fi
+    done
+    printf 'MGLRU 掩码：%s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null || echo 未知)"
+    printf '默认 TCP / 队列：%s / %s\n' "$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || echo 未知)" "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null || echo 未知)"
+    printf 'REPORT_END=yes\n'
+}
+
+holders() {
+    for dev in ntsync kvm tun; do
+        if [ ! -c "/dev/$dev" ]; then echo "$dev：节点不可见"; continue; fi
+        if ! command -v fuser >/dev/null || ! command -v timeout >/dev/null; then
+            echo "$dev：缺少查询工具，请用 pid 进程号"; continue
+        fi
+        ids=$(timeout 1 fuser "/dev/$dev" 2>/dev/null) || ids=''
+        printf '%s：' "$dev"
+        printf '%s\n' "$ids" | awk '{for(i=1;i<=NF && n<24;i++) if($i~/^[0-9]+$/){printf " PID %s",$i;n++}} END {print n ? "" : "未观察到或权限不足"}'
+    done
+    printf 'REPORT_END=yes\n'
+}
+
+pid_report() {
+    case "$1" in ''|0*|*[!0-9]*|????????*) return 2;; esac
+    # Pin the proc directory for this sample; never open application data.
+    cd "/proc/$1" 2>/dev/null || return 1
+    [ -r status ] && [ -r fd ] && [ -x fd ] || return 1
+    awk '/^Name:/ {gsub(/[^a-zA-Z0-9_.:-]/,"?",$2); print "进程 " $2} /^Uid:/ {print "UID " $2}' status 2>/dev/null || return 1
+    for ns in pid net mnt user ipc; do
+        if [ -e "ns/$ns" ] && [ -e "/proc/1/ns/$ns" ] && ! [ "ns/$ns" -ef "/proc/1/ns/$ns" ]; then
+            echo "$ns 命名空间与 PID 1 不同"
+        fi
+    done
+    n=0; set --
+    for f in fd/[0-9]*; do
+        [ -L "$f" ] || continue
+        if [ "$n" -ge 256 ]; then echo '仅采样前 256 个句柄'; break; fi
+        n=$((n+1))
+        for dev in ntsync kvm tun; do
+            if [ -c "/dev/$dev" ] && [ "$f" -ef "/dev/$dev" ]; then echo "持有 /dev/$dev · $f"; fi
+        done
+        set -- "$@" "fdinfo/${f#fd/}"
+    done
+    echo "采样句柄 $n · 未命中不代表未使用"
+    awk 'FILENAME=="mountinfo" {for(i=7;i<NF;i++) if($i=="-"){fs[$1]=$(i+1);break}; next}
+         $1=="mnt_id:" && fs[$2] ~ /^(ntfs3|squashfs|cifs|overlay|tmpfs|ext4|f2fs|erofs|bpf)$/ {hits[fs[$2]]++}
+         $1=="prog_id:" {hits["BPF program"]++} $1=="map_id:" {hits["BPF map"]++}
+         END {for(t in hits) print t " 句柄 " hits[t]}' mountinfo "$@" 2>/dev/null || echo '部分句柄已关闭或不可读'
+    printf 'REPORT_END=yes\n'
+}
+
 status() {
     printf 'KERNEL_RELEASE=%s\n' "$(cat /proc/sys/kernel/osrelease 2>/dev/null)"
     printf 'KERNEL_LINE=%s\n' "$(cat /proc/version 2>/dev/null)"
@@ -103,6 +162,10 @@ ntsync() {
 }
 
 case "$1" in
+    usage) usage_report ;;
+    who) holders ;;
+    pid) pid_report "$2" ;;
+    bridge) exec /data/adb/modules/ace6_kernel_center/scripts/ace6-reader ;;
     metrics) metrics ;;
     status) status ;;
     snapshot) snapshot ;;

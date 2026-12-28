@@ -37,7 +37,13 @@
       <div class="card-head"><h2>内核控制台</h2><small>本机 · proc / sys</small></div>
       <pre id="history" role="log" aria-live="polite"></pre>
       <div id="shortcuts"><button type="button">status</button><button type="button">mem</button><button type="button">watch</button><button type="button">stop</button><button type="button">help</button></div>
-      <form id="consoleForm"><input id="command" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="控制台指令" placeholder="试试 config BPF_LSM"><button>执行</button></form>
+      <form id="consoleForm"><input id="command" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="控制台指令" placeholder="试试 pid 1234"><button>执行</button></form>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>运行证据</h2><button id="probe" class="link-button" type="button">重新采样</button></div>
+      <p class="hint">当前挂载空间与累计计数。输入 pid 加进程号查看句柄。持有句柄不保证操作成功。</p>
+      <pre id="bridgeReport" style="white-space:pre-wrap"></pre>
+      <pre id="useReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </section>
     <section class="card">
       <h2>当前状态</h2>
