@@ -18,11 +18,17 @@ set_conf() {
     fi
 }
 
-snapshot() {
+metrics() {
     awk '{print "UPTIME_SEC=" int($1)}' /proc/uptime 2>/dev/null
     awk '/^(MemAvailable|SwapTotal|SwapFree):/ {print toupper(substr($1,1,length($1)-1)) "=" int($2/1024)}' /proc/meminfo 2>/dev/null
     awk '$1=="some" {print "PRESSURE=" $2 " " $3 " " $4}' /proc/pressure/memory 2>/dev/null
     awk '$1=="oom_kill" {print "OOM_KILLS=" $2}' /proc/vmstat 2>/dev/null
+    awk '/^cpu / {print "CPU_TICKS=" $2+$3+$4+$5+$6+$7+$8+$9; print "IDLE_TICKS=" $5+$6; exit}' /proc/stat 2>/dev/null
+    printf 'SAMPLE_END=yes\n'
+}
+
+snapshot() {
+    metrics
     printf 'ACTIVE_LSM=%s\n' "$(cat /sys/kernel/security/lsm 2>/dev/null)"
     printf 'BTF_BYTES=%s\n' "$(stat -c %s /sys/kernel/btf/vmlinux 2>/dev/null)"
     printf 'FILESYSTEMS=%s\n' "$(awk '{printf "%s ", $NF}' /proc/filesystems 2>/dev/null)"
@@ -97,6 +103,7 @@ ntsync() {
 }
 
 case "$1" in
+    metrics) metrics ;;
     status) status ;;
     snapshot) snapshot ;;
     bbr) bbr "$2" ;;

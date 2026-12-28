@@ -10,6 +10,14 @@
 
 * { box-sizing: border-box; }
 
+.card.terminal { background:#102523; color:#e3faf2; }
+.terminal h2, .terminal small { color:#86e4bc; }
+.terminal pre { font:13px/1.65 monospace; white-space:pre-wrap; overflow-wrap:anywhere; height:12em; overflow:auto; }
+.terminal form, #shortcuts { display:flex; flex-wrap:wrap; gap:6px; margin-top:12px; }
+.terminal input, .terminal button { border:1px solid #39685e; border-radius:9px; background:#193632; color:#c5f6dd; padding:9px; font:14px monospace; }
+.terminal input { flex:1; min-width:0; background:#0c1d1b; color:white; }
+.terminal form button { background:#86e4bc; color:#102523; }
+
 body {
   margin: 0;
   background: var(--bg);

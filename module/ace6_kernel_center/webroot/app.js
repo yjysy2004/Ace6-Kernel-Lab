@@ -77,6 +77,70 @@
     return result === null || result === undefined ? '' : String(result);
   }
 
+  // fastCmd may return only the final line. Frame read-only replies on one line.
+  function readState(action) {
+    if (!['status', 'snapshot', 'metrics'].includes(action)) throw new Error('未知查询');
+    var frame = run(CONTROL + ' ' + action + " | base64 | tr -d '\\r\\n'").trim();
+    if (!frame) throw new Error('未收到数据');
+    var bytes = Uint8Array.from(atob(frame), function (c) { return c.charCodeAt(0); });
+    var text = new TextDecoder().decode(bytes);
+    var end = {status:'NTSYNC_SETTING=', metrics:'SAMPLE_END=yes', snapshot:'SNAPSHOT_END=yes'}[action];
+    if (!text.trimEnd().split('\n').pop().startsWith(end)) throw new Error('响应不完整');
+    return text;
+  }
+
+  var timer, previous, remaining, historyLines = [];
+  function log(message) {
+    historyLines.push(new Date().toLocaleTimeString() + '  ' + message);
+    historyLines = historyLines.slice(-60);
+    var node = $('history');
+    node.textContent = historyLines.join('\n');
+    node.scrollTop = node.scrollHeight;
+  }
+
+  function stop() {
+    clearInterval(timer);
+    if (timer) log('监测结束');
+    timer = previous = null;
+  }
+
+  function sample() {
+    try {
+      var m = parseStatus(readState('metrics'));
+      var delta = previous && m.CPU_TICKS - previous.CPU_TICKS;
+      var usage = delta > 0 ? 100 * (1 - (m.IDLE_TICKS - previous.IDLE_TICKS) / delta) : NaN;
+      log('CPU ' + (usage >= 0 && usage <= 100 ? usage.toFixed(1) + '%' : '—') +
+          ' · 可用 ' + (m.MEMAVAILABLE || '?') + ' MiB · OOM ' + (m.OOM_KILLS || '?'));
+      previous = m;
+      if (timer && --remaining <= 0) stop();
+    } catch (err) { log(err.message); stop(); }
+  }
+
+  function dispatch(input) {
+    var cmd = input.trim().toLowerCase();
+    try {
+      if (cmd === 'help') return log('status 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on/off · ntsync on/off 需确认');
+      if (cmd === 'clear') { historyLines = []; $('history').textContent = ''; return; }
+      if (cmd === 'stop') return stop();
+      if (cmd === 'watch') {
+        stop(); remaining = 20; timer = setInterval(sample, 3000); sample(); return;
+      }
+      if (cmd === 'mem') { var m = parseStatus(readState('metrics')); return log('可用 ' + (m.MEMAVAILABLE || '?') + ' MiB · Swap 剩余 ' + (m.SWAPFREE || '?') + ' MiB\n压力 ' + (m.PRESSURE || '未知') + ' · OOM ' + (m.OOM_KILLS || '?')); }
+      if (cmd === 'status') {
+        var s = parseStatus(readState('status')); applyStatus(s);
+        return log((s.KERNEL_RELEASE || '未知内核') + '\nTCP ' + (s.TCP_CONGESTION || '?') + ' / ' + (s.DEFAULT_QDISC || '?') + ' · NTSYNC 节点 ' + (s.NTSYNC_NODE || '?'));
+      }
+      var key = input.trim().match(/^config\s+(?:CONFIG_)?([a-z0-9_]+)$/i);
+      if (key) {
+        var k = config[key[1]] ? key[1] : key[1].toUpperCase();
+        return log('CONFIG_' + k + ' = ' + (config[k] || '未知，请刷新配置'));
+      }
+      var change = cmd.match(/^(bbr|ntsync) (on|off)$/);
+      if (change) return toggle(change[1], change[2] === 'on');
+      log('不支持此指令，请输入 help');
+    } catch (err) { log(err.message); }
+  }
+
   function parseStatus(text) {
     var result = {};
     String(text || '').split(/\r?\n/).forEach(function (line) {
@@ -143,9 +207,9 @@
       return;
     }
     try {
-      var state = parseStatus(run(CONTROL + ' status'));
+      var state = parseStatus(readState('status'));
       applyStatus(state);
-      snapshot(run(CONTROL + ' snapshot'));
+      snapshot(readState('snapshot'));
       $('ntsyncToggle').disabled = state.NTSYNC_SETTING !== 'on' && state.NTSYNC_DRIVER !== 'yes';
       $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (config.TCP_CONG_BBR === 'n' || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC);
     } catch (error) {
@@ -157,20 +221,30 @@
   }
 
   function toggle(kind, enabled) {
-    if (busy || unavailable) return;
+    if (busy || unavailable || $(kind + 'Toggle').disabled) return log('当前不可操作');
+    var label = kind + (enabled ? ' on' : ' off');
+    var effect = kind === 'bbr' ? (enabled ? '切换为 bbr / fq' : '设为 cubic / pfifo_fast') : (enabled ? '创建或调整 /dev/ntsync，权限 0666' : '移除模块创建的节点');
+    if (!window.confirm(effect + '，并保存开机设置？')) {
+      $(kind + 'Toggle').checked = !enabled;
+      log(label + ' 已取消'); refresh(); return;
+    }
     busy = true;
     $('bbrToggle').disabled = true;
     $('ntsyncToggle').disabled = true;
     try {
       var command = CONTROL + ' ' + kind + ' ' + (enabled ? 'on' : 'off');
       var output = run(command).trim();
-      setText('actionMessage', output || (kind + (enabled ? ' 已开启' : ' 已关闭')));
-      if (output.indexOf('FAILED') !== -1 || output.indexOf('MISSING') !== -1 || output.indexOf('INVALID') !== -1) {
-        throw new Error(output);
-      }
+      var expected = enabled ? 'on' : 'off';
+      if (output !== kind.toUpperCase() + '=' + expected) throw new Error(output || '未收到确认');
+      var actual = parseStatus(readState('status'));
+      var ok = kind === 'bbr' ? actual.TCP_CONGESTION === (enabled ? 'bbr' : 'cubic') && actual.DEFAULT_QDISC === (enabled ? 'fq' : 'pfifo_fast') : actual.NTSYNC_NODE === (enabled ? 'yes' : 'no');
+      if (!ok || actual[kind.toUpperCase() + '_SETTING'] !== expected) throw new Error('回读不一致，请核对当前状态');
+      log(label + ' 已回读确认');
+      setText('actionMessage', label + ' 已确认');
       toast(kind === 'bbr' ? (enabled ? 'BBR/FQ 已开启' : 'BBR/FQ 已关闭') :
                            (enabled ? 'NTSYNC 节点已创建' : 'NTSYNC 节点已关闭'));
     } catch (error) {
+      log(label + ' 未确认：' + error.message);
       setText('actionMessage', '操作失败：' + error.message);
       toast('操作失败，请查看页面提示');
     } finally {
@@ -182,6 +256,15 @@
   }
 
   function boot() {
+    $('consoleForm').addEventListener('submit', function (e) {
+      e.preventDefault(); dispatch($('command').value); $('command').value = '';
+    });
+    $('shortcuts').addEventListener('click', function (e) {
+      if (e.target.tagName === 'BUTTON') dispatch(e.target.textContent);
+    });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); });
+    window.addEventListener('pagehide', stop);
+    dispatch('help');
     snapshot('');
     ['search', 'filter'].forEach(function (id) {
       $(id).addEventListener('input', function () { limit = 80; searchConfig(); });

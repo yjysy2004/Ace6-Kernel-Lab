@@ -33,6 +33,12 @@
       <p class="hint">这里读 /proc/version，不显示可能被 SUSFS 伪装的 uname。</p>
     </section>
 
+    <section class="card terminal">
+      <div class="card-head"><h2>内核控制台</h2><small>本机 · proc / sys</small></div>
+      <pre id="history" role="log" aria-live="polite"></pre>
+      <div id="shortcuts"><button type="button">status</button><button type="button">mem</button><button type="button">watch</button><button type="button">stop</button><button type="button">help</button></div>
+      <form id="consoleForm"><input id="command" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="控制台指令" placeholder="试试 config BPF_LSM"><button>执行</button></form>
+    </section>
     <section class="card">
       <h2>当前状态</h2>
       <div class="status-grid">
