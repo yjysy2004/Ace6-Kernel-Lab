@@ -1,0 +1,71 @@
+# Ace6 内核功能中心
+
+一加 Ace 6（PLQ110 / ossi / SM8750）的 **KernelSU / FinaSU 模块**，不是内核补丁，也不是另一套 Root。它不会修改 `boot`、`system` 或内核镜像，只读取状态并用固定命令切换两个运行时选项。
+
+## 安装和维护
+
+1. 先刷入对应的 Ace 6 内核并重启，确认 FinaSU 管理器显示 **Built-In**。
+2. 打开 FinaSU 管理器 → 模块 → 安装从 Release 下载的 `Ace6-Kernel-Center-vX.Y.Z.zip`。
+3. 重启一次，打开模块卡片上的 **WebUI**。建议保留 WebUI 快捷方式。
+4. 更新模块 ZIP 即可；卸载时 `uninstall.sh` 会清理本模块配置文件。内核本身不需要重刷。
+
+模块 ZIP 和 `Ace6-...-AnyKernel3.zip` 是两个独立文件。AnyKernel3 仍只写当前活动槽的 `boot`，不要把模块 ZIP 塞进内核包。
+
+## WebUI 显示什么
+
+- **真实内核身份**：读 `/proc/sys/kernel/osrelease` 和 `/proc/version`，不是可能被 SUSFS 伪装的 `uname`。
+- **当前状态**：TCP 拥塞控制、队列规则、Wi-Fi 驱动、NTSYNC 驱动/节点、Droidspaces 模块、ZRAM 压缩、MGLRU。
+- **功能清单**：FinaSU、SUSFS、Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、Netfilter、BBR/FQ、ZRAM/MGLRU、KVM、USB gadget 等，并写明用什么软件接入。
+
+## 可以切换的选项
+
+只有以下两个是真正可逆的运行时开关；其余功能是编译进内核的，模块只能显示，不能关闭。
+
+| 选项 | 开启 | 关闭 | 说明 |
+|---|---|---|---|
+| BBR + FQ | 写 `net.ipv4.tcp_congestion_control=bbr`、`net.core.default_qdisc=fq` | 恢复 `cubic` 和 `pfifo_fast` | 立即生效；已建立的连接不保证马上换算法。不是游戏加速开关。 |
+| NTSYNC 设备节点 | 从 `/proc/misc` 读 `ntsync` 的主次设备号，创建 `/dev/ntsync` 并设 `0666` | 删除本模块创建的节点 | 默认关闭；只创建节点，不能卸载内核驱动。SELinux/ueventd 仍可能阻止应用访问。 |
+
+设置保存在 `/data/adb/ace6_kernel_center.conf`，由 `service.sh` 开机恢复。WebUI 只执行固定动作，不接收任意命令输入。
+
+## 为什么有些功能不能关
+
+| 功能 | 能做什么 | 模块内为什么不能切换 |
+|---|---|---|
+| FinaSU / SUSFS | 在 FinaSU 管理器里管理 Root、模块、SUSFS 规则 | 这是内核和 FinaSU 管理器的能力，重复接管会冲突；模块只展示状态 |
+| NTFS3 / SquashFS | Root 下用 `mount -t ntfs3` / `mount -t squashfs` | 文件系统支持编译进内核；不用某个文件系统不需要“关闭”配置 |
+| USER_NS / HMBIRD / KVM / Binfmt | 容器、调度或兼容层按需使用 | 编译期功能，运行时没有统一的安全关闭接口 |
+| Netfilter `recent` / `LOG` | 用 `iptables` / `ip6tables` 写规则 | 规则可以按需增删，但一键关闭容易影响现有网络；本模块只显示已支持 |
+| ZRAM / MGLRU | 查看当前值；由系统自动使用 | 重置 ZRAM 或改回收策略有风险，不提供一键切换 |
+| SMB/CIFS | 当前 `daily-root` 没有此能力 | 需要重新编译 `full-root`，模块不会伪装它存在 |
+
+## 内核功能与软件对应
+
+- **FinaSU**：FinaSU 管理器 APK；Root、模块、内置 FolkZygisk、Sui、NoMount、SUSFS 控件都在管理器里。
+- **SUSFS**：FinaSU 管理器中的 SUSFS 页面；不需要另装 SUSFS 模块。
+- **Droidspaces**：Droidspaces App + Linux rootfs；模块只检查安装目录。
+- **NTSYNC**：支持 NTSYNC 后端的 Wine/Proton，且需要可访问的 `/dev/ntsync`。
+- **NTFS3 / SquashFS**：Root shell 或支持 Root 挂载的文件管理器，用 `mount` 使用；普通文件管理器不一定自动识别。
+- **Netfilter recent/LOG**：`iptables` / `ip6tables`；图形化可用基于 iptables 的防火墙，但 VPN 类防火墙不一定会调用这些模块。
+- **BBR/FQ**：本模块 WebUI 或 Root 下 `sysctl`；默认仍可能是 `cubic`/`pfifo_fast`。
+- **WireGuard**：Linux 容器/Root 工具里的 `wg` 才会用内核实现；Android 官方客户端一般使用用户态实现。
+- **ZRAM/MGLRU**：系统自动使用，不需要 App；本模块只读当前值。
+- **KVM / binfmt_misc / USB gadget**：需要 QEMU、容器/QEMU 用户态或 USB gadget 配置工具；设备节点权限另算。
+
+## 仓库内构建和验证
+
+模块源码位于 `module/ace6_kernel_center/`。在本仓库根目录运行：
+
+```sh
+python3 -B module/validate.py
+python3 -B module/build.py --out /path/to/new/output
+(cd /path/to/new/output && sha256sum -c module.sha256)
+```
+
+`validate.py` 检查 `module.prop`、Shell 语法、WebUI 入口、本地资源和固定动作约束；可用 Node 时还会执行 `node --check`。不会编译 C 代码或修改手机。
+
+GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Kernel-Center-vX.Y.Z.zip` 和校验文件，作为独立 artifact 保留 7 天。以后发布新内核时，把内核 AnyKernel3 包和模块 ZIP 作为同一 Release 的两个附件；模块版本独立，不要把它误标为内核版本。
+
+## 边界
+
+本模块面向已刷入 Ace 6 自定义内核的 Root 环境，不提供 Root、不安装内核模块、不改分区、不改 SELinux。WebUI 以 Root 执行固定命令，输入仍应视为不受信任；不要安装来源不明的修改版。NTSYNC 节点和 BBR/FQ 只是运行时选项，不能据此推断网络或性能问题已解决。

@@ -18,6 +18,19 @@ PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Ima
 
 [`baseline/package_beta3.py`](baseline/package_beta3.py) 是一次性 Beta3 发布脚本，锁定了旧 Image、旧 `uname` 串和旧 ZIP 摘要，**不能用于新内核打包**。后续版本要另建锁定的打包记录。
 
+## Ace6 内核功能中心模块
+
+[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是独立的 KernelSU/FinaSU 模块，不进入 AK3、不修改 `boot` 或系统分区。它提供本地 WebUI，展示当前内核功能清单、真实内核身份和运行状态；只开放两个可逆开关：BBR/FQ 拥塞控制、NTSYNC `/dev/ntsync` 设备节点。FinaSU/SUSFS、NTFS3、SquashFS、USER_NS、Netfilter 等编译期能力只读说明，不能由模块关闭。
+
+本地校验和打包：
+
+```sh
+python3 -B module/validate.py
+python3 -B module/build.py --out /path/to/new/output
+```
+
+Actions 的 `mode=build` 会额外运行 `module` job，上传 `ace6-kernel-center-module-<attempt>`（含 `Ace6-Kernel-Center-vX.Y.Z.zip` 与 `module.sha256`），留存 7 天。以后发布内核时，内核 AnyKernel3 ZIP 和模块 ZIP 是同一 Release 的两个附件；模块版本独立，不要把模块塞进 AK3。详见[模块说明](module/ace6_kernel_center/README.md)和[构建手册模块章节](docs/ace6-kernel-lab/05-module.md)。
+
 ## 选择功能
 
 [功能对照和实机验收](<R2-FEATURES.md>)。R1.2 以 `c7d3c71` 单独保留。选择 `build` 后指定 `profile`，或在本地指定同名 `PROFILE`。默认 `daily-root`，仅提供内核支持，不附带应用、rootfs 或固件。每次切换配置使用新的 WORK。

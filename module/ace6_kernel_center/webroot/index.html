@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Ace6 内核功能中心</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <div class="hero-mark">A6</div>
+      <div>
+        <h1>Ace6 内核功能中心</h1>
+        <p>一加 Ace 6 · PLQ110 · 模块 WebUI</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>内核身份</h2>
+        <button id="refreshButton" class="link-button" type="button">刷新</button>
+      </div>
+      <div class="kv">
+        <span>真实版本</span>
+        <code id="kernelRelease">读取中…</code>
+      </div>
+      <div class="kv column">
+        <span>构建信息</span>
+        <code id="kernelLine">读取中…</code>
+      </div>
+      <p class="hint">这里读 /proc/version，不显示可能被 SUSFS 伪装的 uname。</p>
+    </section>
+
+    <section class="card">
+      <h2>当前状态</h2>
+      <div class="status-grid">
+        <div><span>TCP 拥塞控制</span><strong id="tcpNow">—</strong></div>
+        <div><span>默认队列</span><strong id="qdiscNow">—</strong></div>
+        <div><span>Wi-Fi 驱动</span><strong id="wifiNow">—</strong></div>
+        <div><span>Droidspaces 模块</span><strong id="droidspacesNow">—</strong></div>
+        <div><span>NTSYNC 驱动</span><strong id="ntsyncDriverNow">—</strong></div>
+        <div><span>NTSYNC 节点</span><strong id="ntsyncNodeNow">—</strong></div>
+        <div><span>ZRAM 压缩</span><strong id="zramNow">—</strong></div>
+        <div><span>MGLRU</span><strong id="mglruNow">—</strong></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>可切换选项</h2>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>BBR + FQ</strong>
+          <p>开启后写 bbr / fq，关闭恢复 cubic / pfifo_fast。立即生效，已建立的连接不一定马上换算法。</p>
+        </div>
+        <label class="switch" aria-label="BBR 和 FQ 开关">
+          <input id="bbrToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>NTSYNC 设备节点 <em>实验性</em></strong>
+          <p>只在 /proc/misc 已注册 ntsync 时创建 /dev/ntsync 并设 0666；应用能否打开仍受 SELinux 控制。默认关闭。</p>
+        </div>
+        <label class="switch" aria-label="NTSYNC 设备节点开关">
+          <input id="ntsyncToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <p id="actionMessage" class="hint" role="status"></p>
+    </section>
+
+    <section class="card">
+      <h2>内核功能清单</h2>
+      <p class="hint">“已编入”只表示这一版内核含该能力，不代表当前软件正在使用它。</p>
+      <div id="featureList" class="feature-list"></div>
+    </section>
+
+    <section class="card">
+      <h2>怎么接入</h2>
+      <ul class="notes">
+        <li>FinaSU 管理器负责 Root、模块、SUSFS、内置 FolkZygisk 和 Sui；不要重复加载外置 kernelsu/nomount。</li>
+        <li>刷内核只安装 Ace6 AnyKernel3 包；本模块是另一个 ZIP，在 FinaSU 管理器里安装。</li>
+        <li>NTFS3、SquashFS、Netfilter 规则、容器等需要 Root shell 或对应软件；内核支持不会自动出现按钮。</li>
+        <li>FinaSU/SUSFS、NTFS3、SquashFS、USER_NS、HMBIRD、KVM 等编译期能力不能由模块关闭。</li>
+        <li>设置保存在 /data/adb/ace6_kernel_center.conf，开机由 service.sh 恢复；卸载时清理。</li>
+      </ul>
+    </section>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

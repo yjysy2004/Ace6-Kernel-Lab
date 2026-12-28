@@ -41,3 +41,5 @@ gh api "repos/$repo/releases/tags/$tag" \
 ```
 
 只有需要独立复核 ZIP 内容时才下载。对已经在本地的包，使用 `sha256sum "$ZIP"`、`unzip -t "$ZIP"`、`unzip -p "$ZIP" Image | sha256sum`，分别核对外层、完整性和内核身份。不要用文件名代替验证。
+
+后续版本的 Release 还应附上独立的 `Ace6-Kernel-Center-vX.Y.Z.zip`（来自同一 `build` 运行的 `module` job）。它是 FinaSU 模块，不是内核包内容；内核 ZIP 和模块 ZIP 分开校验、分开发布，详见 [05-module.md](05-module.md)。

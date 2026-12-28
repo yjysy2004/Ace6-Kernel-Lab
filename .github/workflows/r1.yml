@@ -197,3 +197,24 @@ jobs:
           path: ${{ runner.temp }}/ace6-r1/reports/
           retention-days: 7
           if-no-files-found: warn
+  module:
+    if: inputs.mode == 'build'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate and package Ace6 Kernel Center module
+        run: |
+          set -euo pipefail
+          python3 -B module/validate.py
+          python3 -B module/build.py --out "$RUNNER_TEMP/module"
+          (cd "$RUNNER_TEMP/module" && sha256sum -c module.sha256)
+      - name: Upload Ace6 Kernel Center module
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ace6-kernel-center-module-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/module/
+          retention-days: 7
+          if-no-files-found: error
