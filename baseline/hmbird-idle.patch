@@ -1,0 +1,127 @@
+--- a/kernel/sched/hmbird/hmbird.c
++++ b/kernel/sched/hmbird/hmbird.c
+@@ -3485,17 +3485,17 @@
+ #define HEARTBEAT_CHECK_INTERVAL	(msecs_to_jiffies(1000))
+ static struct timer_list hb_timer;
+ static unsigned long next_hb;
++/* Process-context transitions only. The timer callback never takes this lock. */
++static DEFINE_MUTEX(hmbird_hb_lock);
++static bool hb_session_active;
+ 
+ void hb_timer_handler(struct timer_list *timer)
+ {
+-	if (!heartbeat_enable)
+-		goto refill;
+-
+-	pr_err("<hmbird_sched>: enter timer.\n");
+-	if (heartbeat) {
+-		heartbeat = 0;
++	if (!READ_ONCE(hb_session_active) || !READ_ONCE(heartbeat_enable))
++		return;
++
++	if (xchg(&heartbeat, 0))
+ 		WRITE_ONCE(next_hb, jiffies + HEARTBEAT_TIMEOUT);
+-	}
+ 
+ 	/* can't detect heartbeat, disable ext. */
+ 	if (time_after(jiffies, READ_ONCE(next_hb))) {
+@@ -3503,23 +3503,36 @@
+ 		HMBIRD_FATAL_INFO_FN(HMBIRD_EXIT_ERROR_HEARTBEAT,
+ 					"can't detect heartbeat, disable ext\n");
+ 	}
+-refill:
+ 	mod_timer(&hb_timer, jiffies + HEARTBEAT_CHECK_INTERVAL);
+ }
+ 
+-static void hb_timer_start(void)
+-{
++static void hb_timer_init(void)
++{
++	timer_setup(&hb_timer, hb_timer_handler, 0);
++}
++
++/* Serialize both switches. Drain any callback (including its rearm) before
++ * restarting. Repeated nonzero proc writes must not postpone the timeout.
++ */
++static void hmbird_hb_update_locked(void)
++{
++	timer_delete_sync(&hb_timer);
++	if (!hb_session_active || !heartbeat_enable)
++		return;
++	WRITE_ONCE(next_hb, jiffies + HEARTBEAT_TIMEOUT);
+ 	mod_timer(&hb_timer, jiffies + HEARTBEAT_CHECK_INTERVAL);
+ }
+ 
+-static void hb_timer_init(void)
+-{
+-	timer_setup(&hb_timer, hb_timer_handler, 0);
+-}
+-
+-static void hb_timer_exit(void)
+-{
+-	del_timer(&hb_timer);
++static void hmbird_set_heartbeat_enable(int value)
++{
++	bool changed;
++
++	mutex_lock(&hmbird_hb_lock);
++	changed = !!heartbeat_enable != !!value;
++	WRITE_ONCE(heartbeat_enable, value);
++	if (changed && hb_session_active)
++		hmbird_hb_update_locked();
++	mutex_unlock(&hmbird_hb_lock);
+ }
+ 
+ static bool check_and_disable_cpuhp(void)
+@@ -3556,14 +3569,11 @@
+ static void scheduler_switch_done(bool final_state)
+ {
+ 	/* set scx_enable again, switch may fail. */
++	mutex_lock(&hmbird_hb_lock);
+ 	scx_enable = final_state;
+-	/* reset heartbeat*/
+-	WRITE_ONCE(next_hb, jiffies + HEARTBEAT_TIMEOUT);
+-
+-	if (final_state)
+-		hb_timer_start();
+-	else
+-		hb_timer_exit();
++	WRITE_ONCE(hb_session_active, final_state);
++	hmbird_hb_update_locked();
++	mutex_unlock(&hmbird_hb_lock);
+ }
+ 
+ /**
+--- a/kernel/sched/hmbird/hmbird_sched_proc.c
++++ b/kernel/sched/hmbird/hmbird_sched_proc.c
+@@ -99,6 +99,9 @@
+ 	return 0;
+ }
+ 
++/* Defined in hmbird.c in the same build_policy translation unit. */
++static void hmbird_set_heartbeat_enable(int value);
++
+ /* common ops begin */
+ static ssize_t hmbird_common_write(struct file *file,
+ 				   const char __user *buf,
+@@ -106,8 +109,18 @@
+ {
+ 	int *pval = (int *)pde_data(file_inode(file));
+ 
+-	if (set_proc_buf_val(file, buf, count, pval))
+-		return -EFAULT;
++	if (pval == &heartbeat_enable || pval == &heartbeat) {
++		int value;
++
++		if (set_proc_buf_val(file, buf, count, &value))
++			return -EFAULT;
++		if (pval == &heartbeat_enable)
++			hmbird_set_heartbeat_enable(value);
++		else
++			WRITE_ONCE(heartbeat, value);
++	} else if (set_proc_buf_val(file, buf, count, pval)) {
++		return -EFAULT;
++	}
+ 
+ 	return count;
+ }

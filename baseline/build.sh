@@ -28,7 +28,7 @@ if [[ " $features " == *' finasu '* ]]; then
   FINASU_BRANCH="${MANAGER_NAME}-${BRAND_PREFIX}-${PROFILE}-4k"
 fi
 export ACE6_BTF_DEDUP="$HERE/btf_dedup.py"
-patches=(fengchi-ace6 zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout btf-dedup)
+patches=(fengchi-ace6 hmbird-idle zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout btf-dedup)
 for feature in $features; do
   case $feature in droidspaces|ntsync) patches+=("$feature");; esac
 done
