@@ -8,6 +8,7 @@ import re
 import sys
 
 HERE = Path(__file__).resolve().parent
+IDENTITY = json.loads((HERE/'plq110-identity.json').read_text())
 DAILY = ('droidspaces', 'ntsync', 'storage', 'legacy')
 ROOT = ('finasu',)
 PROFILES = {'control': (), 'containers': ('droidspaces',), 'games': ('ntsync',),
@@ -82,7 +83,7 @@ def report(profile, text):
     expected.update(SYSTEM_TRUSTED_KEYS='"plq110-stock.pem"', SYSTEM_TRUSTED_KEYRING='y', RFKILL='m',
                     CFI_PERMISSIVE='n', DEVTMPFS_MOUNT='n', KSU_HOOK_TRACEPOINT='n',
                     GKI_TASK_STRUCT_VENDOR_SIZE_MAX='1024', LOCALVERSION_AUTO='n',
-                    LOCALVERSION=f'"-android15-8-ace6-r2-{profile}-4k"')
+                    LOCALVERSION=f'"{IDENTITY["localversion"]}"')
     diff = {k: [v, actual.get(k, 'n')] for k,v in expected.items() if actual.get(k,'n') != v}
     return dict(profile=profile, features=features, checked=len(expected), differences=diff,
                 feature_match=not diff, flash_approved=False)

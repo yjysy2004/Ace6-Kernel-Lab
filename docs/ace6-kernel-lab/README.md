@@ -35,6 +35,8 @@
 - Beta3：`6.6.118-android15-8-ace6-r2-daily-root-4k`。同档多轮共用此字符串，不能仅凭 `uname -r` 区分 Beta2 和 Beta3。保留安装包摘要和安装记录。
 - Beta3 标签 `r2-daily-root-beta3` 指向 `b2316d204c371fc5c32d246d68f19df34bbd81cf`。打包脚本和本文档在后续提交中，请从 `r2-features` 看，不要从标签寻找。
 
+**2026-12-28 起的后续构建：** 真实内核改用原厂 release `6.6.118-android15-8-ge10635625ae9-abogki577807702-4k` 和原厂构建时间 `Fri Oct 23 14:59:05 UTC 2026`；管理器 `Kernel build` 改为 `v2.2.1-1da3052f@云卷云舒意-ace6-r2-daily-root-4k`（老 AK3 的 `@三叶` 来自 FinaSU 本地分支名，这里用同名机制）。`ace6-r2-daily-root-4k` 作为构建品牌保留在 `build-info.txt`、包名和文档，不再出现在真实 `uname`。源数据和限制见 [01-build.md](01-build.md#版本串构建时间和管理器名字)。历史 Beta3 仍是旧字符串，不要混用。
+
 | 对象 | SHA-256 |
 |---|---|
 | 原厂 Image | `0693d2b9ff61f95588507abd1deab39a4b63a530175f582445c2ca6de0e49fef` |

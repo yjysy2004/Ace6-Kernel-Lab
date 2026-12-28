@@ -11,10 +11,21 @@ pin=$(python3 "$HERE/upstream.py" pins)
 read -r REV SHA <<< "$pin"
 PROFILE=${PROFILE:-daily-root}
 features=$(python3 "$HERE/features.py" list "$PROFILE")
+identity=$(python3 - "$HERE/plq110-identity.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding='utf-8'))
+print('\t'.join(d[k] for k in ('localversion', 'build_timestamp', 'build_version',
+                               'build_user', 'build_host', 'manager_name', 'brand_prefix')))
+PY
+)
+IFS=$'\t' read -r STOCK_LOCALVERSION STOCK_BUILD_TIMESTAMP STOCK_BUILD_VERSION \
+  STOCK_BUILD_USER STOCK_BUILD_HOST MANAGER_NAME BRAND_PREFIX <<< "$identity"
 WITH_FINASU=0
+FINASU_BRANCH=
 if [[ " $features " == *' finasu '* ]]; then
   WITH_FINASU=1
   read -r FINASU_REF FINASU_TAG FINASU_SIGNER <<< "$(python3 "$HERE/upstream.py" finasu-pins)"
+  FINASU_BRANCH="${MANAGER_NAME}-${BRAND_PREFIX}-${PROFILE}-4k"
 fi
 export ACE6_BTF_DEDUP="$HERE/btf_dedup.py"
 patches=(fengchi-ace6 zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout btf-dedup)
@@ -29,10 +40,13 @@ if [[ -d $WORK/deps/usr/bin ]]; then
   export PATH="$WORK/deps/usr/bin:$PATH" BISON_PKGDATADIR="$WORK/deps/usr/share/bison"
   export C_INCLUDE_PATH="$WORK/deps/usr/include" LIBRARY_PATH="$WORK/deps/usr/lib/aarch64-linux-gnu"
 fi
-export KBUILD_BUILD_USER=ace6 KBUILD_BUILD_HOST=r1-lab
+export KBUILD_BUILD_USER="$STOCK_BUILD_USER" KBUILD_BUILD_HOST="$STOCK_BUILD_HOST"
+export KBUILD_BUILD_VERSION="$STOCK_BUILD_VERSION"
+export KBUILD_BUILD_TIMESTAMP="$STOCK_BUILD_TIMESTAMP"
 (cd "$HERE" && sha256sum -c inputs.sha256)
 python3 "$HERE/test_abi.py" -v
 python3 "$HERE/test_gki_policy.py" -v
+python3 "$HERE/test_identity.py" -v
 if [[ $MODE == verify ]]; then
   python3 "$HERE/check_sources.py" "$SRC"
   python3 "$HERE/check_objects.py" "$OUT"
@@ -43,7 +57,7 @@ if [[ -e /sys/class/power_supply/battery || -d /storage/emulated/0 ]]; then
   [[ $JOBS == 1 ]] || { echo 'Mobile builds require JOBS=1.' >&2; exit 65; }
   python3 "$HERE/guard.py" --check
 fi
-state=$({ printf '%s\n' "$PROFILE"; cat "$HERE/inputs.sha256" "$HERE/upstream.lock.json" "$HERE/features.py"; } | sha256sum | cut -d' ' -f1)
+state=$({ printf '%s\n' "$PROFILE" "$FINASU_BRANCH"; cat "$HERE/inputs.sha256" "$HERE/upstream.lock.json" "$HERE/features.py" "$HERE/build.sh" "$HERE/plq110-identity.json"; } | sha256sum | cut -d' ' -f1)
 if [[ ! -d $SRC ]]; then
   [[ ! -e $OUT ]] || { echo 'Choose a fresh WORK: output directory already exists' >&2; exit 65; }
   ARCHIVE=${ARCHIVE:-$WORK/ace6-$REV.tar.gz}
@@ -67,6 +81,10 @@ if [[ ! -d $SRC ]]; then
     }
     [[ ! -f $finasu_dir/.git/shallow ]] || {
       echo 'FinaSU clone is shallow; the official version number would be wrong.' >&2; exit 65;
+    }
+    git -C "$finasu_dir" checkout -B "$FINASU_BRANCH" --no-track
+    [[ $(git -C "$finasu_dir" rev-parse --abbrev-ref HEAD) == "$FINASU_BRANCH" ]] || {
+      echo 'FinaSU local branch does not match the requested name.' >&2; exit 65;
     }
     git -C "$finasu_dir" apply --check "$HERE/finasu-compat.patch"
     git -C "$finasu_dir" apply --whitespace=nowarn "$HERE/finasu-compat.patch"
@@ -103,7 +121,7 @@ python3 "$HERE/gki_policy.py" prepare "$OUT"
 if [[ ! -e $OUT/.config ]]; then
   cp "$HERE/stock.config" "$OUT/.config"
   python3 "$HERE/features.py" apply "$PROFILE" "$OUT/.config"
-  "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION "-android15-8-ace6-r2-${PROFILE}-4k" \
+  "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION "$STOCK_LOCALVERSION" \
     --set-str SYSTEM_TRUSTED_KEYS plq110-stock.pem
   cut -f1 "$HERE/stock-exports.tsv" > "$OUT/abi_symbollist.raw"
 fi

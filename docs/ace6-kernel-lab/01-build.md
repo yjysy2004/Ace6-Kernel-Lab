@@ -22,6 +22,7 @@ python3 -B baseline/test_upstream.py
 python3 -B baseline/test_gki_policy.py
 bash -n baseline/build.sh
 shellcheck baseline/build.sh
+python3 -B baseline/test_identity.py
 ```
 
 确认远端提交号是目标版本，且没有同提交的在途任务。以下命令会消耗 Actions 分钟数；**按需发一次**。不要误选旧 `main`，也不要把 `release-beta3` 当普通编译入口。
@@ -53,6 +54,25 @@ gh api "repos/{owner}/{repo}/actions/runs/$RUN/artifacts" \
 | `image.log`、`objects.log` | 无真实报错、无重复 ID 警告 | `error.o`、`error.h` 是文件名。找第一条实际错误，不只看最后的退出码。 |
 
 CI 可能在某项检查失败后仍上传诊断 Image。`flash_approved=false`、`ANALYSIS-ONLY` 表示不得据此直接放行。不要只看附件存在或构建步骤变绿。
+
+## 版本串、构建时间和管理器名字
+
+从 2026-12-28 起的构建，`baseline/build.sh` 从 [plq110-identity.json](../../baseline/plq110-identity.json) 读取版本身份，而不是在脚本里另写一套：
+
+| 字段 | 值 | 作用 |
+|---|---|---|
+| `localversion` | `-android15-8-ge10635625ae9-abogki577807702-4k` | 拼到 `6.6.118` 后，真实 `uname -r` 与原厂一致 |
+| `build_timestamp` | `Fri Oct 23 14:59:05 UTC 2026` | `KBUILD_BUILD_TIMESTAMP`，`uname -v` 时间一致 |
+| `build_version` | `1` | `KBUILD_BUILD_VERSION`，保持 `#1` |
+| `build_user` / `build_host` | `kleaf` / `build-host` | 尽量对齐原厂 `/proc/version` |
+| `manager_name` | `云卷云舒意` | FinaSU 本地分支前缀，进入 `KSU_VERSION_FULL` |
+| `brand_prefix` | `ace6-r2` | 与原 `ace6-r2-daily-root-4k` 品牌拼接，保留当前名字 |
+
+`build.sh` 在核对 FinaSU commit 后执行 `git checkout -B "云卷云舒意-ace6-r2-${PROFILE}-4k"`，所以 Kbuild 的 `KSU_VERSION_FULL` 为 `v2.2.1-1da3052f@云卷云舒意-ace6-r2-daily-root-4k`。老 AK3 的 `v1.8.3-562c7719@三叶` 也是同一机制。不要改 FinaSU 源码来改显示名，也不要改锁定 commit；分支只存在于该次 `$WORK/FinaSU`。
+
+构建状态的哈希现在包含 `build.sh`、`plq110-identity.json` 和 FinaSU 分支名；改这些也必须换新的 `WORK`。`features.py` 要求内嵌配置里的 `LOCALVERSION` 是上述原厂值，`LOCALVERSION_AUTO` 关闭。`/proc/version` 的编译器字段仍是 Ubuntu clang 18.1.3，原厂是 Android clang 18.0.0；这里只对齐版本串、构建时间和用户/主机，不伪称整行逐字一致。
+
+刷入后需在 FinaSU 管理器把 SUSFS `SPOOF_UNAME` 恢复为 `default`/真实值，否则旧的 uname 伪装会盖住原厂版本串；内核保留 `SPOOF_UNAME` 能力。后续发布包的 `build-info.txt` 应同时记录原厂 `KERNEL_RELEASE` 和私有 `KERNEL_BRAND=ace6-r2-<profile>-4k`，不要把两者混为一谈。
 
 ## 四个值得保留的修复思路
 
