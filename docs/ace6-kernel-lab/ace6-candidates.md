@@ -27,7 +27,7 @@
 | 内存热度采样 | `DAMON` `DAMON_VADDR` `DAMON_SYSFS` | y / y / y | 复用 | 限定进程、时间和采样频率，结束即停 |
 | 主动回收与冷热排序 | `DAMON_PADDR` `DAMON_RECLAIM` `DAMON_LRU_SORT` | n / — / — | 实验 | 本树后两项依赖物理地址监控，设置压力水位和时间预算，和 MGLRU 对照 |
 | 同页合并 | `KSM` | n | 暂缓 | 仅重复匿名页多且应用配合时有价值，周期扫描有成本 |
-| 第二层压缩缓存 | `ZSWAP` | n | 暂缓 | 已有 ZRAM，先评估是否重复压缩 |
+| 第二层压缩缓存 | `ZSWAP` | n | 实验，默认关闭 | 可编入实验构建供对照，但默认不启用；不改现有 ZRAM、ZRAM 写回或厂商 hybridswap |
 | 块设备调度 | `IOSCHED_BFQ` `MQ_IOSCHED_KYBER` `MQ_IOSCHED_DEADLINE` | y / y / y | 复用 | 先查 UFS 实际提供和选中项，比较加载时延，不全局切换 |
 | I/O 延迟控制 | `BLK_CGROUP_IOLATENCY` | n | 实验 | 需要 cgroup 和服务策略，测后台下载对前台加载的干扰 |
 
