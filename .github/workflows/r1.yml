@@ -7,7 +7,7 @@ on:
         type: choice
         required: true
         default: check
-        options: [check, update-finasu, update-fengchi, update-oneplus, build, release-beta3]
+        options: [check, update-finasu, update-fengchi, update-oneplus, build, release-beta3, release-v1]
       profile:
         description: '功能组合（仅 build 生效；root 档内建 FinaSU 2.2.1 与完整 SUSFS）'
         type: choice
@@ -60,7 +60,7 @@ jobs:
             --data-binary "@$file" "https://uploads.github.com/$endpoint/assets?name=$file" | \
             jq -e --arg hash "sha256:$sha" '.state == "uploaded" and .digest == $hash'
   upstream:
-    if: inputs.mode != 'build' && inputs.mode != 'release-beta3'
+    if: inputs.mode != 'build' && inputs.mode != 'release-beta3' && inputs.mode != 'release-v1'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -218,3 +218,57 @@ jobs:
           path: ${{ runner.temp }}/module/
           retention-days: 7
           if-no-files-found: error
+  v1:
+    if: inputs.mode == 'release-v1' && inputs.profile == 'daily-root' && github.ref == 'refs/heads/r2-features' && github.repository == 'yjysy2004/Ace6-Kernel-Lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Fetch run 12 kernel and module artifacts plus Beta3 installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .private)" = true
+          test "$(gh api "$repo/actions/runs/52228826590" --jq '[.head_sha,.conclusion,.run_attempt]|@tsv')" = $'b5d9784719d7232c119144c32bdaf44b1be9ac40\tsuccess\t1'
+          mkdir "$RUNNER_TEMP/release-v1"
+          cd "$RUNNER_TEMP/release-v1"
+          kernel_id=$(gh api "$repo/actions/runs/52228826590/artifacts" --jq '.artifacts[]|select(.name|startswith("ace6-r2-daily-root-ANALYSIS-ONLY"))|.id' | head -n 1)
+          module_id=$(gh api "$repo/actions/runs/52228826590/artifacts" --jq '.artifacts[]|select(.name|startswith("ace6-kernel-center-module-"))|.id' | head -n 1)
+          test -n "$kernel_id" && test -n "$module_id"
+          gh api "$repo/actions/artifacts/$kernel_id/zip" > kernel-artifact.zip
+          gh api "$repo/actions/artifacts/$module_id/zip" > module-artifact.zip
+          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/955883335" > installer.zip
+          python3 -B baseline/package_release.py \
+            --kernel-artifact kernel-artifact.zip \
+            --module-artifact module-artifact.zip \
+            --template installer.zip \
+            --out out
+          (cd out && sha256sum -c SHA256SUMS)
+      - name: Upload only verified assets to the V1.0.0 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          cd "$RUNNER_TEMP/release-v1/out"
+          release_id=$(gh api "$repo/releases?per_page=100" --jq '.[]|select(.tag_name=="r2-daily-root-v1.0.0")|.id' | head -n 1)
+          test -n "$release_id"
+          gh api "$repo/releases/$release_id" | jq -e '.draft == true and .prerelease == false and .tag_name == "r2-daily-root-v1.0.0" and (.assets | length == 0)'
+          for file in Ace6-R2-daily-root-v1.0.0-AnyKernel3.zip Ace6-Kernel-Center-v1.0.0.zip SHA256SUMS; do
+            digest=$(sha256sum "$file" | cut -d' ' -f1)
+            existing=$(gh api "$repo/releases/$release_id" | jq -r --arg name "$file" '.assets[]|select(.name==$name)|.digest' | head -n 1)
+            if [ -n "$existing" ]; then
+              test "$existing" = "sha256:$digest"
+              continue
+            fi
+            curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
+              --data-binary "@$file" "https://uploads.github.com/$repo/releases/$release_id/assets?name=$file" | \
+              jq -e --arg name "$file" --arg hash "sha256:$digest" '.name == $name and .state == "uploaded" and .digest == $hash'
+          done
