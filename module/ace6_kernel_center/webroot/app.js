@@ -31,10 +31,10 @@
       ['PSI', '已内建', 'compiled', 'CPU、内存和 I/O 压力等待统计，用来观察是否卡在资源等待，不等同于故障。'],
       ['DAMON 热度采样', '按需', 'runtime', '基于 VADDR 和 sysfs 的内存访问热度观察；限定进程、时间和采样频率，不是常驻服务。'],
       ['DAMON_PADDR', '本批编入', 'compiled', '物理地址访问监测基础，为主动回收和冷热排序提供数据；默认不启动采样。'],
-      ['DAMON_RECLAIM', '本批编入 · 默认关闭', 'manager', '按内存压力水位和 CPU 时间预算主动回收冷页，可与 MGLRU 对照；默认 enabled=false，按需开启。'],
-      ['DAMON_LRU_SORT', '本批编入 · 默认关闭', 'manager', '按冷热访问给 LRU 排序，优先保护频繁访问的页；默认不启动，开启前先做对照测试。'],
+      ['DAMON_RECLAIM', '可切换 · 默认关闭', 'manager', '按内存压力水位和 CPU 时间预算主动回收冷页，可与 MGLRU 对照；默认关闭，控制台可开启并保存开机设置。'],
+      ['DAMON_LRU_SORT', '可切换 · 默认关闭', 'manager', '按冷热访问给 LRU 排序，优先保护频繁访问的页；默认关闭，开启前先做对照测试。'],
       ['KSM', '本次未编入 · 独立实验', 'absent', '合并内容相同的匿名页。第 17 轮验证发现启用 KSM 会改变 mm_struct 布局并导致原厂模块 CRC 不一致，所以日用版不编入，保留为独立实验。'],
-      ['ZSWAP', '本批编入 · 默认关闭', 'manager', '交换路径前端的压缩缓存。本批仅编入、默认关闭；不改现有 ZRAM、ZRAM writeback 或厂商 hybridswap。']
+      ['ZSWAP', '可切换 · 默认关闭', 'manager', '交换路径前端的压缩缓存。本批仅编入、默认关闭；不改现有 ZRAM、ZRAM writeback 或厂商 hybridswap。']
     ]],
     ['性能诊断', [
       ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
@@ -319,6 +319,23 @@
   }
 
   var savedBBR = false, savedNtsync = false;
+  var savedReclaim = false, savedLruSort = false, savedZswap = false;
+  var memorySwitches = {
+    reclaim: {id: 'reclaimToggle', command: 'damon_reclaim', key: 'DAMON_RECLAIM', label: 'DAMON 主动回收', on: '开启 DAMON 主动回收', off: '关闭 DAMON 主动回收'},
+    lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'},
+    zswap: {id: 'zswapToggle', command: 'zswap', key: 'ZSWAP', label: 'ZSWAP', on: '开启 ZSWAP', off: '关闭 ZSWAP'}
+  };
+  function memoryState(value) {
+    if (value === 'on') return '运行中';
+    if (value === 'off') return '已关闭';
+    if (value === 'missing') return '未编入或未注册';
+    return value || '未知';
+  }
+  function setMemoryDisabled(disabled) {
+    Object.keys(memorySwitches).forEach(function (kind) {
+      $(memorySwitches[kind].id).disabled = disabled;
+    });
+  }
   function applyStatus(state) {
     setText('kernelRelease', state.KERNEL_RELEASE || '未读取到');
     setText('kernelLine', state.KERNEL_LINE || '未读取到');
@@ -330,8 +347,14 @@
     setText('ntsyncNodeNow', display(state.NTSYNC_NODE, '存在', '不存在'));
     setText('zramNow', state.ZRAM_COMP || '未读取到');
     setText('mglruNow', state.MGLRU || '未读取到');
+    setText('reclaimNow', memoryState(state.DAMON_RECLAIM_NOW));
+    setText('lruSortNow', memoryState(state.DAMON_LRU_SORT_NOW));
+    setText('zswapNow', memoryState(state.ZSWAP_NOW));
     $('bbrToggle').checked = savedBBR = state.BBR_SETTING === 'on';
     $('ntsyncToggle').checked = savedNtsync = state.NTSYNC_SETTING === 'on';
+    $('reclaimToggle').checked = savedReclaim = state.DAMON_RECLAIM_SETTING === 'on';
+    $('lruSortToggle').checked = savedLruSort = state.DAMON_LRU_SORT_SETTING === 'on';
+    $('zswapToggle').checked = savedZswap = state.ZSWAP_SETTING === 'on';
   }
 
   function refresh(known) {
@@ -340,6 +363,7 @@
       setText('kernelLine', 'WebUI 需要 FinaSU 的 ksu.exec 桥接');
       $('bbrToggle').disabled = true;
       $('ntsyncToggle').disabled = true;
+      setMemoryDisabled(true);
       return;
     }
     try {
@@ -347,9 +371,15 @@
       applyStatus(state);
       $('ntsyncToggle').disabled = state.NTSYNC_SETTING !== 'on' && state.NTSYNC_DRIVER !== 'yes';
       $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (config.TCP_CONG_BBR === 'n' || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC);
+      Object.keys(memorySwitches).forEach(function (kind) {
+        var meta = memorySwitches[kind];
+        var now = state[meta.key + '_NOW'];
+        $(meta.id).disabled = !(now === 'on' || now === 'off' || state[meta.key + '_SETTING'] === 'on');
+      });
     } catch (error) {
       applyStatus({});
       $('bbrToggle').disabled = $('ntsyncToggle').disabled = true;
+      setMemoryDisabled(true);
       setText('actionMessage', '读取失败：' + error.message);
     }
   }
@@ -366,6 +396,7 @@
     busy = true;
     $('bbrToggle').disabled = true;
     $('ntsyncToggle').disabled = true;
+    setMemoryDisabled(true);
     try {
       var command = CONTROL + ' ' + kind + ' ' + (enabled ? 'on' : 'off');
       var output = run(command).trim();
@@ -390,6 +421,42 @@
     }
   }
 
+  function toggleMemory(kind, enabled) {
+    var meta = memorySwitches[kind];
+    if (!meta) return;
+    if (busy || unavailable || $(meta.id).disabled) return log('当前不可操作');
+    var prior = kind === 'reclaim' ? savedReclaim : kind === 'lruSort' ? savedLruSort : savedZswap;
+    var label = meta.command + (enabled ? ' on' : ' off');
+    if (!window.confirm((enabled ? meta.on : meta.off) + '，并保存开机设置？')) {
+      $(meta.id).checked = prior;
+      log(label + ' 已取消');
+      return;
+    }
+    busy = true;
+    ['bbrToggle', 'ntsyncToggle', 'reclaimToggle', 'lruSortToggle', 'zswapToggle'].forEach(function (id) {
+      $(id).disabled = true;
+    });
+    var actual = null;
+    try {
+      var command = CONTROL + ' ' + meta.command + ' ' + (enabled ? 'on' : 'off');
+      var output = run(command).trim();
+      var expected = enabled ? 'on' : 'off';
+      if (output !== meta.key + '=' + expected) throw new Error(output || '未收到确认');
+      actual = parseStatus(readState('status'));
+      if (actual[meta.key + '_SETTING'] !== expected || actual[meta.key + '_NOW'] !== expected) throw new Error('回读不一致，请核对当前状态');
+      log(label + ' 已回读确认');
+      setText('actionMessage', meta.label + (enabled ? ' 已开启' : ' 已关闭'));
+      toast(meta.label + (enabled ? ' 已开启' : ' 已关闭'));
+    } catch (error) {
+      log(label + ' 未确认：' + error.message);
+      setText('actionMessage', '操作失败：' + error.message);
+      toast('操作失败，请查看页面提示');
+    } finally {
+      busy = false;
+      refresh(actual || undefined);
+    }
+  }
+
   function boot() {
     renderGuide();
     onOpen('bridgePanel', function () { evidence('bridge'); });
@@ -409,13 +476,25 @@
     });
     $('more').addEventListener('click', function () { limit += 80; searchConfig(); });
     if (!document.hidden) refresh();
-    else $('bbrToggle').disabled = $('ntsyncToggle').disabled = true;
+    else {
+      $('bbrToggle').disabled = $('ntsyncToggle').disabled = true;
+      setMemoryDisabled(true);
+    }
     $('refreshButton').addEventListener('click', function () { refresh(); });
     $('bbrToggle').addEventListener('change', function (event) {
       toggle('bbr', event.target.checked);
     });
     $('ntsyncToggle').addEventListener('change', function (event) {
       toggle('ntsync', event.target.checked);
+    });
+    $('reclaimToggle').addEventListener('change', function (event) {
+      toggleMemory('reclaim', event.target.checked);
+    });
+    $('lruSortToggle').addEventListener('change', function (event) {
+      toggleMemory('lruSort', event.target.checked);
+    });
+    $('zswapToggle').addEventListener('change', function (event) {
+      toggleMemory('zswap', event.target.checked);
     });
   }
 

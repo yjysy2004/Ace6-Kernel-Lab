@@ -59,6 +59,9 @@
         <div><span>NTSYNC 节点</span><strong id="ntsyncNodeNow">—</strong></div>
         <div><span>ZRAM 压缩</span><strong id="zramNow">—</strong></div>
         <div><span>MGLRU</span><strong id="mglruNow">—</strong></div>
+        <div><span>DAMON 主动回收</span><strong id="reclaimNow">—</strong></div>
+        <div><span>DAMON 冷热排序</span><strong id="lruSortNow">—</strong></div>
+        <div><span>ZSWAP</span><strong id="zswapNow">—</strong></div>
       </div>
     </section>
 
@@ -81,6 +84,36 @@
         </div>
         <label class="switch" aria-label="NTSYNC 设备节点开关">
           <input id="ntsyncToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>DAMON 主动回收</strong>
+          <p>按内存压力水位和 CPU 预算回收冷页。默认关闭；仅内核实际编入且参数可写时启用，成功后保存开机设置。</p>
+        </div>
+        <label class="switch" aria-label="DAMON 主动回收开关">
+          <input id="reclaimToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>DAMON 冷热排序</strong>
+          <p>按页面冷热访问给 LRU 排序。默认关闭；开启前建议与现有 MGLRU 做对照，成功后保存开机设置。</p>
+        </div>
+        <label class="switch" aria-label="DAMON 冷热排序开关">
+          <input id="lruSortToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>ZSWAP</strong>
+          <p>交换页的压缩前端缓存，默认关闭。不会替换或重置现有 ZRAM、ZRAM writeback 或厂商 hybridswap。</p>
+        </div>
+        <label class="switch" aria-label="ZSWAP 开关">
+          <input id="zswapToggle" type="checkbox">
           <span class="slider"></span>
         </label>
       </div>

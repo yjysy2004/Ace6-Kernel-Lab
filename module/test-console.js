@@ -6,18 +6,31 @@ for (const [,id] of fs.readFileSync(base+'webroot/index.html','utf8').matchAll(/
 global.document={getElementById:id=>dom[id], createElement:elem, addEventListener(k,f){this[k]=f;}};
 const actions=[];
 let calls=0, tick, allow=false, success=false;
+const memorySetting={DAMON_RECLAIM:'',DAMON_LRU_SORT:'',ZSWAP:''};
+const memoryRuntime={DAMON_RECLAIM:'off',DAMON_LRU_SORT:'off',ZSWAP:'off'};
+function memoryFields(){
+  return ['DAMON_RECLAIM','DAMON_LRU_SORT','ZSWAP'].map(key =>
+    key+'_NOW='+memoryRuntime[key]+'\n'+key+'_SETTING='+memorySetting[key]+'\n').join('');
+}
 global.setInterval=f=>{tick=f;return 1;}; global.clearInterval=()=>tick=null;
 global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   calls++;
   if (allow && cmd.endsWith(' bbr on')) return 'BBR=on';
+  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|zswap) (on|off)$/);
+  if (memory) {
+    if (!allow) return '';
+    const key=memory[1] === 'damon_reclaim' ? 'DAMON_RECLAIM' : memory[1] === 'damon_lru_sort' ? 'DAMON_LRU_SORT' : 'ZSWAP';
+    memorySetting[key]=memoryRuntime[key]=memory[2];
+    return key+'='+memory[2];
+  }
   const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|who|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
   assert(match);
   const action=match[1]; actions.push(action);
-  let data={snapshot:'CONFIG_BPF_LSM=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC=fq\nNTSYNC_SETTING=\n'}[action];
+  let data={snapshot:'CONFIG_BPF_LSM=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC=fq\n'+memoryFields()+'NTSYNC_SETTING=\n'}[action];
   if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
   if (['usage','who','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
   if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
-  if (success && action==='status') data='TCP_CONGESTION=bbr\nDEFAULT_QDISC=fq\nBBR_SETTING=on\nNTSYNC_SETTING=\n';
+  if (success && action==='status') data='TCP_CONGESTION=bbr\nDEFAULT_QDISC=fq\n'+memoryFields()+'BBR_SETTING=on\nNTSYNC_SETTING=\n';
   return Buffer.from(data).toString('base64');
 }}};
 require(base+'webroot/app.js');
@@ -43,4 +56,10 @@ const stopped=calls;lastTick();send('watch');document.hidden=false;document.visi
 dom.bbrToggle.disabled=false; send('bbr on'); assert(dom.history.textContent.includes('已取消'));assert.equal(calls,stopped);
 allow=true; dom.bbrToggle.disabled=false; send('bbr on'); assert(dom.history.textContent.includes('回读不一致'));
 success=true; const prior=calls; send('bbr on'); assert.equal(calls,prior+2); assert(dom.history.textContent.includes('已回读确认'));
+dom.reclaimToggle.disabled=false; dom.reclaimToggle.checked=true; dom.reclaimToggle.change({target:{checked:true}});
+assert(dom.history.textContent.includes('已回读确认')); assert.equal(dom.reclaimNow.textContent,'运行中');
+dom.lruSortToggle.disabled=false; dom.lruSortToggle.checked=true; dom.lruSortToggle.change({target:{checked:true}});
+assert.equal(dom.lruSortNow.textContent,'运行中');
+dom.zswapToggle.disabled=false; dom.zswapToggle.checked=true; dom.zswapToggle.change({target:{checked:true}});
+assert.equal(dom.zswapNow.textContent,'运行中');
 console.log('console tests passed');

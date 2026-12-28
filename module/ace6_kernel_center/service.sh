@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# Restore the two opt-in runtime switches after boot. Never runs a kernel module.
+# Restore opt-in runtime switches after boot. Never runs a kernel module.
 CONF=/data/adb/ace6_kernel_center.conf
 MARK=/data/adb/ace6_kernel_center.ntsync
 
@@ -26,3 +26,15 @@ if [ "$(get_conf NTSYNC)" = "on" ]; then
         chmod 0666 /dev/ntsync 2>/dev/null || true
     fi
 fi
+
+restore_memory_switch() {
+    key=$1
+    file=$2
+    [ "$(get_conf "$key")" = "on" ] || return 0
+    [ -w "$file" ] || return 0
+    printf 'Y\n' > "$file" 2>/dev/null || true
+}
+
+restore_memory_switch DAMON_RECLAIM /sys/module/damon_reclaim/parameters/enabled
+restore_memory_switch DAMON_LRU_SORT /sys/module/damon_lru_sort/parameters/enabled
+restore_memory_switch ZSWAP /sys/module/zswap/parameters/enabled

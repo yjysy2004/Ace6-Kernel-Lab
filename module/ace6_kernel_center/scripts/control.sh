@@ -18,6 +18,45 @@ set_conf() {
     fi
 }
 
+feature_now() {
+    [ -r "$1" ] || { echo missing; return 0; }
+    v=$(cat "$1" 2>/dev/null | tr -d ' \r\n')
+    case "$v" in
+        Y|y|1|on) echo on ;;
+        N|n|0|off) echo off ;;
+        *) echo unknown ;;
+    esac
+}
+
+feature_bool() {
+    label=$1
+    file=$2
+    value=$3
+    case "$value" in
+        on|off) ;;
+        *) echo "INVALID_${label}_VALUE"; return 2 ;;
+    esac
+    [ -w "$file" ] || { echo "${label}_UNAVAILABLE"; return 1; }
+    if [ "$value" = "on" ]; then want=Y; else want=N; fi
+    printf '%s\n' "$want" > "$file" 2>/dev/null || { echo "${label}_FAILED"; return 1; }
+    got=$(feature_now "$file")
+    [ "$got" = "$value" ] || { echo "${label}_FAILED"; return 1; }
+    set_conf "$label" "$value"
+    echo "$label=$value"
+}
+
+damon_reclaim() {
+    feature_bool DAMON_RECLAIM /sys/module/damon_reclaim/parameters/enabled "$1"
+}
+
+damon_lru_sort() {
+    feature_bool DAMON_LRU_SORT /sys/module/damon_lru_sort/parameters/enabled "$1"
+}
+
+zswap() {
+    feature_bool ZSWAP /sys/module/zswap/parameters/enabled "$1"
+}
+
 metrics() {
     awk '{print "UPTIME_SEC=" int($1)}' /proc/uptime 2>/dev/null
     awk '/^(MemAvailable|SwapTotal|SwapFree):/ {print toupper(substr($1,1,length($1)-1)) "=" int($2/1024)}' /proc/meminfo 2>/dev/null
@@ -106,10 +145,16 @@ status() {
     printf 'DEFAULT_QDISC=%s\n' "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null)"
     printf 'ZRAM_COMP=%s\n' "$(cat /sys/block/zram0/comp_algorithm 2>/dev/null | sed 's/.*\[\([^]]*\)\].*/\1/')"
     printf 'MGLRU=%s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null)"
+    printf 'DAMON_RECLAIM_NOW=%s\n' "$(feature_now /sys/module/damon_reclaim/parameters/enabled)"
+    printf 'DAMON_LRU_SORT_NOW=%s\n' "$(feature_now /sys/module/damon_lru_sort/parameters/enabled)"
+    printf 'ZSWAP_NOW=%s\n' "$(feature_now /sys/module/zswap/parameters/enabled)"
     [ -r /proc/modules ] && printf 'WIFI_DRIVER=%s\n' "$(grep -q '^qca_cld3_kiwi_v2 ' /proc/modules 2>/dev/null && echo yes || echo no)"
     printf 'DROIDSPACES_MODULE=%s\n' "$([ -d /data/adb/modules/droidspaces ] && echo yes || echo no)"
     printf 'NTSYNC_DRIVER=%s\n' "$(awk '$2 == "ntsync" {found=1} END {print found ? "yes" : "no"}' /proc/misc 2>/dev/null)"
     printf 'NTSYNC_NODE=%s\n' "$([ -c /dev/ntsync ] && echo yes || echo no)"
+    printf 'DAMON_RECLAIM_SETTING=%s\n' "$(get_conf DAMON_RECLAIM)"
+    printf 'DAMON_LRU_SORT_SETTING=%s\n' "$(get_conf DAMON_LRU_SORT)"
+    printf 'ZSWAP_SETTING=%s\n' "$(get_conf ZSWAP)"
     printf 'BBR_SETTING=%s\n' "$(get_conf BBR)"
     printf 'NTSYNC_SETTING=%s\n' "$(get_conf NTSYNC)"
 }
@@ -171,5 +216,8 @@ case "$1" in
     snapshot) snapshot ;;
     bbr) bbr "$2" ;;
     ntsync) ntsync "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|bbr on|off|ntsync on|off'; exit 2 ;;
+    damon_reclaim) damon_reclaim "$2" ;;
+    damon_lru_sort) damon_lru_sort "$2" ;;
+    zswap) zswap "$2" ;;
+    *) echo 'usage: control.sh status|snapshot|bbr on|off|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off|zswap on|off'; exit 2 ;;
 esac

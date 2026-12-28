@@ -20,20 +20,25 @@ Root 档 CI 先生成带随机构建标识的静态 ARM64 读取器，把确切�
 v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计数、内核能力时分别读取一次；折叠重开会刷新。首次 config 查询也可加载能力，后续搜索使用页面缓存。只有 watch 主动开启后才定时采样，切后台即停，不自动恢复。之前明确开启的开机设置不受影响。可搜索所有返回的配置项，包括未启用项和参数。缺项、权限不足或数据不完整不推断为关闭。运行证据仅代表接口可见，不保证应用获授权。
 
 - **真实内核身份**：读 `/proc/sys/kernel/osrelease` 和 `/proc/version`，不是可能被 SUSFS 伪装的 `uname`。
-- **当前状态**：TCP 拥塞控制、队列规则、Wi-Fi 驱动、NTSYNC 驱动/节点、Droidspaces 模块、ZRAM 压缩、MGLRU。
+- **当前状态**：TCP 拥塞控制、队列规则、Wi-Fi 驱动、NTSYNC 驱动/节点、Droidspaces 模块、ZRAM 压缩、MGLRU，以及 DAMON 主动回收/冷热排序和 ZSWAP 的运行开关状态。
 - **功能清单**：FinaSU、SUSFS、Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、Netfilter、BBR/FQ、ZRAM/MGLRU、KVM、USB gadget 等，并写明用什么软件接入。
 - **功能模块说明**：v1.4.0 新增按功能分组的折叠说明，逐项写明用途、默认状态和限制。默认折叠，展开只显示本地说明，不读取内核、不触发健康接口核验，也不会启用任何功能。
 
 本批日用构建新增编入 `DAMON_PADDR`、`DAMON_RECLAIM`、`DAMON_LRU_SORT`、`ZSWAP`、`OSNOISE_TRACER`、`TIMERLAT_TRACER`；DAMON 主动回收/冷热排序、ZSWAP、OSNoise/Timerlat 默认不运行。`ZSWAP_DEFAULT_ON` 保持关闭，现有 ZRAM、ZRAM writeback 和厂商 hybridswap 均不改动。Perfetto 属于系统用户态工具，内核只提供 tracepoints，模块不自动启动采集。KSM 经过第 17 轮验证会改变原厂模块 CRC，不进入日用构建。
 
+v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT`、`ZSWAP` 提供受控运行开关：默认关闭，只在对应的 `/sys/module/*/parameters/enabled` 可写时开放；操作前确认，写入后回读，用户主动开启的设置由 `service.sh` 在下次开机恢复。KSM 暂不提供开关，留作独立的 ABI 兼容待办。
+
 ## 可以切换的选项
 
-只有以下两个是真正可逆的运行时开关；其余功能是编译进内核的，模块只能显示，不能关闭。
+以下五个是当前提供的运行时开关；其余功能是编译进内核的，模块只能显示，不能关闭。
 
 | 选项 | 开启 | 关闭 | 说明 |
 |---|---|---|---|
 | BBR + FQ | 写 `net.ipv4.tcp_congestion_control=bbr`、`net.core.default_qdisc=fq` | 恢复 `cubic` 和 `pfifo_fast` | 立即生效；已建立的连接不保证马上换算法。不是游戏加速开关。 |
 | NTSYNC 设备节点 | 从 `/proc/misc` 读 `ntsync` 的主次设备号，创建 `/dev/ntsync` 并设 `0666` | 删除本模块创建的节点 | 默认关闭；只创建节点，不能卸载内核驱动。SELinux/ueventd 仍可能阻止应用访问。 |
+| DAMON 主动回收 | 写 `/sys/module/damon_reclaim/parameters/enabled=Y` | 写 `N`，停止主动回收 | 默认关闭；需该参数存在且可写。按压力水位和 CPU 预算工作，开启后保存开机设置。 |
+| DAMON 冷热排序 | 写 `/sys/module/damon_lru_sort/parameters/enabled=Y` | 写 `N`，停止排序 | 默认关闭；与现有 MGLRU 分开对照，不改变 Scene 调度或 ZRAM。 |
+| ZSWAP | 写 `/sys/module/zswap/parameters/enabled=Y` | 写 `N` | 默认关闭；不替换或重置现有 ZRAM、ZRAM writeback 或厂商 hybridswap。 |
 
 设置保存在 `/data/adb/ace6_kernel_center.conf`，由 `service.sh` 开机恢复。WebUI 只执行固定动作，不接收任意命令输入。
 
