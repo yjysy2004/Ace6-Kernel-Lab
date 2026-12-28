@@ -2,6 +2,12 @@
 
 PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；root 档内建 FinaSU 2.2.1 与完整 SUSFS，非 root 档不启用；不修改厂商分区。
 
+## PLQ110 模块信任与无线检查
+
+仅适配 `ge10635625ae9` 固件。`baseline/plq110-stock.pem` 仅含原厂 Image 内的公开 X.509 证书。用 `SYSTEM_TRUSTED_KEYS` 加入该证书，不关闭模块签名、符号保护或 CRC 检查。保留 9116 项内核导出裁剪名单，独立传入原厂 9312 项访问表与 509 项保护表。原始 Image 和排序定长表的 SHA-256 记录在 `baseline/plq110-kmi.json`。固件变更时必须重新核对。
+
+成品 `gki-policy.json` 只证明镜像包含预期证书和表，不能证明具体模块验签成功。另用 `python3 -B baseline/check_wifi_modules.py rfkill.ko cfg80211.ko` 在 Linux 离线核查同一固件解压后的原厂模块，核对 rfkill 签名、基础 CRC 和 cfg80211 所需的 rfkill 导出名及访问权限；不代替模块间 CRC、加载顺序、HAL 或开关实测。
+
 ## 选择功能
 
 [功能对照和实机验收](<R2-FEATURES.md>)。R1.2 以 `c7d3c71` 单独保留。选择 `build` 后指定 `profile`，或在本地指定同名 `PROFILE`。默认 `daily-root`，仅提供内核支持，不附带应用、rootfs 或固件。每次切换配置使用新的 WORK。

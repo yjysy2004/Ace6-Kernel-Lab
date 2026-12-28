@@ -32,6 +32,7 @@ fi
 export KBUILD_BUILD_USER=ace6 KBUILD_BUILD_HOST=r1-lab
 (cd "$HERE" && sha256sum -c inputs.sha256)
 python3 "$HERE/test_abi.py" -v
+python3 "$HERE/test_gki_policy.py" -v
 if [[ $MODE == verify ]]; then
   python3 "$HERE/check_sources.py" "$SRC"
   python3 "$HERE/check_objects.py" "$OUT"
@@ -98,10 +99,12 @@ if [[ $MODE == ci-compile && ${GITHUB_ACTIONS:-} == true && ! -d /storage/emulat
   python3 "$HERE/test_task.py" "$SRC" | tee "$LOG/task-boundaries.txt"
 fi
 mkdir -p "$OUT"
+python3 "$HERE/gki_policy.py" prepare "$OUT"
 if [[ ! -e $OUT/.config ]]; then
   cp "$HERE/stock.config" "$OUT/.config"
   python3 "$HERE/features.py" apply "$PROFILE" "$OUT/.config"
-  "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION "-android15-8-ace6-r2-${PROFILE}-4k"
+  "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION "-android15-8-ace6-r2-${PROFILE}-4k" \
+    --set-str SYSTEM_TRUSTED_KEYS plq110-stock.pem
   cut -f1 "$HERE/stock-exports.tsv" > "$OUT/abi_symbollist.raw"
 fi
 cut -f1 "$HERE/stock-exports.tsv" | cmp - "$OUT/abi_symbollist.raw"
@@ -110,10 +113,11 @@ if [[ ${USE_CCACHE:-0} == 1 ]]; then
   ccache --version
   cc_args=('CC=ccache clang')
 fi
-make_args=()
+# The stock Image's 9116 exports drive trimming, not vendor access permissions.
+make_args=(ALL_KMI_SYMBOLS=plq110-access.raw ABI_PROTECTED_EXPORTS_FILE=plq110-protected.raw)
 if [[ $WITH_FINASU == 1 ]]; then
   # The official v2.2.1 APK's single v2 signer certificate is 716 bytes (0x2cc).
-  make_args=("KSU_REQUIRE_PREINIT=1" "KSU_EXPECTED_SIZE=0x2cc" "KSU_EXPECTED_HASH=$FINASU_SIGNER")
+  make_args+=("KSU_REQUIRE_PREINIT=1" "KSU_EXPECTED_SIZE=0x2cc" "KSU_EXPECTED_HASH=$FINASU_SIGNER")
 fi
 kmake() { python3 "$HERE/guard.py" nice -n 15 make -C "$SRC" O="$OUT" ARCH=arm64 LLVM=1 "${cc_args[@]}" "${make_args[@]}" -j"$JOBS" "$@"; }
 clang --version | tee "$LOG/toolchain.txt"
@@ -134,8 +138,9 @@ if [[ $MODE == image || $MODE == ci-compile ]]; then
   img="$OUT/arch/arm64/boot/Image"
   test -s "$img"
   (cd "$(dirname "$img")" && sha256sum Image) | tee "$LOG/image.sha256"
-  # CI runs the four checks independently and retains an offline copy on failure.
+  # CI runs the checks independently and retains an offline copy on failure.
   if [[ $MODE == ci-compile ]]; then exit 0; fi
+  python3 "$HERE/gki_policy.py" audit "$img" | tee "$LOG/gki-policy.json"
   python3 "$HERE/features.py" image "$PROFILE" "$img" | tee "$LOG/features.json"
   python3 "$HERE/check_layout.py" "$OUT/vmlinux" "$PROFILE" | tee "$LOG/task-layout.json"
   # 2: missing scanned dependency; 1: wider stock mismatch. Neither is a release.

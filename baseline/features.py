@@ -79,7 +79,8 @@ def report(profile, text):
         expected.setdefault(option, 'n')
     if 'finasu' not in features:
         expected.update(KSU='n', KSU_SUSFS='n', KSU_HOOK_SUSFS_INLINE='n')
-    expected.update(CFI_PERMISSIVE='n', DEVTMPFS_MOUNT='n', KSU_HOOK_TRACEPOINT='n',
+    expected.update(SYSTEM_TRUSTED_KEYS='"plq110-stock.pem"', SYSTEM_TRUSTED_KEYRING='y', RFKILL='m',
+                    CFI_PERMISSIVE='n', DEVTMPFS_MOUNT='n', KSU_HOOK_TRACEPOINT='n',
                     GKI_TASK_STRUCT_VENDOR_SIZE_MAX='1024', LOCALVERSION_AUTO='n',
                     LOCALVERSION=f'"-android15-8-ace6-r2-{profile}-4k"')
     diff = {k: [v, actual.get(k, 'n')] for k,v in expected.items() if actual.get(k,'n') != v}

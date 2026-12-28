@@ -117,6 +117,10 @@ jobs:
         id: features
         if: "!cancelled() && steps.compile.outcome == 'success'"
         run: /usr/bin/python3 baseline/features.py image "$PROFILE" "$WORK/out/arch/arm64/boot/Image" | tee "$WORK/reports/features.json"
+      - name: Require PLQ110 module certificate and both GKI symbol tables
+        id: policy
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        run: /usr/bin/python3 baseline/gki_policy.py audit "$WORK/out/arch/arm64/boot/Image" | tee "$WORK/reports/gki-policy.json"
       - name: Collect diagnostic Image even when ABI mismatches
         id: collect
         if: "!cancelled() && steps.compile.outcome == 'success'"
@@ -125,6 +129,7 @@ jobs:
           STOCK: ${{ steps.stock.outcome }}
           LAYOUT: ${{ steps.layout.outcome }}
           FEATURES: ${{ steps.features.outcome }}
+          POLICY: ${{ steps.policy.outcome }}
         run: |
           dir="$WORK/analysis-only"
           mkdir -p "$dir"
@@ -132,6 +137,8 @@ jobs:
           (cd "$dir" && sha256sum -c image.sha256)
           printf 'NOT FOR FLASHING. Offline diagnostics only. No physical boot tests.\nCommit: %s\nScanned: %s\nStock: %s\nLayout: %s\n' "$GITHUB_SHA" "$SCANNED" "$STOCK" "$LAYOUT" > "$dir/DO-NOT-FLASH.txt"
           printf 'Profile: %s\nEmbedded features: %s\n' "$PROFILE" "$FEATURES" >> "$dir/DO-NOT-FLASH.txt"
+          printf 'GKI policy: %s\n' "$POLICY" >> "$dir/DO-NOT-FLASH.txt"
+          if [[ -s $WORK/reports/gki-policy.json ]]; then cp "$WORK/reports/gki-policy.json" "$dir/"; fi
           if [[ -s $WORK/reports/features.json ]]; then cp "$WORK/reports/features.json" "$dir/"; fi
           if [[ -s $WORK/reports/task-layout.json ]]; then cp "$WORK/reports/task-layout.json" "$dir/"; fi
           if [[ -s $WORK/reports/image-abi.json ]]; then cp "$WORK/reports/image-abi.json" "$dir/"; fi
