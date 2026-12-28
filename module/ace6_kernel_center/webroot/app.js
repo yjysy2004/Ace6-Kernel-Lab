@@ -105,6 +105,7 @@
   }
 
   function sample() {
+    if (!timer || document.hidden) return stop();
     try {
       var m = parseStatus(readState('metrics'));
       var delta = previous && m.CPU_TICKS - previous.CPU_TICKS;
@@ -133,7 +134,18 @@
     return text;
   }
 
-  function probe() { evidence('bridge'); evidence('usage'); }
+  function loadCapabilities() {
+    try { snapshot(readState('snapshot')); }
+    catch (err) { snapshot(''); log(err.message); }
+    if (!$('bbrToggle').checked && (config.TCP_CONG_BBR === 'n' || config.NET_SCH_FQ === 'n')) $('bbrToggle').disabled = true;
+  }
+
+  function onOpen(id, read) {
+    var panel = $(id);
+    panel.addEventListener('toggle', function () {
+      if (panel.open && !document.hidden) read();
+    });
+  }
 
   function dispatch(input) {
     var cmd = input.trim().toLowerCase();
@@ -143,6 +155,7 @@
       if (cmd === 'clear') { historyLines = []; $('history').textContent = ''; return; }
       if (cmd === 'stop') return stop();
       if (cmd === 'watch') {
+        if (document.hidden) return;
         stop(); remaining = 20; timer = setInterval(sample, 3000); sample(); return;
       }
       if (cmd === 'mem') { var m = parseStatus(readState('metrics')); return log('可用 ' + (m.MEMAVAILABLE || '?') + ' MiB · Swap 剩余 ' + (m.SWAPFREE || '?') + ' MiB\n压力 ' + (m.PRESSURE || '未知') + ' · OOM ' + (m.OOM_KILLS || '?')); }
@@ -152,6 +165,7 @@
       }
       var key = input.trim().match(/^config\s+(?:CONFIG_)?([a-z0-9_]+)$/i);
       if (key) {
+        if (!Object.keys(config).length) loadCapabilities();
         var k = config[key[1]] ? key[1] : key[1].toUpperCase();
         return log('CONFIG_' + k + ' = ' + (config[k] || '未知，请刷新配置'));
       }
@@ -203,6 +217,7 @@
     });
   }
 
+  var savedBBR = false, savedNtsync = false;
   function applyStatus(state) {
     setText('kernelRelease', state.KERNEL_RELEASE || '未读取到');
     setText('kernelLine', state.KERNEL_LINE || '未读取到');
@@ -214,11 +229,11 @@
     setText('ntsyncNodeNow', display(state.NTSYNC_NODE, '存在', '不存在'));
     setText('zramNow', state.ZRAM_COMP || '未读取到');
     setText('mglruNow', state.MGLRU || '未读取到');
-    $('bbrToggle').checked = state.BBR_SETTING === 'on';
-    $('ntsyncToggle').checked = state.NTSYNC_SETTING === 'on';
+    $('bbrToggle').checked = savedBBR = state.BBR_SETTING === 'on';
+    $('ntsyncToggle').checked = savedNtsync = state.NTSYNC_SETTING === 'on';
   }
 
-  function refresh() {
+  function refresh(known) {
     if (unavailable) {
       setText('kernelRelease', '请在 FinaSU 管理器打开');
       setText('kernelLine', 'WebUI 需要 FinaSU 的 ksu.exec 桥接');
@@ -227,13 +242,11 @@
       return;
     }
     try {
-      var state = parseStatus(readState('status'));
+      var state = known || parseStatus(readState('status'));
       applyStatus(state);
-      snapshot(readState('snapshot'));
       $('ntsyncToggle').disabled = state.NTSYNC_SETTING !== 'on' && state.NTSYNC_DRIVER !== 'yes';
       $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (config.TCP_CONG_BBR === 'n' || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC);
     } catch (error) {
-      snapshot('');
       applyStatus({});
       $('bbrToggle').disabled = $('ntsyncToggle').disabled = true;
       setText('actionMessage', '读取失败：' + error.message);
@@ -242,11 +255,12 @@
 
   function toggle(kind, enabled) {
     if (busy || unavailable || $(kind + 'Toggle').disabled) return log('当前不可操作');
+    var prior = kind === 'bbr' ? savedBBR : savedNtsync;
     var label = kind + (enabled ? ' on' : ' off');
     var effect = kind === 'bbr' ? (enabled ? '切换为 bbr / fq' : '设为 cubic / pfifo_fast') : (enabled ? '创建或调整 /dev/ntsync，权限 0666' : '移除模块创建的节点');
     if (!window.confirm(effect + '，并保存开机设置？')) {
-      $(kind + 'Toggle').checked = !enabled;
-      log(label + ' 已取消'); refresh(); return;
+      $(kind + 'Toggle').checked = prior;
+      log(label + ' 已取消'); return;
     }
     busy = true;
     $('bbrToggle').disabled = true;
@@ -271,13 +285,14 @@
       $('bbrToggle').disabled = false;
       $('ntsyncToggle').disabled = false;
       busy = false;
-      refresh();
+      refresh(actual);
     }
   }
 
   function boot() {
-    $('probe').addEventListener('click', probe);
-    probe();
+    onOpen('bridgePanel', function () { evidence('bridge'); });
+    onOpen('usagePanel', function () { evidence('usage'); });
+    onOpen('configPanel', loadCapabilities);
     $('consoleForm').addEventListener('submit', function (e) {
       e.preventDefault(); dispatch($('command').value); $('command').value = '';
     });
@@ -287,13 +302,13 @@
     document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); });
     window.addEventListener('pagehide', stop);
     dispatch('help');
-    snapshot('');
     ['search', 'filter'].forEach(function (id) {
       $(id).addEventListener('input', function () { limit = 80; searchConfig(); });
     });
     $('more').addEventListener('click', function () { limit += 80; searchConfig(); });
-    refresh();
-    $('refreshButton').addEventListener('click', refresh);
+    if (!document.hidden) refresh();
+    else $('bbrToggle').disabled = $('ntsyncToggle').disabled = true;
+    $('refreshButton').addEventListener('click', function () { refresh(); });
     $('bbrToggle').addEventListener('change', function (event) {
       toggle('bbr', event.target.checked);
     });

@@ -20,7 +20,7 @@
     <section class="card">
       <div class="card-head">
         <h2>内核身份</h2>
-        <button id="refreshButton" class="link-button" type="button">刷新</button>
+        <button id="refreshButton" class="link-button" type="button">刷新基础状态</button>
       </div>
       <div class="kv">
         <span>真实版本</span>
@@ -39,12 +39,15 @@
       <div id="shortcuts"><button type="button">status</button><button type="button">mem</button><button type="button">watch</button><button type="button">stop</button><button type="button">help</button></div>
       <form id="consoleForm"><input id="command" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="控制台指令" placeholder="试试 pid 1234"><button>执行</button></form>
     </section>
-    <section class="card">
-      <div class="card-head"><h2>运行证据</h2><button id="probe" class="link-button" type="button">重新采样</button></div>
-      <p class="hint">当前挂载空间与累计计数。输入 pid 加进程号查看句柄。持有句柄不保证操作成功。</p>
+    <details class="card" id="bridgePanel">
+      <summary>内核计数 · 展开读取一次</summary>
       <pre id="bridgeReport" style="white-space:pre-wrap"></pre>
+    </details>
+    <details class="card" id="usagePanel">
+      <summary>运行证据 · 展开采样一次</summary>
+      <p class="hint">当前挂载空间与累计计数。输入 pid 加进程号查看句柄。持有句柄不保证操作成功。</p>
       <pre id="useReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
-    </section>
+    </details>
     <section class="card">
       <h2>当前状态</h2>
       <div class="status-grid">
@@ -84,8 +87,8 @@
       <p id="actionMessage" class="hint" role="status"></p>
     </section>
 
-    <section class="card">
-      <h2>当前内核能力</h2>
+    <details class="card" id="configPanel">
+      <summary>当前内核能力 · 展开读取配置和诊断快照</summary>
       <p class="hint">编译配置与运行证据分别显示。模块化不等于已加载，接口可见不保证应用有权限。</p>
       <p class="hint" id="evidence" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
       <details><summary>本次启动 · 内存诊断</summary><p class="hint" id="health" style="white-space:pre-wrap"></p></details>
@@ -99,7 +102,7 @@
       </details>
       <details><summary>当前文件系统与已加载模块</summary><p id="drivers" style="overflow-wrap:anywhere"></p></details>
       <div id="featureList" class="feature-list"></div>
-    </section>
+    </details>
 
     <section class="card">
       <h2>怎么接入</h2>
