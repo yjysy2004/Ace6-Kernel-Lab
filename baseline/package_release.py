@@ -18,7 +18,8 @@ BRAND = 'ace6-r2-daily-root-4k'
 STOCK_RELEASE = '6.6.118-android15-8-ge10635625ae9-abogki577807702-4k'
 KSU_FULL = 'v2.2.1-1da3052f@云卷云舒意-ace6-r2-daily-root-4k'
 IMAGE_NAME = f'Ace6-R2-daily-root-{VERSION}-AnyKernel3.zip'
-MODULE_NAME = f'Ace6-Kernel-Center-{VERSION}.zip'
+MODULE_VERSION = 'v1.1.0'
+MODULE_NAME = f'Ace6-Kernel-Center-{MODULE_VERSION}.zip'
 TEMPLATE_SHA = 'a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667'
 MODULE_ID = 'ace6_kernel_center'
 
@@ -81,7 +82,7 @@ def read_module_artifact(path, out):
             require(m.testzip() is None and len(m.namelist()) == 9, 'module ZIP structure mismatch')
             prop = dict(line.split('=', 1) for line in m.read('module.prop').decode('utf-8').splitlines()
                         if line and not line.startswith('#') and '=' in line)
-            require(prop.get('id') == MODULE_ID and prop.get('version') == VERSION, 'module.prop mismatch')
+            require(prop.get('id') == MODULE_ID and prop.get('version') == MODULE_VERSION, 'module.prop mismatch')
             require(not any(n.endswith(('.ko', '.so', '.img')) or n.startswith('system/') for n in m.namelist()),
                     'module contains kernel or system payload')
         (out / MODULE_NAME).write_bytes(module)

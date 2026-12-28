@@ -229,7 +229,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Fetch run 12 kernel and module artifacts plus Beta3 installer
+      - name: Verify run 12 kernel, build current module and package installer
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -240,12 +240,12 @@ jobs:
           mkdir "$RUNNER_TEMP/release-v1"
           cd "$RUNNER_TEMP/release-v1"
           kernel_id=$(gh api "$repo/actions/runs/52228826590/artifacts" --jq '.artifacts[]|select(.name|startswith("ace6-r2-daily-root-ANALYSIS-ONLY"))|.id' | head -n 1)
-          module_id=$(gh api "$repo/actions/runs/52228826590/artifacts" --jq '.artifacts[]|select(.name|startswith("ace6-kernel-center-module-"))|.id' | head -n 1)
-          test -n "$kernel_id" && test -n "$module_id"
+          test -n "$kernel_id"
           gh api "$repo/actions/artifacts/$kernel_id/zip" > kernel-artifact.zip
-          gh api "$repo/actions/artifacts/$module_id/zip" > module-artifact.zip
+          python3 -B "$GITHUB_WORKSPACE/module/build.py" --out module
+          (cd module && sha256sum -c module.sha256 && zip -q ../module-artifact.zip Ace6-Kernel-Center-v1.1.0.zip module.sha256)
           gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/955883335" > installer.zip
-          python3 -B baseline/package_release.py \
+          python3 -B "$GITHUB_WORKSPACE/baseline/package_release.py" \
             --kernel-artifact kernel-artifact.zip \
             --module-artifact module-artifact.zip \
             --template installer.zip \
@@ -261,7 +261,7 @@ jobs:
           release_id=$(gh api "$repo/releases?per_page=100" --jq '.[]|select(.tag_name=="r2-daily-root-v1.0.0")|.id' | head -n 1)
           test -n "$release_id"
           gh api "$repo/releases/$release_id" | jq -e '.draft == true and .prerelease == false and .tag_name == "r2-daily-root-v1.0.0" and (.assets | length == 0)'
-          for file in Ace6-R2-daily-root-v1.0.0-AnyKernel3.zip Ace6-Kernel-Center-v1.0.0.zip SHA256SUMS; do
+          for file in Ace6-R2-daily-root-v1.0.0-AnyKernel3.zip Ace6-Kernel-Center-v1.1.0.zip SHA256SUMS; do
             digest=$(sha256sum "$file" | cut -d' ' -f1)
             existing=$(gh api "$repo/releases/$release_id" | jq -r --arg name "$file" '.assets[]|select(.name==$name)|.digest' | head -n 1)
             if [ -n "$existing" ]; then

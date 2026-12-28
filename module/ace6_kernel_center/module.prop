@@ -1,6 +1,6 @@
 id=ace6_kernel_center
 name=Ace6 内核功能中心
-version=v1.0.0
-versionCode=10000
+version=v1.1.0
+versionCode=10100
 author=云卷云舒意
-description=查看 Ace 6 内核功能与运行状态，安全切换 BBR/FQ 和 NTSYNC 设备节点。
+description=搜索当前内核配置，查看编译能力与运行状态，安全切换 BBR/FQ 和 NTSYNC 设备节点。

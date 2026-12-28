@@ -13,6 +13,8 @@
 
 ## WebUI 显示什么
 
+打开和刷新时重新读取 /proc/config.gz。可搜索所有返回的配置项，包括未启用项和参数。缺项、权限不足或数据不完整不推断为关闭。运行证据仅代表接口可见，不保证应用获授权。
+
 - **真实内核身份**：读 `/proc/sys/kernel/osrelease` 和 `/proc/version`，不是可能被 SUSFS 伪装的 `uname`。
 - **当前状态**：TCP 拥塞控制、队列规则、Wi-Fi 驱动、NTSYNC 驱动/节点、Droidspaces 模块、ZRAM 压缩、MGLRU。
 - **功能清单**：FinaSU、SUSFS、Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、Netfilter、BBR/FQ、ZRAM/MGLRU、KVM、USB gadget 等，并写明用什么软件接入。
@@ -37,7 +39,7 @@
 | USER_NS / HMBIRD / KVM / Binfmt | 容器、调度或兼容层按需使用 | 编译期功能，运行时没有统一的安全关闭接口 |
 | Netfilter `recent` / `LOG` | 用 `iptables` / `ip6tables` 写规则 | 规则可以按需增删，但一键关闭容易影响现有网络；本模块只显示已支持 |
 | ZRAM / MGLRU | 查看当前值；由系统自动使用 | 重置 ZRAM 或改回收策略有风险，不提供一键切换 |
-| SMB/CIFS | 当前 `daily-root` 没有此能力 | 需要重新编译 `full-root`，模块不会伪装它存在 |
+| SMB/CIFS | 查看 CONFIG_CIFS | 模块不安装文件系统驱动 |
 
 ## 内核功能与软件对应
 

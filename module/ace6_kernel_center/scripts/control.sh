@@ -18,6 +18,22 @@ set_conf() {
     fi
 }
 
+snapshot() {
+    awk '{print "UPTIME_SEC=" int($1)}' /proc/uptime 2>/dev/null
+    awk '/^(MemAvailable|SwapTotal|SwapFree):/ {print toupper(substr($1,1,length($1)-1)) "=" int($2/1024)}' /proc/meminfo 2>/dev/null
+    awk '$1=="some" {print "PRESSURE=" $2 " " $3 " " $4}' /proc/pressure/memory 2>/dev/null
+    awk '$1=="oom_kill" {print "OOM_KILLS=" $2}' /proc/vmstat 2>/dev/null
+    printf 'ACTIVE_LSM=%s\n' "$(cat /sys/kernel/security/lsm 2>/dev/null)"
+    printf 'BTF_BYTES=%s\n' "$(stat -c %s /sys/kernel/btf/vmlinux 2>/dev/null)"
+    printf 'FILESYSTEMS=%s\n' "$(awk '{printf "%s ", $NF}' /proc/filesystems 2>/dev/null)"
+    printf 'LOADED=%s\n' "$(awk '{printf "%s ", $1}' /proc/modules 2>/dev/null)"
+    printf 'TCP_AVAILABLE=%s\n' "$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+    if [ -r /proc/config.gz ] && zcat /proc/config.gz 2>/dev/null; then
+        printf '\nIKCFG_DONE=yes\n'
+    fi
+    printf 'SNAPSHOT_END=yes\n'
+}
+
 status() {
     printf 'KERNEL_RELEASE=%s\n' "$(cat /proc/sys/kernel/osrelease 2>/dev/null)"
     printf 'KERNEL_LINE=%s\n' "$(cat /proc/version 2>/dev/null)"
@@ -25,7 +41,7 @@ status() {
     printf 'DEFAULT_QDISC=%s\n' "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null)"
     printf 'ZRAM_COMP=%s\n' "$(cat /sys/block/zram0/comp_algorithm 2>/dev/null | sed 's/.*\[\([^]]*\)\].*/\1/')"
     printf 'MGLRU=%s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null)"
-    printf 'WIFI_DRIVER=%s\n' "$(grep -q '^qca_cld3_kiwi_v2 ' /proc/modules 2>/dev/null && echo yes || echo no)"
+    [ -r /proc/modules ] && printf 'WIFI_DRIVER=%s\n' "$(grep -q '^qca_cld3_kiwi_v2 ' /proc/modules 2>/dev/null && echo yes || echo no)"
     printf 'DROIDSPACES_MODULE=%s\n' "$([ -d /data/adb/modules/droidspaces ] && echo yes || echo no)"
     printf 'NTSYNC_DRIVER=%s\n' "$(awk '$2 == "ntsync" {found=1} END {print found ? "yes" : "no"}' /proc/misc 2>/dev/null)"
     printf 'NTSYNC_NODE=%s\n' "$([ -c /dev/ntsync ] && echo yes || echo no)"
@@ -82,7 +98,8 @@ ntsync() {
 
 case "$1" in
     status) status ;;
+    snapshot) snapshot ;;
     bbr) bbr "$2" ;;
     ntsync) ntsync "$2" ;;
-    *) echo 'usage: control.sh status|bbr on|off|ntsync on|off'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|bbr on|off|ntsync on|off'; exit 2 ;;
 esac

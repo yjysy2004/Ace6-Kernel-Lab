@@ -6,21 +6,53 @@
   var unavailable = !window.ksu || typeof window.ksu.exec !== 'function';
   var busy = false;
 
-  var FEATURES = [
-    ['FinaSU Root', '已内建', 'FinaSU 2.2.1 / 33463 / UAPI 7；Root、模块、内置 FolkZygisk、Sui、NoMount、SUSFS 控件在 FinaSU 管理器里。'],
-    ['SUSFS', '已内建', '2.4.0 全子功能，SUSFS Inline 后端。由 FinaSU 管理器按应用配置，不需要另装 SUSFS 模块。'],
-    ['Droidspaces 基础容器', '已编入', 'PID/IPC/SysV/消息队列、devtmpfs、veth/bridge/NAT、overlayfs、binfmt_misc、loop、USER_NS；用 Droidspaces App + Linux rootfs。'],
-    ['NTSYNC', '可切换', '事件、信号量、互斥量和多对象等待；需支持 NTSYNC 的 Wine/Proton 以及可访问的 /dev/ntsync。'],
-    ['NTFS3', '已编入', '读写 NTFS，支持 LZX/XPRESS；Root shell 或支持 Root 挂载的文件管理器用 mount -t ntfs3。'],
-    ['SquashFS', '已编入', '只读压缩镜像，zlib/XZ/LZ4/LZO/Zstd 与 xattr；Root 下 mount -t squashfs -o loop,ro。'],
-    ['USER_NS + tmpfs ACL/xattr', '已编入', '用户命名空间和 tmpfs 权限元数据；容器/沙箱和 Linux 工具使用，普通 Android 应用不会自动调用。'],
-    ['Netfilter recent / LOG', '已编入', 'xt_recent、xt_LOG、IPv6/syslog 日志；用 Root 下 iptables/ip6tables 规则，或基于 iptables 的防火墙。'],
-    ['BBR / FQ', '可切换', '已编译支持；默认可能是 cubic/pfifo_fast。可在本页开启或关闭，不等于提升所有网络性能。'],
-    ['ZRAM / MGLRU', '系统自动', 'ZRAM 多压缩、回写和 MGLRU 已保留；当前值可读，模块不提供危险的一键切换。'],
-    ['KVM / binfmt_misc / USB gadget', '已保留', '需要 QEMU、容器/QEMU 用户态或 USB gadget 工具；设备权限和 SELinux 另算。'],
-    ['HMBIRD 调度', '内核自动', '风驰调度支持，没有用户态开关，不等于游戏一定加速。'],
-    ['SMB/CIFS', '未编入', '当前 daily-root 没有 CIFS；需要另建 full-root，再用 mount -t cifs。']
-  ];
+  var config = Object.create(null), limit = 80;
+  var features = {
+    KSU: 'KernelSU / FinaSU 驱动', KSU_SUSFS: 'SUSFS', BPF_LSM: 'BPF LSM', DEBUG_INFO_BTF: 'BTF',
+    BPF_SYSCALL: 'BPF 系统调用', BPF_JIT: 'BPF JIT', SECURITY_SELINUX: 'SELinux',
+    NTSYNC: 'NTSYNC', TCP_CONG_BBR: 'BBR', NET_SCH_FQ: 'FQ', WIREGUARD: 'WireGuard',
+    NTFS3_FS: 'NTFS3', SQUASHFS: 'SquashFS', CIFS: 'SMB / CIFS', OVERLAY_FS: 'OverlayFS',
+    USER_NS: '用户命名空间', PID_NS: '容器 PID 隔离', IPC_NS: '容器 IPC 隔离', VETH: '虚拟网卡',
+    TMPFS_POSIX_ACL: 'tmpfs ACL', TMPFS_XATTR: 'tmpfs 扩展属性', NETFILTER_XT_MATCH_RECENT: 'Netfilter recent',
+    NETFILTER_XT_TARGET_LOG: 'Netfilter LOG', ZRAM: 'ZRAM', LRU_GEN: 'MGLRU', KVM: 'KVM',
+    BINFMT_MISC: 'binfmt_misc', USB_GADGET: 'USB Gadget', HMBIRD_SCHED: 'HMBIRD 调度'
+  };
+
+  function searchConfig() {
+    var q = $('search').value.trim().toUpperCase(), filter = $('filter').value;
+    var rows = Object.keys(config).filter(function (k) {
+      var v = config[k], kind = /^[ymn]$/.test(v) ? v : 'param';
+      return (!filter || filter === kind) && ('CONFIG_' + k + '=' + v).toUpperCase().includes(q);
+    });
+    setText('matches', '匹配 ' + rows.length + ' 项');
+    setText('results', rows.slice(0, limit).map(function (k) { return 'CONFIG_' + k + '=' + config[k]; }).join('\n') || '没有可显示的配置');
+    $('more').hidden = rows.length <= limit;
+  }
+
+  function snapshot(text) {
+    config = Object.create(null);
+    var data = parseStatus(text);
+    if (data.SNAPSHOT_END !== 'yes') data = {};
+    if (data.IKCFG_DONE === 'yes') text.split(/\r?\n/).forEach(function (line) {
+      var m = line.match(/^CONFIG_([A-Za-z0-9_]+)=(.*)$/);
+      if (m) config[m[1]] = m[2];
+      m = line.match(/^# CONFIG_([A-Za-z0-9_]+) is not set$/);
+      if (m) config[m[1]] = 'n';
+    });
+    var n = Object.keys(config).length;
+    setText('configCount', n ? '全部配置 · ' + n + ' 项 · 搜索与筛选' : '配置不可读或不完整 · 编译状态未知');
+    setText('health', '运行秒数：' + (data.UPTIME_SEC || '未知') + '\n可用内存 MiB：' + (data.MEMAVAILABLE || '未知') +
+      '\n交换空间剩余 / 总量 MiB：' + (data.SWAPFREE || '?') + ' / ' + (data.SWAPTOTAL || '?') +
+      '\n内存压力 some (%)：' + (data.PRESSURE || '未知') + '\nOOM 终止计数：' + (data.OOM_KILLS || '未知'));
+    var lsm = data.ACTIVE_LSM;
+    setText('evidence', 'BPF LSM：' + (!lsm ? '运行状态未知' : lsm.split(',').includes('bpf') ? '已激活' : '未列入活动列表') +
+      '\n活动 LSM：' + (lsm || '未知') + '\nBTF：' + (Number(data.BTF_BYTES) > 0 ? data.BTF_BYTES + ' 字节可见' : '未知') +
+      '\n可用 TCP 算法：' + (data.TCP_AVAILABLE || '未知'));
+    setText('drivers', '已注册文件系统：' + (data.FILESYSTEMS || '未知') + '。已加载模块：' + (data.LOADED || '未读到记录'));
+    limit = 80;
+    searchConfig();
+    renderFeatures();
+  }
 
   function $(id) {
     return document.getElementById(id);
@@ -64,7 +96,9 @@
     var container = $('featureList');
     if (!container) return;
     container.textContent = '';
-    FEATURES.forEach(function (item) {
+    Object.keys(features).forEach(function (key) {
+      var v = config[key];
+      var item = [features[key], ({y:'已内建',m:'模块化',n:'未编入'})[v] || '未知', 'CONFIG_' + key + '=' + (v || '?')];
       var row = document.createElement('div');
       row.className = 'feature-item';
       var title = document.createElement('div');
@@ -109,8 +143,15 @@
       return;
     }
     try {
-      applyStatus(parseStatus(run(CONTROL + ' status')));
+      var state = parseStatus(run(CONTROL + ' status'));
+      applyStatus(state);
+      snapshot(run(CONTROL + ' snapshot'));
+      $('ntsyncToggle').disabled = state.NTSYNC_SETTING !== 'on' && state.NTSYNC_DRIVER !== 'yes';
+      $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (config.TCP_CONG_BBR === 'n' || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC);
     } catch (error) {
+      snapshot('');
+      applyStatus({});
+      $('bbrToggle').disabled = $('ntsyncToggle').disabled = true;
       setText('actionMessage', '读取失败：' + error.message);
     }
   }
@@ -141,7 +182,11 @@
   }
 
   function boot() {
-    renderFeatures();
+    snapshot('');
+    ['search', 'filter'].forEach(function (id) {
+      $(id).addEventListener('input', function () { limit = 80; searchConfig(); });
+    });
+    $('more').addEventListener('click', function () { limit += 80; searchConfig(); });
     refresh();
     $('refreshButton').addEventListener('click', refresh);
     $('bbrToggle').addEventListener('change', function (event) {

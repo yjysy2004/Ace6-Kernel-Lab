@@ -73,8 +73,19 @@
     </section>
 
     <section class="card">
-      <h2>内核功能清单</h2>
-      <p class="hint">“已编入”只表示这一版内核含该能力，不代表当前软件正在使用它。</p>
+      <h2>当前内核能力</h2>
+      <p class="hint">编译配置与运行证据分别显示。模块化不等于已加载，接口可见不保证应用有权限。</p>
+      <p class="hint" id="evidence" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+      <details><summary>本次启动 · 内存诊断</summary><p class="hint" id="health" style="white-space:pre-wrap"></p></details>
+      <details>
+        <summary id="configCount">全部配置 · 等待读取</summary>
+        <input id="search" type="search" placeholder="搜索配置名或值，如 BPF" aria-label="搜索内核配置" style="width:100%;padding:10px;margin:12px 0">
+        <select id="filter" aria-label="配置类型"><option value="">全部</option><option value="y">内建</option><option value="m">模块化</option><option value="n">未启用</option><option value="param">参数</option></select>
+        <span id="matches"></span>
+        <pre id="results" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:48vh;overflow:auto"></pre>
+        <button id="more" class="link-button" type="button">再显示 80 项</button>
+      </details>
+      <details><summary>当前文件系统与已加载模块</summary><p id="drivers" style="overflow-wrap:anywhere"></p></details>
       <div id="featureList" class="feature-list"></div>
     </section>
 
