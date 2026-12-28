@@ -87,6 +87,13 @@
       <p id="actionMessage" class="hint" role="status"></p>
     </section>
 
+    <details class="card" id="moduleGuide">
+      <summary>功能模块 · 展开查看每项用途</summary>
+      <p class="hint">按功能分组，默认折叠。展开只显示本地说明，不读取内核或触发配对核验，也不会启用任何功能。</p>
+      <p class="hint" id="guideCount"></p>
+      <div id="guideList"></div>
+    </details>
+
     <details class="card" id="configPanel">
       <summary>当前内核能力 · 展开读取配置和诊断快照</summary>
       <p class="hint">编译配置与运行证据分别显示。模块化不等于已加载，接口可见不保证应用有权限。</p>

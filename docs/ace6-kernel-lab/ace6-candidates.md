@@ -25,9 +25,9 @@
 | 多代 LRU | `LRU_GEN` `LRU_GEN_ENABLED` | y / y | 复用 | 观察回收、主缺页和应用重载，避免另加常驻扫描器 |
 | 压缩交换 | `ZRAM` `ZRAM_MULTI_COMP` `ZRAM_WRITEBACK` | m / y / y | 先测 | 测实际压缩比、失败、写回页；不默认启用写回 |
 | 内存热度采样 | `DAMON` `DAMON_VADDR` `DAMON_SYSFS` | y / y / y | 复用 | 限定进程、时间和采样频率，结束即停 |
-| 主动回收与冷热排序 | `DAMON_PADDR` `DAMON_RECLAIM` `DAMON_LRU_SORT` | n / — / — | 实验 | 本树后两项依赖物理地址监控，设置压力水位和时间预算，和 MGLRU 对照 |
-| 同页合并 | `KSM` | n | 暂缓 | 仅重复匿名页多且应用配合时有价值，周期扫描有成本 |
-| 第二层压缩缓存 | `ZSWAP` | n | 实验，默认关闭 | 可编入实验构建供对照，但默认不启用；不改现有 ZRAM、ZRAM 写回或厂商 hybridswap |
+| 主动回收与冷热排序 | `DAMON_PADDR` `DAMON_RECLAIM` `DAMON_LRU_SORT` | n / — / — | 本批日用配置，默认关闭 | 已加入 `memory-diagnostics.config`；设置压力水位和时间预算后再和 MGLRU 对照 |
+| 同页合并 | `KSM` | n | 本批日用配置，默认停止 | 编入后需应用配合 `MADV_MERGEABLE`，先验证 ABI、mm_struct 布局与周期扫描成本 |
+| 第二层压缩缓存 | `ZSWAP` | n | 本批日用配置，默认关闭 | 配置用 `ZSWAP_DEFAULT_ON=n`；不改现有 ZRAM、ZRAM writeback 或厂商 hybridswap |
 | 块设备调度 | `IOSCHED_BFQ` `MQ_IOSCHED_KYBER` `MQ_IOSCHED_DEADLINE` | y / y / y | 复用 | 先查 UFS 实际提供和选中项，比较加载时延，不全局切换 |
 | I/O 延迟控制 | `BLK_CGROUP_IOLATENCY` | n | 实验 | 需要 cgroup 和服务策略，测后台下载对前台加载的干扰 |
 
@@ -95,7 +95,7 @@
 | 崩溃留痕 | `PSTORE` `PSTORE_RAM` `PSTORE_CONSOLE` | y / y / y | 先测 | 检查设备树保留区和上次启动记录可见性；仅本地脱敏摘要 |
 | 事件直方图 | `FTRACE` `HIST_TRIGGERS` | y / y | 先测 | 按需汇总延迟分布，测完清理，避免持续写日志 |
 | BPF 与类型信息 | `BPF_LSM` `DEBUG_INFO_BTF` `BPF_SYSCALL` | y / y / y | 复用 | 核对运行时 LSM、BTF 和合法程序实际加载结果 |
-| 调度噪声与计时延迟 | `OSNOISE_TRACER` `TIMERLAT_TRACER` | n / n | 实验 | 限调试构建；测量线程会改变待机行为 |
+| 调度噪声与计时延迟 | `OSNOISE_TRACER` `TIMERLAT_TRACER` | n / n | 本批日用配置，默认不运行 | 已加入 `memory-diagnostics.config`；启用测量线程会改变待机行为，必须限时 |
 | 应用自限沙箱 | `SECURITY_LANDLOCK` | n | 选装 | 应用主动采用文件访问限制；以本树 ABI 为准，不替代 SELinux |
 | 文件真实性与存储加密 | `FS_VERITY` `FS_ENCRYPTION` `DM_VERITY` | y / y / y | 复用 | 保持现有安全链；编入并不说明所有文件都已启用 |
 

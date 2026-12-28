@@ -9,7 +9,7 @@ import sys
 
 HERE = Path(__file__).resolve().parent
 IDENTITY = json.loads((HERE/'plq110-identity.json').read_text())
-DAILY = ('droidspaces', 'ntsync', 'storage', 'legacy')
+DAILY = ('droidspaces', 'ntsync', 'storage', 'legacy', 'memory-diagnostics')
 ROOT = ('finasu',)
 PROFILES = {'control': (), 'containers': ('droidspaces',), 'games': ('ntsync',),
             'storage': ('storage',), 'daily': DAILY, 'daily-nas': DAILY + ('nas',),

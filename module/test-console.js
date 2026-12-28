@@ -1,7 +1,7 @@
 // No device writes: only the three literal read actions can run on the host.
 const fs = require('fs'), cp = require('child_process'), assert = require('assert');
 const base = __dirname + '/ace6_kernel_center/', dom = {};
-function elem() { return {value:'', appendChild(){}, addEventListener(k,f){this[k]=f;}}; }
+function elem() { return {value:'', children:[], appendChild(child){this.children.push(child);}, addEventListener(k,f){this[k]=f;}}; }
 for (const [,id] of fs.readFileSync(base+'webroot/index.html','utf8').matchAll(/id="([^"]+)"/g)) dom[id]=elem();
 global.document={getElementById:id=>dom[id], createElement:elem, addEventListener(k,f){this[k]=f;}};
 const actions=[];
@@ -22,6 +22,10 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
 }}};
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
+assert(dom.guideCount.textContent.includes('42 项'));
+assert.equal(dom.guideList.children.length, 8);
+assert(dom.guideList.children.every(g => g.children.length === 2 && g.children[0].textContent && (!g.open)));
+assert(dom.guideList.children.some(g => g.children[1].children.some(row => row.children[0].children.length === 2 && row.children[0].children[0].children[0].textContent && row.children[0].children[1].textContent)));
 assert.deepEqual(actions,['status']); assert.equal(calls,1); assert(!tick);
 function openPanel(id){dom[id].open=true;dom[id].toggle();dom[id].open=false;dom[id].toggle();}
 openPanel('usagePanel'); assert.deepEqual(actions,['status','usage']);

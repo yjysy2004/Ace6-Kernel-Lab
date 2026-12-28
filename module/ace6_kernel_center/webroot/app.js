@@ -17,6 +17,66 @@
     NETFILTER_XT_TARGET_LOG: 'Netfilter LOG', ZRAM: 'ZRAM', LRU_GEN: 'MGLRU', KVM: 'KVM',
     BINFMT_MISC: 'binfmt_misc', USB_GADGET: 'USB Gadget', HMBIRD_SCHED: 'HMBIRD 调度'
   };
+  var guideGroups = [
+    ['游戏与调度', [
+      ['风驰 HMBIRD', '已编入', 'compiled', '游戏场景调度扩展。心跳每秒检查、2.5 秒无响应则退出；关闭检查后不再保留心跳定时器，空闲停 tick 会取消影子计时器。'],
+      ['高精度影子 tick', '已编入', 'compiled', '风驰下按条件插入 1ms 高精度回调，在空闲或 NO_HZ 停 tick 时取消，不是把全系统 HZ 改成 1000。'],
+      ['UCLAMP', '已内建', 'compiled', '向调度器提供任务的最小/最大性能需求，影响选核和调频，不是直接锁频。'],
+      ['EAS / Schedutil', '已内建', 'compiled', '结合任务利用率和平台能耗模型调频。当前手机由 Scene 调度管理，本模块不覆盖其策略。'],
+      ['Scene 调度', '外部管理', 'manager', '你当前使用的调度工具。频率、绑核、性能和温控策略由 Scene 管理；本模块默认不抢占，需要改策略时由你在 Scene 中操作。']
+    ]],
+    ['内存与回收', [
+      ['MGLRU', '已内建', 'compiled', '多代 LRU，按页面访问历史分级回收，减少扫描和重载；系统自动使用，本模块只读。'],
+      ['ZRAM', '已内建', 'compiled', 'RAM 内压缩交换，减轻内存压力；保持现有配置，本模块不重置或切换。'],
+      ['PSI', '已内建', 'compiled', 'CPU、内存和 I/O 压力等待统计，用来观察是否卡在资源等待，不等同于故障。'],
+      ['DAMON 热度采样', '按需', 'runtime', '基于 VADDR 和 sysfs 的内存访问热度观察；限定进程、时间和采样频率，不是常驻服务。'],
+      ['DAMON_PADDR', '本批编入', 'compiled', '物理地址访问监测基础，为主动回收和冷热排序提供数据；默认不启动采样。'],
+      ['DAMON_RECLAIM', '本批编入 · 默认关闭', 'manager', '按内存压力水位和 CPU 时间预算主动回收冷页，可与 MGLRU 对照；默认 enabled=false，按需开启。'],
+      ['DAMON_LRU_SORT', '本批编入 · 默认关闭', 'manager', '按冷热访问给 LRU 排序，优先保护频繁访问的页；默认不启动，开启前先做对照测试。'],
+      ['KSM', '本批编入 · 默认停止', 'manager', '合并内容相同的匿名页。需要应用 MADV_MERGEABLE 和手动开启；周期扫描会增加 CPU，先过 ABI 和稳定性验证。'],
+      ['ZSWAP', '本批编入 · 默认关闭', 'manager', '交换路径前端的压缩缓存。本批仅编入、默认关闭；不改现有 ZRAM、ZRAM writeback 或厂商 hybridswap。']
+    ]],
+    ['性能诊断', [
+      ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
+      ['OSNoise', '本批编入 · 默认不运行', 'manager', '观察 IRQ、软中断、线程和硬件噪声。只有手动选择 osnoise tracer 才运行；采集会改变系统行为，需限时。'],
+      ['Timerlat', '本批编入 · 默认不运行', 'manager', '每 CPU 高精度定时器延迟测量。启用会创建实时测量线程和周期计时，默认不启用，只能限时使用。'],
+      ['/proc/ace6_health', '只读按需', 'runtime', '返回调度、上下文切换、交换、主缺页、OOM、回收累计值。需要 CAP_SYS_ADMIN 和配对的读取器，请求时才核验执行文件。'],
+      ['watch / status', '手动按需', 'runtime', 'watch 每 3 秒采样一次、最多 20 次，切后台立即停止；status 刷新只读取基础状态，不触发健康配对。'],
+      ['KVM / Gunyah', '已编译 · 当前不可用', 'absent', 'KVM 配置保留，但实机没有 /dev/kvm；通用虚拟化与 Gunyah 兼容性另项研究，不把 KVM 编译状态当作可用的硬件加速。']
+    ]],
+    ['网络与连接', [
+      ['BBR + FQ', '可切换', 'runtime', 'TCP 拥塞控制和默认队列。关闭写回 cubic / pfifo_fast；已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
+      ['FQ-CoDel', '已内建', 'compiled', '公平队列加 CoDel 排队管理，用于降低拥塞延迟；不在模块中提供一键切换，是否启用看系统或手动 tc 配置。'],
+      ['WireGuard / TUN', '已内建', 'compiled', '内核 WireGuard 和 TUN 设备，只有创建隧道或虚拟网卡时才参与；Android 官方客户端通常走用户态实现。'],
+      ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。']
+    ]],
+    ['文件系统与存储', [
+      ['F2FS 压缩', '已内建', 'compiled', 'LZ4 / ZSTD 压缩支持；需要文件和挂载策略，已有数据不会因编译支持自动压缩。'],
+      ['NTFS3 / exFAT', '已内建', 'compiled', '移动硬盘和 U 盘读写支持；实际挂载由 Root 工具或文件管理器完成。'],
+      ['SquashFS / EROFS', '已内建', 'compiled', '只读压缩文件系统，适合镜像、容器或只读内容；不启动后台服务。'],
+      ['OverlayFS', '已内建', 'compiled', '容器和分层挂载使用的联合文件系统；缺少统一的安全运行时关闭接口，模块不提供强制开关。'],
+      ['EXT4 / F2FS / UFS', '已内建', 'compiled', '内置存储基础文件系统和 UFS 驱动；当前 UFS 队列为 mq-deadline，重置或切换不在本批计划内。']
+    ]],
+    ['容器、虚拟化与兼容', [
+      ['Droidspaces', '已支持', 'runtime', 'Android 上的 Linux 容器，需要 Droidspaces 模块和 rootfs；控制台只检查安装目录，不负责启动或停止容器。'],
+      ['命名空间 / VETH / Bridge', '已内建', 'compiled', 'PID、用户、网络等隔离和虚拟网络，容器运行时按需使用；本模块不全局关闭。'],
+      ['BINFMT_MISC', '已内建', 'compiled', '注册跨架构解释器，让 ARM64 内核运行其他架构程序；仍需用户态 QEMU、Box64 等解释器。'],
+      ['NTSYNC 设备节点', '可切换 · 默认关闭', 'manager', '为 Wine / Proton 的 NTSYNC 后端创建或删除 /dev/ntsync。驱动仍在内核中，SELinux 仍可能阻止应用访问。'],
+      ['KVM', '已编译 · 当前不可用', 'absent', '内核含 CONFIG_KVM，但没有可用 /dev/kvm；不能据此判断 QEMU 硬件加速已就绪。']
+    ]],
+    ['USB、音频与外设', [
+      ['USB Gadget', '已内建', 'compiled', '手机作为 USB 摄像头、键鼠、镜像盘、MIDI、音频或 USB 网络设备；还需要 Android USB 服务或 gadget 配置启用对应功能。'],
+      ['USB 主机视频 / 音频', '已内建', 'compiled', '连接外接 UVC 摄像头、USB 声卡或解码器；这与手机作为 USB 设备是两个方向。'],
+      ['游戏手柄 HID', '已内建', 'compiled', 'PlayStation、Xbox、Switch、Steam 手柄支持；实际按键映射和震动取决于型号及 Android 输入栈。'],
+      ['说明：未编入项', '不在本批', 'absent', 'USB 串口、USB/IP、CH341、CP210X、PL2303 等没有加入本批日用构建，保持原样。']
+    ]],
+    ['安全、Root 与系统', [
+      ['FinaSU / SUSFS', '外部管理', 'manager', 'Root、模块、SUSFS 等由 FinaSU 管理器管理；本模块不重复接管，也不提供关闭 SUSFS 的按钮。'],
+      ['SELinux', '保持启用', 'compiled', 'Android 强制访问控制，不提供关闭开关；应用访问设备节点仍受策略限制。'],
+      ['BPF LSM / BTF', '已内建', 'compiled', '内核 BPF 安全钩子与类型信息；是否实际启用取决于程序加载和运行时状态。'],
+      ['FS-verity / 存储加密', '保持启用', 'compiled', '文件真实性与存储加密相关支持，保留现有安全链，不通过本模块关闭。']
+    ]]
+  ];
 
   function searchConfig() {
     var q = $('search').value.trim().toUpperCase(), filter = $('filter').value;
@@ -217,6 +277,47 @@
     });
   }
 
+  function renderGuide() {
+    var container = $('guideList');
+    if (!container) return;
+    container.textContent = '';
+    var count = 0;
+    guideGroups.forEach(function (group) {
+      var details = document.createElement('details');
+      details.className = 'guide-group';
+      var summary = document.createElement('summary');
+      summary.textContent = group[0];
+      var items = document.createElement('div');
+      items.className = 'guide-items';
+      group[1].forEach(function (item) {
+        count++;
+        var row = document.createElement('div');
+        row.className = 'guide-item';
+        var copy = document.createElement('div');
+        copy.className = 'guide-copy';
+        var head = document.createElement('div');
+        head.className = 'guide-head';
+        var title = document.createElement('strong');
+        title.textContent = item[0];
+        var badge = document.createElement('span');
+        badge.className = 'badge ' + (item[2] || '');
+        badge.textContent = item[1];
+        var description = document.createElement('p');
+        description.textContent = item[3];
+        head.appendChild(title);
+        head.appendChild(badge);
+        copy.appendChild(head);
+        copy.appendChild(description);
+        row.appendChild(copy);
+        items.appendChild(row);
+      });
+      details.appendChild(summary);
+      details.appendChild(items);
+      container.appendChild(details);
+    });
+    setText('guideCount', '共 ' + count + ' 项 · 默认折叠，展开不读取内核');
+  }
+
   var savedBBR = false, savedNtsync = false;
   function applyStatus(state) {
     setText('kernelRelease', state.KERNEL_RELEASE || '未读取到');
@@ -290,6 +391,7 @@
   }
 
   function boot() {
+    renderGuide();
     onOpen('bridgePanel', function () { evidence('bridge'); });
     onOpen('usagePanel', function () { evidence('usage'); });
     onOpen('configPanel', loadCapabilities);

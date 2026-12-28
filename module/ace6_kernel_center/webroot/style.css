@@ -257,6 +257,48 @@ body {
   font-size: 12px;
 }
 
+.guide-group {
+  border-top: 1px solid var(--line);
+  padding: 10px 0;
+}
+
+.guide-group:first-child { border-top: 0; padding-top: 0; }
+
+.guide-group > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.guide-items { margin-top: 6px; }
+
+.guide-item {
+  padding: 8px 0;
+  border-top: 1px solid #f2f2f2;
+}
+
+.guide-item:first-child { border-top: 0; }
+
+.guide-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.guide-copy strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.guide-copy p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
 .notes {
   margin: 0;
   padding-left: 20px;
