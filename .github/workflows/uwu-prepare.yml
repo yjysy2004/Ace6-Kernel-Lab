@@ -1,0 +1,111 @@
+name: Ace6 uwu — prepare source caches
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ace6-uwu-prepare-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  UWU_REPO: s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu
+  UWU_COMMIT: 88c86f873ff6e13cc7cac96898db9e9ceefff4d5
+  FINASU_REPO: LyraVoid/FinaSU
+  FINASU_TAG: v2.2.2
+  FINASU_COMMIT: 28f435b1557d367438de92de08548660332f9ad0
+  SRC_CACHE_VERSION: v2
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/uwu-6.6.142'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore uwu source cache
+        id: uwu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/uwu-src
+          key: uwu-src-${{ env.SRC_CACHE_VERSION }}-${{ env.UWU_COMMIT }}
+          restore-keys: |
+            uwu-src-${{ env.SRC_CACHE_VERSION }}-
+
+      - name: Fetch uwu source on cache miss
+        if: steps.uwu-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/uwu-src"
+          mkdir -p "$RUNNER_TEMP/uwu-src"
+          git -C "$RUNNER_TEMP/uwu-src" init -q
+          git -C "$RUNNER_TEMP/uwu-src" remote add origin "https://github.com/${UWU_REPO}.git"
+          git -C "$RUNNER_TEMP/uwu-src" fetch --depth 1 origin "$UWU_COMMIT"
+          git -C "$RUNNER_TEMP/uwu-src" checkout -q FETCH_HEAD
+
+      - name: Verify uwu source
+        run: |
+          set -euo pipefail
+          test "$(git -C "$RUNNER_TEMP/uwu-src" rev-parse HEAD)" = "$UWU_COMMIT"
+          test -f "$RUNNER_TEMP/uwu-src/kernel/Makefile"
+          test -f "$RUNNER_TEMP/uwu-src/configs/ktm-baseline.config"
+          test -f "$RUNNER_TEMP/uwu-src/configs/ktm-resukisu.config"
+          echo "uwu source: $(git -C "$RUNNER_TEMP/uwu-src" rev-parse HEAD)"
+          du -sh "$RUNNER_TEMP/uwu-src"
+
+      - name: Save uwu source cache
+        if: steps.uwu-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/uwu-src
+          key: ${{ steps.uwu-cache.outputs.cache-primary-key }}
+
+      - name: Restore FinaSU source cache
+        id: finasu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/FinaSU
+          key: finasu-src-${{ env.SRC_CACHE_VERSION }}-${{ env.FINASU_COMMIT }}
+          restore-keys: |
+            finasu-src-${{ env.SRC_CACHE_VERSION }}-
+
+      - name: Fetch FinaSU source on cache miss
+        if: steps.finasu-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/FinaSU"
+          # FinaSU 的版本号依赖完整 Git 历史，不能用浅克隆。
+          git clone --branch "$FINASU_TAG" --single-branch "https://github.com/${FINASU_REPO}.git" "$RUNNER_TEMP/FinaSU"
+          test "$(git -C "$RUNNER_TEMP/FinaSU" rev-parse HEAD)" = "$FINASU_COMMIT"
+
+      - name: Verify FinaSU source
+        run: |
+          set -euo pipefail
+          test "$(git -C "$RUNNER_TEMP/FinaSU" rev-parse HEAD)" = "$FINASU_COMMIT"
+          test -f "$RUNNER_TEMP/FinaSU/uapi/supercall.h"
+          git -C "$RUNNER_TEMP/FinaSU" describe --tags --always
+          du -sh "$RUNNER_TEMP/FinaSU"
+
+      - name: Save FinaSU source cache
+        if: steps.finasu-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/FinaSU
+          key: ${{ steps.finasu-cache.outputs.cache-primary-key }}
+
+      - name: Record cache summary
+        run: |
+          set -euo pipefail
+          {
+            echo "### uwu source cache"
+            echo "- commit: \`$UWU_COMMIT\`"
+            echo "- cache hit: \`${{ steps.uwu-cache.outputs.cache-hit }}\`"
+            echo "- path: \`$RUNNER_TEMP/uwu-src\`"
+            echo
+            echo "### FinaSU source cache"
+            echo "- tag/commit: \`$FINASU_TAG\` / \`$FINASU_COMMIT\`"
+            echo "- cache hit: \`${{ steps.finasu-cache.outputs.cache-hit }}\`"
+            echo "- path: \`$RUNNER_TEMP/FinaSU\`"
+            echo
+            echo "> 后续 uwu 构建直接复用以上两个 key；ccache 与 toolchain cache 在构建工作流中按同一命名规范加入。"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
