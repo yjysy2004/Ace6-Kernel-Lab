@@ -230,7 +230,8 @@ bridge_proc() {
         /^pswpout / { sout = $2 }
         /^pgmajfault / { maj = $2 }
         /^oom_kill / { oom = $2 }
-        /^pgsteal_/ { recl += $2 }
+        /^pgsteal_kswapd / { recl += $2 }
+        /^pgsteal_direct / { recl += $2 }
         END {
             printf "BRIDGE_ABI=1\n"
             printf "BRIDGE_SOURCE=proc\n"
