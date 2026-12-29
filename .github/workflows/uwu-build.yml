@@ -258,6 +258,13 @@ jobs:
             exit 1
           fi
 
+      - name: Apply BBRv3 backport
+        run: |
+          set -euo pipefail
+          git -C "$SRC" apply --directory=kernel --check "$PWD/baseline/bbrv3.patch"
+          git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/bbrv3.patch"
+          echo "BBRv3 backport applied"
+
       - name: Add HMBIRD v2 compatibility exports
         if: inputs.hmbird != true
         run: |
@@ -301,6 +308,7 @@ jobs:
           grep -q '^CONFIG_HEADERS_INSTALL=y$' "$OUT/.config" || echo 'CONFIG_HEADERS_INSTALL=y' >> "$OUT/.config"
           if [ "${{ inputs.hmbird }}" = "true" ]; then echo 'CONFIG_HMBIRD_SCHED=y' >> "$OUT/.config"; fi
           if [ "${{ inputs.r2feat }}" = "true" ]; then cat "$PWD/uwu/r2-features.config" >> "$OUT/.config"; fi
+          cat "$PWD/uwu/bbrv3.config" >> "$OUT/.config"
           export PATH="$TOOLBIN:$PATH"
           command -v clang
           clang --version | head -2
