@@ -9,7 +9,7 @@ on:
         default: check
         options: [check, update-finasu, update-fengchi, update-oneplus, build, release-beta3, release-v1]
       profile:
-        description: '功能组合（仅 build 生效；root 档内建 FinaSU 2.2.1 与完整 SUSFS）'
+        description: '功能组合（仅 build 生效；root 档内建 FinaSU 2.2.2 与完整 SUSFS）'
         type: choice
         required: false
         default: daily-root

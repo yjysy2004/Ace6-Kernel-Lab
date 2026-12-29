@@ -1,8 +1,8 @@
 # Ace 6：选哪组功能，怎么判断有用
 
-推荐测 `daily-root`：它补足容器和 Windows 兼容层所需的内核能力，新增两种文件系统，并内建 FinaSU 2.2.1 与完整 SUSFS，同时包含旧 AK3 的 USER_NS、tmpfs 权限元数据和 netfilter 日志/recent 配置。需要 SMB 客户端时选 `full-root`。对应的 `daily`、`daily-nas` 作为非 root 对照档保留。
+推荐测 `daily-root`：它补足容器和 Windows 兼容层所需的内核能力，新增两种文件系统，并内建 FinaSU 2.2.2 与完整 SUSFS，同时包含旧 AK3 的 USER_NS、tmpfs 权限元数据和 netfilter 日志/recent 配置。需要 SMB 客户端时选 `full-root`。对应的 `daily`、`daily-nas` 作为非 root 对照档保留。
 
-2026-12-28 起的后续构建把真实内核版本和构建时间对齐原厂 PLQ110 boot（`6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`、`Fri Oct 23 14:59:05 UTC 2026`）。FinaSU 管理器 `Kernel build` 显示 `v2.2.1-1da3052f@云卷云舒意-ace6-r2-daily-root-4k`，原品牌 `ace6-r2-daily-root-4k` 保留在 `build-info.txt`、包名和文档。具体配置与限制见仓库 [README 的版本身份说明](README.md#版本身份与管理器显示)。
+2026-12-28 起的后续构建把真实内核版本和构建时间对齐原厂 PLQ110 boot（`6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`、`Fri Oct 23 14:59:05 UTC 2026`）。FinaSU 管理器 `Kernel build` 显示 `v2.2.2-28f435b@云卷云舒意-ace6-r2-daily-root-4k`，原品牌 `ace6-r2-daily-root-4k` 保留在 `build-info.txt`、包名和文档。具体配置与限制见仓库 [README 的版本身份说明](README.md#版本身份与管理器显示)。
 
 旧 AK3 实际开启而此前 `daily-root` 没有的 7 项已直接并入默认 `daily`/`daily-root`：`USER_NS`、`TMPFS_POSIX_ACL`、`TMPFS_XATTR`、`NETFILTER_XT_MATCH_RECENT`、`NETFILTER_XT_TARGET_LOG`、`NF_LOG_IPV6`、`NF_LOG_SYSLOG`。原先重复的 `desktop` 档及独立 compat 档取消。旧 AK3 的 `MQ_IOSCHED_ADIOS=m` 在树里没有源码、旧 AK3 包内也没有模块，不能作为可用功能补回。
 
@@ -12,7 +12,7 @@
 |---|---|---|---|
 | 原厂与第三方 REC | 原厂可进；R1.2 仅离线通过 | 两者均报告进不去 | 强制保留水位钩子、原厂全表和 BTF 检查，Fastbootd 另实测 |
 | 风驰 HMBIRD | 有 | 有 | 保留。调度支持不等于所有场景都在运行风驰 |
-| FinaSU 2.2.1 / 33463 | 无 | 旧版 KSU，部分功能 | root 档内建官方驱动：UAPI 7、33463、预初始化 runner；管理器按已验签 APK 的证书校验 |
+| FinaSU 2.2.2 / 33467 | 无 | 旧版 KSU，部分功能 | root 档内建官方驱动：UAPI 7、33467、预初始化 runner；管理器按已验签 APK 的证书校验 |
 | SUSFS 2.4.0 | 无 | 有旧版 SUSFS（部分功能） | root 档启用全部子功能与 SUSFS Inline 后端；旧 AK3 的隐藏范围不代表完整 |
 | Droidspaces | 缺少若干原生配置 | 有 PID/IPC 等 | `daily`/`daily-root` 提供原生 PID、IPC、SysV IPC、POSIX 消息队列、devtmpfs 和网络地址类型匹配，减少对外置内核补丁的依赖 |
 | USER_NS 与 tmpfs ACL/xattr | 无 | 有 | 已并入 `daily`/`daily-root`。支持用户映射和权限元数据；不保证 Docker 或完整桌面可用 |
@@ -32,8 +32,8 @@
 
 - [Droidspaces 官方说明](https://github.com/ravindu644/Droidspaces-OSS/blob/main/Documentation/Kernel-Configuration.md)：6.6 上新增 SysV 字段需保持原厂布局。使用空闲的第 6、7、8 个 Android KABI 保留位，内核保留大小与对齐断言。检查 `sysvsem=3616/8`、`sysvshm=3624/16`、`dmabuf_info=3576/8`、`thread=3648/1120` 和结构总长度 4800。默认配置现已启用 USER_NS；容器 root 与主机 root 的权限边界仍需按具体容器运行方式评估。
 - [Linux stable NTSYNC](https://github.com/gregkh/linux/tree/68322516d3972657bbf338e17fd1dcad276aa2ad)：锁定 v6.18.71 的 UAPI 和实现，补 6.6 显式头文件。AArch32 compat ioctl 路由仅是内核能力，不保证设备可运行任意 32 位程序。设备节点仍受 ueventd 和 SELinux 控制。
-- [FinaSU 2.2.1](https://github.com/LyraVoid/FinaSU/releases/tag/v2.2.1)：root 档内建官方驱动，源码锁定 `1da3052fbf4020d8887cd405555512fb7f7e42b6`（完整 Git 历史、`v2.2.1`），后端为 SUSFS Inline。构建传入 `KSU_REQUIRE_PREINIT=1`，并与已验签官方 APK 的单一 v2 证书 716 字节 DER、摘要 `2d89…8458` 匹配；官方默认的 `c371…` 不是这个 APK 的证书。上游驱动会在普通启动阶段将 KSU 专属 SELinux 域设为宽松，并包含路径隐藏、挂载视图过滤、UTS 视图、ADB root 等组件；master 已明确要启用这些能力，因此它们不再作为阻断，但必须与双 REC、Fastbootd、存储和回系统一起实测。官方 6.6 预编译 LKM 的版本节为空、标记 6.6.127 且导入不匹配，不使用；不要叠加载现有外置 `kernelsu`。v2.2.1 的独立路径隐藏引用了 SUSFS 未提供的 `susfs_is_fuse_dirent_sus_path`（[issue #128](https://github.com/LyraVoid/FinaSU/issues/128)）；仓库内的 `baseline/finasu-compat.patch` 仅在无 inode 缓存的 FUSE 目录项上返回“不保留”，让内核链接通过，不改 SUSFS 功能。
-- [SUSFS 2.4.0](https://gitlab.com/simonpunk/susfs4ksu)：内核侧源码固定到 `ec03d0c73b821afa1d5037d6d493216f59744fcb`，仓库保存 6.6 补丁和 `fs/susfs.c`、`include/linux/susfs{,_def}.h`。全部子功能启用：SUS_PATH、SUS_MOUNT、SUS_KSTAT、SPOOF_UNAME、ENABLE_LOG、HIDE_KSU_SUSFS_SYMBOLS、SPOOF_CMDLINE_OR_BOOTCONFIG、OPEN_REDIRECT、SUS_MAP、PRIORITY_UID_FILTER。SUSFS 与 FinaSU 有一一对应的接口合同，更新时必须按 FinaSU `docs/susfs-kernel-contract.md` 审查，不可混用其它版本。2026-12-24 的 SUSFS 6.6 分支已比锁定版更新，但仍没有 `susfs_is_fuse_dirent_sus_path`，并把 `susfs_is_inode_sus_path` 改成单参数；FinaSU 2.2.1 按双参数调用，所以这次不直接升级。
+- [FinaSU 2.2.2](https://github.com/LyraVoid/FinaSU/releases/tag/v2.2.2)：root 档内建官方驱动，源码锁定 `28f435b1557d367438de92de08548660332f9ad0`（完整 Git 历史、`v2.2.2`），后端为 SUSFS Inline。构建传入 `KSU_REQUIRE_PREINIT=1`，并与已验签官方 APK 的单一 v2 证书 716 字节 DER、摘要 `2d89…8458` 匹配；官方默认的 `c371…` 不是这个 APK 的证书。上游驱动会在普通启动阶段将 KSU 专属 SELinux 域设为宽松，并包含路径隐藏、挂载视图过滤、UTS 视图、ADB root 等组件；master 已明确要启用这些能力，因此它们不再作为阻断，但必须与双 REC、Fastbootd、存储和回系统一起实测。官方 6.6 预编译 LKM 的版本节为空、标记 6.6.127 且导入不匹配，不使用；不要叠加载现有外置 `kernelsu`。v2.2.2 的独立路径隐藏引用了 SUSFS 未提供的 `susfs_is_fuse_dirent_sus_path`（[issue #128](https://github.com/LyraVoid/FinaSU/issues/128)）；仓库内的 `baseline/finasu-compat.patch` 仅在无 inode 缓存的 FUSE 目录项上返回“不保留”，让内核链接通过，不改 SUSFS 功能。
+- [SUSFS 2.4.0](https://gitlab.com/simonpunk/susfs4ksu)：内核侧源码固定到 `ec03d0c73b821afa1d5037d6d493216f59744fcb`，仓库保存 6.6 补丁和 `fs/susfs.c`、`include/linux/susfs{,_def}.h`。全部子功能启用：SUS_PATH、SUS_MOUNT、SUS_KSTAT、SPOOF_UNAME、ENABLE_LOG、HIDE_KSU_SUSFS_SYMBOLS、SPOOF_CMDLINE_OR_BOOTCONFIG、OPEN_REDIRECT、SUS_MAP、PRIORITY_UID_FILTER。SUSFS 与 FinaSU 有一一对应的接口合同，更新时必须按 FinaSU `docs/susfs-kernel-contract.md` 审查，不可混用其它版本。2026-12-24 的 SUSFS 6.6 分支已比锁定版更新，但仍没有 `susfs_is_fuse_dirent_sus_path`，并把 `susfs_is_inode_sus_path` 改成单参数；FinaSU 2.2.2 按双参数调用，所以这次不直接升级。
 - 一加公开树的 `MODULE_SCMVERSION` 依赖 `LOCALVERSION_AUTO`，是模块来源标记，非性能功能。`OPLUS_KSTACK_LAZY_MAP`、`OPLUS_VMALLOC_PARTIAL_MAP` 未找到可验证的对应实现。`ARM64_ERRATUM_4118414` 属于 TLB 勘误处理，需核对支持的 CPU 型号和上游实现，不通过添加空选项补齐。以上均不是已解决项。
 - 旧 AK3 与 R2 的配置对比中，网络主路径（Wi-Fi/rmnet 驱动）没有减少配置；R2 的 3272 个已扫描驱动依赖全部匹配。旧包相对 R2 多出的 netfilter 日志和 `recent` 匹配现在已并入 `daily`/`daily-root`；若实机仍出现 Wi-Fi/数据异常，需要内核日志与用户空间日志才能判断。
 

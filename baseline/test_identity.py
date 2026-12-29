@@ -12,7 +12,7 @@ class IdentityTests(unittest.TestCase):
         self.assertEqual(IDENTITY['stock_kernel_image_sha256'], reference['stock_image_sha256'])
 
     def test_manager_name_fits_kernel_full_version_buffer(self):
-        full = 'v2.2.1-1da3052f@' + IDENTITY['manager_name'] + '-' + IDENTITY['brand_prefix'] + '-daily-root-4k'
+        full = 'v2.2.2-28f435b@' + IDENTITY['manager_name'] + '-' + IDENTITY['brand_prefix'] + '-daily-root-4k'
         self.assertLess(len(full.encode('utf-8')), 64)
 
 

@@ -147,7 +147,7 @@ fi
 # The stock Image's 9116 exports drive trimming, not vendor access permissions.
 make_args=(ALL_KMI_SYMBOLS=plq110-access.raw ABI_PROTECTED_EXPORTS_FILE=plq110-protected.raw)
 if [[ $WITH_FINASU == 1 ]]; then
-  # The official v2.2.1 APK's single v2 signer certificate is 716 bytes (0x2cc).
+  # The official v2.2.2 APK's single v2 signer certificate is 716 bytes (0x2cc).
   make_args+=("KSU_REQUIRE_PREINIT=1" "KSU_EXPECTED_SIZE=0x2cc" "KSU_EXPECTED_HASH=$FINASU_SIGNER")
 fi
 kmake() { python3 "$HERE/guard.py" nice -n 15 make -C "$SRC" O="$OUT" ARCH=arm64 LLVM=1 "${cc_args[@]}" "${make_args[@]}" -j"$JOBS" "$@"; }

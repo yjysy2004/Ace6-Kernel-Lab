@@ -68,7 +68,7 @@ CI 可能在某项检查失败后仍上传诊断 Image。`flash_approved=false`�
 | `manager_name` | `云卷云舒意` | FinaSU 本地分支前缀，进入 `KSU_VERSION_FULL` |
 | `brand_prefix` | `ace6-r2` | 与原 `ace6-r2-daily-root-4k` 品牌拼接，保留当前名字 |
 
-`build.sh` 在核对 FinaSU commit 后执行 `git checkout -B "云卷云舒意-ace6-r2-${PROFILE}-4k"`，所以 Kbuild 的 `KSU_VERSION_FULL` 为 `v2.2.1-1da3052f@云卷云舒意-ace6-r2-daily-root-4k`。老 AK3 的 `v1.8.3-562c7719@三叶` 也是同一机制。不要改 FinaSU 源码来改显示名，也不要改锁定 commit；分支只存在于该次 `$WORK/FinaSU`。
+`build.sh` 在核对 FinaSU commit 后执行 `git checkout -B "云卷云舒意-ace6-r2-${PROFILE}-4k"`，所以 Kbuild 的 `KSU_VERSION_FULL` 为 `v2.2.2-28f435b@云卷云舒意-ace6-r2-daily-root-4k`。老 AK3 的 `v1.8.3-562c7719@三叶` 也是同一机制。不要改 FinaSU 源码来改显示名，也不要改锁定 commit；分支只存在于该次 `$WORK/FinaSU`。
 
 构建状态的哈希现在包含 `build.sh`、`plq110-identity.json` 和 FinaSU 分支名；改这些也必须换新的 `WORK`。`features.py` 要求内嵌配置里的 `LOCALVERSION` 是上述原厂值，`LOCALVERSION_AUTO` 关闭。`/proc/version` 的编译器字段仍是 Ubuntu clang 18.1.3，原厂是 Android clang 18.0.0；这里只对齐版本串、构建时间和用户/主机，不伪称整行逐字一致。
 
@@ -80,6 +80,6 @@ CI 可能在某项检查失败后仍上传诊断 Image。`flash_approved=false`�
 
 **先用非 Root 档定位增量。** `daily` 对照 `daily-root`；`full-root` 再加 SMB 客户端。不要把旧 `desktop-root`、`daily-root-compat` 当作当前选项。第 7 轮补回 [7 项配置](../../baseline/legacy.config)，检查数只从 81 到 87，因为 `USER_NS` 之前已检查为关闭。旧包 `MQ_IOSCHED_ADIOS=m` 缺实现、模块和加载证据，不算现成功能。
 
-**版本号相同也要核对接口。** 第 5 轮 FinaSU v2.2.1 链接缺 `susfs_is_fuse_dirent_sus_path`。采用[限定范围的兼容补丁](../../baseline/finasu-compat.patch)，只在无 inode 缓存的 FUSE 目录项路径回退。升级先核对上游函数签名和补丁是否仍需要，不要把旧补丁机械叠上。完整 Git 历史还会影响版本计算；本轮为 33463 / UAPI 7。
+**版本号相同也要核对接口。** 第 5 轮 FinaSU v2.2.2 链接缺 `susfs_is_fuse_dirent_sus_path`。采用[限定范围的兼容补丁](../../baseline/finasu-compat.patch)，只在无 inode 缓存的 FUSE 目录项路径回退。升级先核对上游函数签名和补丁是否仍需要，不要把旧补丁机械叠上。完整 Git 历史还会影响版本计算；本轮为 33467 / UAPI 7。
 
 **BTF 先比对，再去重。** 早于 Root 集成的第 1 轮就有警告。第 6 轮的 `seq_file`、`file`、`inode`、`task_struct`、`cgroup`、`vm_area_struct`、`path` 各有 3 份；递归比对 14 组副本一致。在 `pahole` 后、最终链接及 `resolve_btfids` 前使用 [libbpf 去重](../../baseline/btf_dedup.py)，不是过滤日志。第 8、9 轮类型数 144947 → 142314。若仍有同名冲突就停下，不能直接拿第一个 ID，也不要改已链接镜像。

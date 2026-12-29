@@ -12,7 +12,7 @@ R2 daily-root、内核源码和 Release 不因本文档改变。
 - 这是**另一条产品线**：uwuAOSP + 6.6.142 + ReSukiSU；我们的 R2 是原厂方向 + 6.6.118 + FinaSU/SUSFS。
 - 当前不能直接合并，也不能把它当作可刷包：它没有 Release、没有 CI、没有独立重建记录，README 也说明构建流程待核实。
 - R2 继续作为原厂日常主线；uwuAOSP 后面单独开构建目标，不把两套 Root/SUSFS 或两套设备树混在一起。
-- **Root 固定保留 FinaSU 2.2.1 + SUSFS 2.4.0 Inline，不切换 ReSukiSU。** uwuAOSP 当前的 ReSukiSU 是后续适配的待替换项，不是目标方案。
+- **Root 固定保留 FinaSU 2.2.2 + SUSFS 2.4.0 Inline，不切换 ReSukiSU。** uwuAOSP 当前的 ReSukiSU 是后续适配的待替换项，不是目标方案。
 - **功能同步原则**：本文档的“R2 功能基线”是后续 uwuAOSP 适配的对照表；R2 现在有的功能不能因为适配而丢，uwuAOSP 目前没有的功能在后续分支逐项补齐并验证。
 
 ## 基线与 Root
@@ -22,7 +22,7 @@ R2 daily-root、内核源码和 Release 不因本文档改变。
 | 内核版本 | Linux 6.6.118 | **Linux 6.6.142** |
 | 目标系统 | 一加原厂方向（ColorOS/OxygenOS） | **uwuAOSP** |
 | 源码基线 | OnePlusOSS common + ACK + 风驰补丁 | nullcode1337 内核/设备树快照 |
-| Root | **FinaSU 2.2.1**（33463/UAPI 7） | **ReSukiSU v4.2.0-rc3**（`239e1e8`）；后续替换为 FinaSU |
+| Root | **FinaSU 2.2.2**（33467/UAPI 7） | **ReSukiSU v4.2.0-rc3**（`239e1e8`）；后续替换为 FinaSU |
 | KSU hook | FinaSU / SUSFS Inline 方案 | `KSU_TRACEPOINT_HOOK=y`；后续改为 FinaSU/SUSFS |
 | KSU 多管理器 | 按 FinaSU 方案 | `KSU_MULTI_MANAGER_SUPPORT=y` |
 | SUSFS | **2.4.0 Inline 全功能启用** | `CONFIG_KSU_SUSFS` 未设置 |
@@ -60,7 +60,7 @@ R2 daily-root、内核源码和 Release 不因本文档改变。
 
 以下功能在 R2 `daily-root` 中已存在，后续 uwuAOSP 适配时逐项确认，不得在迁移中悄悄丢失：
 
-- **Root/隐藏**：FinaSU 2.2.1、SUSFS 2.4.0 Inline 全子功能、原厂模块证书/权限表/保护表。
+- **Root/隐藏**：FinaSU 2.2.2、SUSFS 2.4.0 Inline 全子功能、原厂模块证书/权限表/保护表。
 - **调度**：风驰 HMBIRD（含心跳/空闲补丁）、HMBIRD 调度类。
 - **容器**：Droidspaces 基础能力——USER_NS、PID_NS、IPC_NS、NET_NS、UTS_NS、SysV IPC、POSIX 消息队列、devtmpfs、cgroups、tmpfs、overlay、veth/bridge、NF_NAT、binfmt_misc、loop。
 - **兼容层**：NTSYNC、`COMPAT`、BinderFS。
@@ -105,7 +105,7 @@ R2 daily-root、内核源码和 Release 不因本文档改变。
 
 ### 阶段 1：Root 固定为 FinaSU
 
-- **保留 FinaSU 2.2.1 + SUSFS 2.4.0 Inline**；不切换、不并行保留 ReSukiSU；
+- **保留 FinaSU 2.2.2 + SUSFS 2.4.0 Inline**；不切换、不并行保留 ReSukiSU；
 - 在 uwuAOSP 内核中移除/关闭 ReSukiSU 的 KSU/tracepoint 配置，移植 FinaSU 驱动、SUSFS 合同、原厂证书/权限表与预初始化 runner；
 - 验收项：管理器识别 Built-In、Root 授权、SUSFS 子功能、模块挂载、证书摘要与接口合同；
 - 不把两套 Root 同时装入同一个内核。
