@@ -8,6 +8,11 @@ on:
         required: true
         default: ktm-baseline
         options: [ktm-baseline, ktm-resukisu]
+      hmbird:
+        description: '同时移植 R2 的 HMBIRD/风驰补丁（6.6.142 待验证）'
+        type: boolean
+        required: true
+        default: false
       toolchain:
         description: '编译器（22.1.8 可用；22.0.2 用于对照强匹配）'
         type: choice
@@ -208,6 +213,14 @@ jobs:
           test -L "$SRC/kernel/drivers/kernelsu"
           ls -l "$SRC/kernel/drivers/kernelsu"
 
+      - name: Apply HMBIRD patch (experimental)
+        if: inputs.hmbird
+        run: |
+          set -euo pipefail
+          git -C "$SRC" apply --directory=kernel --check "$PWD/baseline/fengchi-ace6.patch"
+          git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/fengchi-ace6.patch"
+          echo "HMBIRD patch applied cleanly"
+
       - name: Configure kernel (FinaSU + SUSFS)
         run: |
           set -euo pipefail
@@ -215,6 +228,7 @@ jobs:
           cat "$PWD/baseline/finasu.config" >> "$OUT/.config"
           # KSU_REQUIRE_PREINIT=1 requires generated headers during build.
           grep -q '^CONFIG_HEADERS_INSTALL=y$' "$OUT/.config" || echo 'CONFIG_HEADERS_INSTALL=y' >> "$OUT/.config"
+          if [ "${{ inputs.hmbird }}" = "true" ]; then echo 'CONFIG_HMBIRD_SCHED=y' >> "$OUT/.config"; fi
           export PATH="$TOOLBIN:$PATH"
           command -v clang
           clang --version | head -2
