@@ -144,8 +144,11 @@ jobs:
           if ! grep -q 'kernelsu/' "$SRC/kernel/drivers/Makefile"; then
             git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/finasu-drivers.patch"
           fi
-          git -C "$SRC" apply --directory=kernel --check "$PWD/baseline/susfs.patch"
-          git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/susfs.patch"
+          # 6.6.142 的 show_smap 与 6.6.118 上下文不同，用 uwu 专用补丁。
+          git -C "$SRC" apply --directory=kernel --check "$PWD/baseline/susfs-uwu.patch"
+          git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/susfs-uwu.patch"
+          git -C "$SRC" apply --directory=kernel --check "$PWD/baseline/susfs-uwu-task_mmu.patch"
+          git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/susfs-uwu-task_mmu.patch"
           install -m 0644 "$PWD/baseline/susfs/fs/susfs.c" "$SRC/kernel/fs/susfs.c"
           install -m 0644 "$PWD/baseline/susfs/include/linux/susfs.h" "$SRC/kernel/include/linux/susfs.h"
           install -m 0644 "$PWD/baseline/susfs/include/linux/susfs_def.h" "$SRC/kernel/include/linux/susfs_def.h"
