@@ -1,0 +1,39 @@
+# uwu 6.6.142 + FinaSU 2.2.2 ABI 强匹配记录
+
+## 当前产物
+
+- 内核基线：`s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu` @ `88c86f87`
+- Root：FinaSU `v2.2.2-28f435b1`（UAPI 7，33467）+ SUSFS 2.4.0 Inline
+- 构建：run `52457646954`，Ubuntu clang 22.1.8，`Image` + `modules` 成功
+- 真实版本串：`6.6.142-android15-8-4k-uwu`（与 uwu 厂商模块 vermagic 一致）
+- 模块产物：`Module.symvers` 19078 条、`System.map` 已归档
+
+## vendor 模块 ABI（991 个 .ko）
+
+| 项目 | 数量 |
+|---|---|
+| 模块导入的唯一符号 | 5578 |
+| 与内核导出 CRC 匹配 | 4868 |
+| CRC 不匹配 | 0 |
+| 不在内核 Module.symvers（由其他 vendor 模块提供） | 707 |
+| 真正缺失（内核未导出、vendor 模块也未提供） | 3 |
+
+3 个缺失符号均为 HMBIRD：
+
+- `ktm_hmbird_register_boost`
+- `ktm_hmbird_unregister_boost`
+- `ktm_hmbird_slim_util`
+
+仅 `sched-walt.ko` 引用这 3 个符号。结论：**去掉 HMBIRD 时，其余 vendor 模块 CRC 强匹配通过**；但 `sched-walt` 无法加载，且“全功能”要求必须补 HMBIRD。
+
+## HMBIRD 移植状态
+
+- 来源：`baseline/fengchi-ace6.patch`（6.6.118，20,882 行 / 72 文件）
+- 直接应用到 6.6.142：**失败**。`tick-sched.c`、`sched/core.c`、`sched.h`、`fork.c`、`init_task.c` 等约 19 个文件上下文冲突；补丁还包含对 `sched_ext` 和 `tools/sched_ext` 的删除块，而 uwu 源码本来就没有这些文件。
+- 不能直接硬套；需要按 6.6.142 做 HMBIRD 移植，或拿到 uwu/HMBIRD 6.6.142 的来源补丁。
+
+## 结论与下一步
+
+1. 22.1.8 构建可用；ABI 强匹配除 HMBIRD 外通过，暂不需要换 22.0.2。
+2. 下一步：拿到/移植 HMBIRD 6.6.142；然后加入 R2 的 Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS/tmpfs、netfilter 等。
+3. 最后再做 AK3（优先只换 boot；boot/AVB 仍需按 uwu 的 owner 方案处理）。
