@@ -371,7 +371,8 @@
       if (version === 'bbr' && avail.indexOf('bbr') < 0) version = 'bbr3';
     }
     $('bbrVersion').value = savedBBRVersion = version;
-    $('bbrToggle').checked = savedBBR = state.BBR_SETTING === 'on';
+    var actualBBR = (state.TCP_CONGESTION === 'bbr3' || state.TCP_CONGESTION === 'bbr') && state.DEFAULT_QDISC === 'fq';
+    $('bbrToggle').checked = savedBBR = actualBBR;
     $('ntsyncToggle').checked = savedNtsync = state.NTSYNC_SETTING === 'on';
     $('reclaimToggle').checked = savedReclaim = state.DAMON_RECLAIM_SETTING === 'on';
     $('lruSortToggle').checked = savedLruSort = state.DAMON_LRU_SORT_SETTING === 'on';

@@ -23,6 +23,9 @@ if [ "$(get_conf BBR)" = "on" ]; then
     esac
     echo "$ver" > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
     echo fq > /proc/sys/net/core/default_qdisc 2>/dev/null || true
+elif [ "$(get_conf BBR)" = "off" ]; then
+    echo cubic > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
+    echo pfifo_fast > /proc/sys/net/core/default_qdisc 2>/dev/null || true
 fi
 
 if [ "$(get_conf NTSYNC)" = "on" ]; then
