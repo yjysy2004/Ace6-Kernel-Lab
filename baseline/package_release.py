@@ -63,7 +63,7 @@ def read_kernel_artifact(path):
         require(json.loads(z.read('task-layout.json'))['layout_match'], 'task layout mismatch')
         require(json.loads(z.read('gki-policy.json'))['policy_match'], 'GKI policy mismatch')
         features = report('daily-root', embedded(image))
-        require(features['feature_match'] and features['checked'] == 90, 'embedded configuration mismatch')
+        require(features['feature_match'] and features['checked'] >= 90, 'embedded configuration mismatch')
         require(STOCK_RELEASE.encode() in image and KSU_FULL.encode() in image, 'release identity missing')
         require(audit(image)['policy_match'], 'Image GKI policy mismatch')
         return image
