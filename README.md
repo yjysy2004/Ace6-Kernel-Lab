@@ -12,7 +12,7 @@ PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Ima
 
 自 2026-12-28 的后续构建起，`baseline/build.sh` 从 [plq110-identity.json](baseline/plq110-identity.json) 读取原厂身份：真实 `uname -r` 为 `6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`，`uname -v` 为 `#1 SMP PREEMPT Fri Oct 23 14:59:05 UTC 2026`。构建用户、主机和 timestamp 也按原厂设置；编译器仍是 Ubuntu clang 18.1.3，所以 `/proc/version` 的编译器字段不会与原厂逐字一致。原厂 boot Image 的 SHA-256 固定在同一个文件，换固件必须先核对。
 
-管理器显示的 `Kernel build` 来自 FinaSU 的 `KSU_VERSION_FULL`。构建时把该 clone 的本地分支名设为 `云卷云舒意-ace6-r2-<profile>-4k`，因此 `daily-root` 显示 `v2.2.2-28f435b@云卷云舒意-ace6-r2-daily-root-4k`；版本号 `33467` 和 UAPI `7` 不变。该分支只是本地命名，不改锁定提交或上游源码。原 `ace6-r2-daily-root-4k` 品牌继续保留在 `build-info.txt`、包名和文档中，不再出现在真实内核 release 中。
+管理器显示的 `Kernel build` 来自 FinaSU 的 `KSU_VERSION_FULL`。构建时把该 clone 的本地分支名设为 `云卷云舒意-ace6-r2-<profile>-4k`，因此 `daily-root` 显示 `v2.2.2-28f435b1@云卷云舒意-ace6-r2-daily-root-4k`；版本号 `33467` 和 UAPI `7` 不变。该分支只是本地命名，不改锁定提交或上游源码。原 `ace6-r2-daily-root-4k` 品牌继续保留在 `build-info.txt`、包名和文档中，不再出现在真实内核 release 中。
 
 刷入后要把 FinaSU 管理器的 SUSFS `SPOOF_UNAME` 设为 `default`/恢复真实值；否则 `uname` 仍会显示旧的伪装串，前面的真实版本和构建时间会被覆盖。内核 `SPOOF_UNAME` 能力本身保留。
 
