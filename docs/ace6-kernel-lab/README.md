@@ -11,6 +11,7 @@
 | 修复安装错误、打包、低流量发布、处理 403 | [03 · AnyKernel3 和 Releases](03-release.md) |
 | 刷前检查、故障取证、回退、记录下一版 | [04 · 实机验收与复盘模板](04-device.md) |
 | 模块 WebUI、开关、CI 打包和双附件发布 | [05 · Ace6 内核功能中心模块](05-module.md) |
+| 后续适配 uwuAOSP / ReSukiSU 的差异与路线 | [06 · uwuAOSP 对比与后续适配](06-uwu-aosp.md) |
 
 ## 哪次改了什么
 

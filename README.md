@@ -92,3 +92,8 @@ R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早
 - [OnePlusOSS Ace 6 common](https://github.com/OnePlusOSS/android_kernel_common_oneplus_sm8750/tree/65b954a773b183a9999b06bb1b2f921f12eaaf11)（不假定与实际 OTA 完全一致）
 - [Ace 6 HMBIRD patch](https://github.com/zy071114-design/ace6-gki-6.6-fengchi-folksu/blob/31a29dcb174a89bbfb0eb88d9aa71b2bf4458c61/patches/fengchi-ace6.patch)
 - [Android common 6.6 内存水位钩子](https://android.googlesource.com/kernel/common/+/c0a5051a72853684b8d1badb447b68bed00a3f92/mm/vmscan.c)
+
+## 后续系统适配
+
+- [uwuAOSP / ReSukiSU 内核对比与后续适配](docs/ace6-kernel-lab/06-uwu-aosp.md)
+  记录与 `resukisu_gki_kernel_oneplus_ktm_uwu` 的基线、Root、功能和构建验证差异，以及后续独立适配路线。当前 R2 不因该文档改变；R2 功能基线是后续 uwuAOSP 适配的同步清单。
