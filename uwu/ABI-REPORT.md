@@ -88,3 +88,12 @@
 - 构建 `52474318259` 成功（7m2s）；新增 `drivers/hmbird_compat.c`，导出上述 3 个符号。
 - ABI 复核：**4871 匹配 / 0 不匹配 / 707 vendor 模块间 / 0 缺失**；`sched-walt.ko` 所需符号齐全。
 - 明确边界：HMBIRD 调度器本体、boost 行为、风驰策略没有实现；这只是加载兼容层，不是完整风驰。
+
+## 2026-12-29 追加：折中测试 AK3 与 boot 替换验证
+
+- 构建（HMBIRD 兼容导出）：`52474318259`（7m2s）→ ABI 4871 匹配 / 0 不匹配 / 707 模块间 / **0 缺失**
+- AK3 打包：`52475907617`，预发布 `uwu-6.6.142-finasu-v0.1`
+- 包：`Ace6-uwuAOSP-6.6.142-FinaSU-v0.1-AnyKernel3.zip`（18.6MB）
+- 行为：只替换当前槽 boot 内核；`do.modules=0`；保留 ramdisk；不写 vendor_boot/vendor_dlkm/system_dlkm/dtbo/vbmeta
+- 本地模拟：用 OTA `boot.img` 替换为本次 Image 后，`magiskboot repack` 成功生成 96MB boot，保留 header v4 + VBMETA，`Linux version` 为 `6.6.142-android15-8-4k-uwu`
+- **限制**：HMBIRD 调度器本体未包含；`sched-walt.ko` 通过兼容导出加载，但风驰 boost/调度不工作。AK3 无 owner-AVB 签名，启动校验可能失败，需备份/回滚；真机未验证。
