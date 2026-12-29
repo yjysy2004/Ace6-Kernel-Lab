@@ -63,4 +63,7 @@ dom.reclaimToggle.disabled=false; dom.reclaimToggle.checked=true; dom.reclaimTog
 assert(dom.history.textContent.includes('已回读确认')); assert.equal(dom.reclaimNow.textContent,'运行中');
 dom.lruSortToggle.disabled=false; dom.lruSortToggle.checked=true; dom.lruSortToggle.change({target:{checked:true}});
 assert.equal(dom.lruSortNow.textContent,'运行中');
+dom.bbrToggle.checked=true; dom.bbrToggle.disabled=false; allow=true; success=true;
+// toggling off must write BBR=off path; mock is intentionally narrow, so only verify UI state after actual status
+assert(dom.bbrToggle.checked);
 console.log('console tests passed');

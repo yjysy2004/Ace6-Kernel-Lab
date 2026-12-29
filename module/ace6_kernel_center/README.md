@@ -5,7 +5,7 @@
 ## 通用性说明
 
 - 本模块不依赖某个内核构建：读取真实 `/proc/version`、`/proc/sys/kernel/osrelease` 与 `/proc/config.gz`，配置搜索和功能状态以当前内核实际返回为准。
-- R2 内核有 `/proc/ace6_health` 且读取器与内核 pin 配对时，`bridge` 使用该接口；配对不符、权限不足或 uwu 没有该节点时，v1.5.3 起自动改用标准 `/proc/stat` + `/proc/vmstat` 通用计数，不再显示成“权限不足”。
+- `bridge` 只读标准 `/proc/stat` + `/proc/vmstat` 的累计计数（可运行、上下文切换、换入/换出、主缺页、OOM、回收页数）；不再依赖 R2 专属 `/proc/ace6_health`、reader 或内核 pin。
 - **HMBIRD 在 uwu 测试包中只有兼容导出**：功能清单会按 `CONFIG_HMBIRD_SCHED` 显示未编入；`sched-walt.ko` 可加载，但风驰调度和 boost 未实现，不等于完整风驰。
 - uwu 上若 `/proc/config.gz` 不存在，配置搜索会缺项；当前 uwu 6.6.142 构建已启用 `CONFIG_IKCONFIG/IKCONFIG_PROC`。
 - 折叠说明里标着“R2 构建”的条目，是 R2 日用构建的参考状态；uwu 或其他 Ace6 内核以 config 搜索和实际状态为准。模块不把不存在的功能“变成可用”。
@@ -24,7 +24,7 @@
 
 v1.3.0：`usage` 采样当前挂载空间、交换、ZRAM 读/写失败计数、网络和 USB。`who` 只查询可见 NTSYNC、KVM、TUN 节点（依赖 fuser/timeout）；`pid 1234` 查指定进程前 256 个句柄和命名空间，不读取文件内容。瞬时持有、挂载和计数不是业务成功证明。`bridge` 读取调度和 VM 累计值。会话记录不持久化。
 
-Root 档 CI 先生成带随机构建标识的静态 ARM64 读取器，把确切文件 SHA-256 传入内核构建。必须留存同一轮模块 ZIP。重新打包会改变指纹；旧内核或不匹配时，v1.5.3 起自动改用标准 `/proc` 通用计数。只读 `/proc/ace6_health` 限 0400、CAP_SYS_ADMIN 并检查执行文件摘要。它不是密钥握手，不验证整个 WebUI，不能阻止其他特权进程运行原版读取器。已有开关走标准系统接口，不受这个绑定保护。没有增加写接口或改变 SELinux。
+模块不再生成 reader，也不再依赖内核里的 `/proc/ace6_health` pin；`bridge` 全部走通用 `/proc`，模块与内核可以独立更新。没有增加写接口或改变 SELinux。
 
 v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计数、内核能力时分别读取一次；折叠重开会刷新。首次 config 查询也可加载能力，后续搜索使用页面缓存。只有 watch 主动开启后才定时采样，切后台即停，不自动恢复。之前明确开启的开机设置不受影响。可搜索所有返回的配置项，包括未启用项和参数。缺项、权限不足或数据不完整不推断为关闭。运行证据仅代表接口可见，不保证应用获授权。
 
@@ -38,6 +38,8 @@ v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计�
 v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT` 提供受控运行开关：默认关闭，只在对应的 `/sys/module/*/parameters/enabled` 可写时开放；操作前确认，写入后回读，用户主动开启的设置由 `service.sh` 在下次开机恢复。KSM、ZSWAP、OSNoise 和 Timerlat 暂不提供开关，留作独立的 ABI 兼容待办。
 
 v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BBR+FQ 仍恢复 `cubic` / `pfifo_fast`；开机恢复按保存的版本执行。
+
+v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
 v1.5.5：BBR+FQ 开关改为**跟随当前实际内核状态**（内核默认 `bbr3`+`fq` 时会显示开启）；关闭后保存 `BBR=off`，重启仍保持 `cubic`/`pfifo_fast`，不会再被内核默认顶回。
 

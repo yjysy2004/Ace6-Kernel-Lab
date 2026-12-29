@@ -1,6 +1,6 @@
 id=ace6_kernel_center
 name=Ace6 内核功能中心
-version=v1.5.5
-versionCode=10505
+version=v2.0.0
+versionCode=20000
 author=云卷云舒意
-description=搜索当前内核配置，查看编译能力与运行状态，折叠查看功能用途，安全切换 BBRv3/BBRv1（互斥）、FQ 和 NTSYNC 设备节点；R2 / uwuAOSP 6.6.142 通用。
+description=搜索当前内核配置，查看编译能力与运行状态，折叠查看功能用途，安全切换 BBRv3/BBRv1（互斥）、FQ 和 NTSYNC 设备节点；纯 /proc 桥接，R2 / uwuAOSP 6.6.142 通用。

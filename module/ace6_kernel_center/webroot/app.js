@@ -40,7 +40,7 @@
       ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
       ['OSNoise', 'R2 构建未编入 · 独立实验', 'absent', '观察 IRQ、软中断、线程和硬件噪声。R2 日用构建未编入：启用 OSNOISE_TRACER 会改变 trace 导出符号 CRC；UWU 以实际 config 为准，采集时必须限时。'],
       ['Timerlat', 'R2 构建未编入 · 独立实验', 'absent', '每 CPU 高精度定时器延迟测量。依赖 OSNOISE_TRACER，同样会影响 trace 符号 CRC；R2 日用构建未编入，独立实验启用时会创建实时测量线程，只能限时使用。'],
-      ['/proc/ace6_health', 'R2 专属 · 配对回退', 'runtime', '只有 R2 内核提供该只读健康接口；需要 CAP_SYS_ADMIN 和与内核构建配对的读取器。v1.5.3 起，配对不符、权限不足或 uwu 没有该节点时，Bridge 自动改用标准 /proc 计数。'],
+      ['Bridge 内核计数', '通用 /proc', 'runtime', '读取 /proc/stat 与 /proc/vmstat 的累计值：可运行、上下文切换、换入/换出、主缺页、OOM、回收页数。不再依赖 R2 专属 /proc/ace6_health 或读取器哈希配对。'],
       ['watch / status', '手动按需', 'runtime', 'watch 每 3 秒采样一次、最多 20 次，切后台立即停止；status 刷新只读取基础状态，不触发健康配对。'],
       ['KVM / Gunyah', '按构建 · 需 /dev/kvm', 'absent', 'KVM 配置因内核构建而异；即使编入，没有 /dev/kvm 也不能当作硬件加速可用；Gunyah 兼容性另项研究。']
     ]],
@@ -188,7 +188,7 @@
         text = 'Bridge v1 · 已响应\n可运行任务 ' + b.RUNNABLE + ' · 上下文切换 ' + b.SWITCHES + '\n换入 / 换出页 ' + b.SWAP_IN + ' / ' + b.SWAP_OUT + '\n主缺页 ' + b.MAJOR_FAULTS + ' · OOM ' + b.OOM_EVENTS + '\n直接回收 + kswapd 页数 ' + b.RECLAIMED;
       } else text = text.trimEnd().split('\n').slice(0,-1).join('\n');
     } catch (err) {
-      text = action === 'bridge' ? 'Bridge 不可用 · 健康接口与 /proc 通用计数都不可读' : '采样不可用 · 检查进程及读取权限';
+      text = action === 'bridge' ? 'Bridge 不可用 · /proc/stat 与 /proc/vmstat 不可读' : '采样不可用 · 检查进程及读取权限';
     }
     setText(key, action + ' · ' + new Date().toLocaleTimeString() + '\n' + text);
     return text;

@@ -10,7 +10,7 @@ on:
         description: 'release tag, e.g. kernel-center-v1.5.2 (must match module.prop version)'
         type: string
         required: true
-        default: 'kernel-center-v1.5.5'
+        default: 'kernel-center-v2.0.0'
       mode:
         description: 'simulate = repo-only rehearsal; formal = create/update formal release'
         type: choice
@@ -63,7 +63,6 @@ jobs:
           ZIP="$OUT/Ace6-Kernel-Center-${VER}.zip"
           unzip -t "$ZIP" >/dev/null
           test "$(unzip -p "$ZIP" module.prop | sed -n 's/^version=//p')" = "$VER"
-          unzip -l "$ZIP" | grep -q 'scripts/ace6-reader'
           unzip -l "$ZIP" | grep -q 'webroot/app.js'
           unzip -p "$ZIP" scripts/control.sh | grep -q 'bridge_proc'
           cp module/ace6_kernel_center/README.md "$OUT/README.md"
@@ -102,10 +101,10 @@ jobs:
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
               --title "Ace6 内核功能中心 ${VER}（R2 / uwuAOSP 通用正式版）" \
               --notes-file "$NOTES" --prerelease=false --latest=false
-            gh release upload "$TAG" "$ZIP" "$OUT/module.sha256" "$OUT/reader.sha256" \
+            gh release upload "$TAG" "$ZIP" "$OUT/module.sha256" \
               "$OUT/README.md" "$NOTES" --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" "$ZIP" "$OUT/module.sha256" "$OUT/reader.sha256" \
+            gh release create "$TAG" "$ZIP" "$OUT/module.sha256" \
               "$OUT/README.md" "$NOTES" --repo "$GITHUB_REPOSITORY" \
               --title "Ace6 内核功能中心 ${VER}（R2 / uwuAOSP 通用正式版）" \
               --notes-file "$NOTES" --latest=false

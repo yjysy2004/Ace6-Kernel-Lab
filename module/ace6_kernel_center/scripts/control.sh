@@ -248,20 +248,7 @@ case "$1" in
     usage) usage_report ;;
     who) holders ;;
     pid) pid_report "$2" ;;
-    bridge)
-        # R2 内核有配对的 /proc/ace6_health 时优先使用；配对不符、权限不足
-        # 或 uwu 内核没有该节点时，改用标准 /proc 计数，不依赖内核 pin。
-        if [ -r /proc/ace6_health ]; then
-            out="$(/data/adb/modules/ace6_kernel_center/scripts/ace6-reader 2>/dev/null)"
-            case "$out" in
-                *"BRIDGE_ABI=1"*"BRIDGE_END=1"*)
-                    printf '%s\n' "$out"
-                    exit 0
-                    ;;
-            esac
-        fi
-        bridge_proc
-        ;;
+    bridge) bridge_proc ;;
     metrics) metrics ;;
     status) status ;;
     snapshot) snapshot ;;
