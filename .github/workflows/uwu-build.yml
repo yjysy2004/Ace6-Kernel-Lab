@@ -142,10 +142,10 @@ jobs:
           rm -f "$SRC/kernel/drivers/kernelsu"
           ln -s "$FINASU_DIR/kernel" "$SRC/kernel/drivers/kernelsu"
           if ! grep -q 'kernelsu/' "$SRC/kernel/drivers/Makefile"; then
-            git -C "$SRC/kernel" apply --whitespace=nowarn "$PWD/baseline/finasu-drivers.patch"
+            git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/finasu-drivers.patch"
           fi
-          git -C "$SRC/kernel" apply --check "$PWD/baseline/susfs.patch"
-          git -C "$SRC/kernel" apply --whitespace=nowarn "$PWD/baseline/susfs.patch"
+          git -C "$SRC" apply --directory=kernel --check "$PWD/baseline/susfs.patch"
+          git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/susfs.patch"
           install -m 0644 "$PWD/baseline/susfs/fs/susfs.c" "$SRC/kernel/fs/susfs.c"
           install -m 0644 "$PWD/baseline/susfs/include/linux/susfs.h" "$SRC/kernel/include/linux/susfs.h"
           install -m 0644 "$PWD/baseline/susfs/include/linux/susfs_def.h" "$SRC/kernel/include/linux/susfs_def.h"
