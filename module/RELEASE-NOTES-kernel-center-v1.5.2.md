@@ -19,7 +19,7 @@
 ## 验证
 
 - 仓库内测试：`node module/test-console.js`、`python3 -B module/validate.py`、`python3 -B module/build.py`、ZIP 校验。
-- 发布模拟通过后才发正式（见仓库 Actions 的 Kernel Center Release 工作流）。
+- 发布模拟已通过：run `52484560359`（`REHEARSAL_OK`）；随后才执行正式发布。
 - 未做真机 WebUI 交互/uwu 实机验收；管理器与内核侧接口仍以实机为准。
 
 ## 安装
