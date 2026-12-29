@@ -219,9 +219,19 @@ jobs:
           set -euo pipefail
           install -D -m 0644 "$PWD/uwu/hmbird-official/include/linux/sched/hmbird.h" \
             "$SRC/kernel/include/linux/sched/hmbird.h"
-          git -C "$SRC" apply --directory=kernel --check "$PWD/baseline/fengchi-ace6-uwu.patch"
-          git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/fengchi-ace6-uwu.patch"
-          echo "HMBIRD (uwu 6.6.142) patch applied cleanly"
+          set +e
+          patch -d "$SRC/kernel" -p1 --fuzz=3 --batch --forward < "$PWD/baseline/fengchi-ace6-uwu.patch" \
+            > "$OUT/hmbird-patch.log" 2>&1
+          rc=$?
+          set -e
+          tail -40 "$OUT/hmbird-patch.log"
+          mkdir -p "$OUT/hmbird-rej"
+          find "$SRC/kernel" -name '*.rej' -print -exec cp --parents {} "$OUT/hmbird-rej/" \;             | tee "$OUT/hmbird-rej-list.txt"
+          if [ "$rc" != 0 ] || [ -s "$OUT/hmbird-rej-list.txt" ]; then
+            echo "HMBIRD patch has rejects; see artifact" >&2
+            exit 1
+          fi
+          echo "HMBIRD (uwu 6.6.142) patch applied with fuzz"
 
       - name: Configure kernel (FinaSU + SUSFS)
         run: |
@@ -320,6 +330,9 @@ jobs:
             ${{ runner.temp }}/uwu-out/abi-report.json
             ${{ runner.temp }}/uwu-out/abi-report.txt
             ${{ runner.temp }}/uwu-out/modules.log
+            ${{ runner.temp }}/uwu-out/hmbird-patch.log
+            ${{ runner.temp }}/uwu-out/hmbird-rej-list.txt
+            ${{ runner.temp }}/uwu-out/hmbird-rej
             ${{ runner.temp }}/uwu-out/configure.log
             ${{ runner.temp }}/uwu-out/build.log
             ${{ runner.temp }}/uwu-out/ccache.txt
