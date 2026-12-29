@@ -79,9 +79,9 @@ usage_report() {
     awk 'BEGIN {split("ntfs3 squashfs cifs overlay tmpfs ext4 f2fs erofs binfmt_misc",a); for(i in a) types[a[i]]=1}
          {for(i=7;i<NF;i++) if ($i=="-"){if($(i+1) in types) count[$(i+1)]++;break}}
          END {if(NR) for(t in types) print "挂载 " t "：" count[t]+0}' /proc/self/mountinfo 2>/dev/null || echo '挂载：未知'
-    awk 'NR>1 && $1 ~ /zram/ {print "ZRAM 交换已启用 · 已用 KiB " $4; found=1}
+    awk 'NR>1 && $1 ~ /zram/ {print "ZRAM 交换已启用 · 已用 " $4 " KiB"; found=1}
          END {if(!found) print "ZRAM 交换：未观察到"}' /proc/swaps 2>/dev/null || echo '交换：未知'
-    awk '{print "ZRAM 读失败 / 写失败：" $1 " / " $2}' /sys/block/zram0/io_stat 2>/dev/null || echo 'ZRAM I/O：未知'
+    awk '{print "ZRAM 失败读 / 失败写计数：" $1 " / " $2 "（0 表示正常）"}' /sys/block/zram0/io_stat 2>/dev/null || echo 'ZRAM I/O：未知'
     awk -F'[: ]+' '/^[ ]*wlan[0-9]+:/ {sub(/^ +/,"");print $1 " 收 / 发包：" $3 " / " $11 " · 错误 " $4 " / " $12}' /proc/net/dev 2>/dev/null
     awk '$1 ~ /^(veth|bridge|wireguard|kvm|ntsync|ntfs3|squashfs|cifs|qca_cld3_kiwi_v2)$/ {print "模块 " $1 " 引用数 " $3}' /proc/modules 2>/dev/null
     for u in /sys/class/udc/*/state; do
@@ -200,16 +200,44 @@ ntsync() {
     esac
 }
 
+bridge_proc() {
+    awk '
+        /^procs_running / { run = $2 }
+        /^ctxt / { ctxt = $2 }
+        /^pswpin / { swin = $2 }
+        /^pswpout / { sout = $2 }
+        /^pgmajfault / { maj = $2 }
+        /^oom_kill / { oom = $2 }
+        /^pgsteal_/ { recl += $2 }
+        END {
+            printf "BRIDGE_ABI=1\n"
+            printf "BRIDGE_SOURCE=proc\n"
+            printf "RUNNABLE=%.0f\nSWITCHES=%.0f\n", run, ctxt
+            printf "SWAP_IN=%.0f\nSWAP_OUT=%.0f\n", swin, sout
+            printf "MAJOR_FAULTS=%.0f\nOOM_EVENTS=%.0f\n", maj, oom
+            printf "RECLAIMED=%.0f\n", recl
+            printf "BRIDGE_END=1\n"
+        }
+    ' /proc/stat /proc/vmstat 2>/dev/null
+}
+
 case "$1" in
     usage) usage_report ;;
     who) holders ;;
     pid) pid_report "$2" ;;
     bridge)
+        # R2 内核有配对的 /proc/ace6_health 时优先使用；配对不符、权限不足
+        # 或 uwu 内核没有该节点时，改用标准 /proc 计数，不依赖内核 pin。
         if [ -r /proc/ace6_health ]; then
-            exec /data/adb/modules/ace6_kernel_center/scripts/ace6-reader
+            out="$(/data/adb/modules/ace6_kernel_center/scripts/ace6-reader 2>/dev/null)"
+            case "$out" in
+                *"BRIDGE_ABI=1"*"BRIDGE_END=1"*)
+                    printf '%s\n' "$out"
+                    exit 0
+                    ;;
+            esac
         fi
-        echo 'BRIDGE_UNAVAILABLE=1'
-        echo 'BRIDGE_END=1'
+        bridge_proc
         ;;
     metrics) metrics ;;
     status) status ;;
