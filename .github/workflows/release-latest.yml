@@ -1,0 +1,100 @@
+name: Release latest R2
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (e.g. v1.0.1)'
+        required: true
+        default: v1.0.1
+      run_id:
+        description: 'Successful build run id on r2-features'
+        required: true
+        default: '52299816953'
+      commit:
+        description: 'Kernel commit SHA of that run'
+        required: true
+        default: a9cb6731c6c24b11a161da0e51e928cf77a8044f
+      module_version:
+        description: 'Kernel Center module version in that run'
+        required: true
+        default: v1.5.0
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      RUN_ID: ${{ inputs.run_id }}
+      COMMIT: ${{ inputs.commit }}
+      MODULE_VERSION: ${{ inputs.module_version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download kernel/module artifacts and beta3 template
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .private)" = true
+          run_json="$(gh api "$repo/actions/runs/$RUN_ID")"
+          test "$(jq -r .conclusion <<<"$run_json")" = success
+          test "$(jq -r .head_sha <<<"$run_json")" = "$COMMIT"
+          test "$(jq -r .head_branch <<<"$run_json")" = r2-features
+          mkdir -p "$RUNNER_TEMP/r2/template"
+          kernel_id="$(gh api "$repo/actions/runs/$RUN_ID/artifacts" \
+            --jq '.artifacts[]|select(.name|startswith("ace6-r2-daily-root-ANALYSIS-ONLY"))|.id' | head -n1)"
+          module_id="$(gh api "$repo/actions/runs/$RUN_ID/artifacts" \
+            --jq '.artifacts[]|select(.name|startswith("ace6-kernel-center-module"))|.id' | head -n1)"
+          test -n "$kernel_id"
+          test -n "$module_id"
+          gh api "$repo/actions/artifacts/$kernel_id/zip" > "$RUNNER_TEMP/r2/kernel-artifact.zip"
+          gh api "$repo/actions/artifacts/$module_id/zip" > "$RUNNER_TEMP/r2/module-artifact.zip"
+          gh release download r2-daily-root-beta3 --repo "$GITHUB_REPOSITORY" \
+            -p 'Ace6-R2-daily-root-beta3-AnyKernel3.zip' -D "$RUNNER_TEMP/r2/template"
+          sha256sum -c <<<"a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667  $RUNNER_TEMP/r2/template/Ace6-R2-daily-root-beta3-AnyKernel3.zip"
+
+      - name: Validate gates and package flashable R2
+        run: |
+          set -euo pipefail
+          python3 -B baseline/package_r2_release.py \
+            --kernel-artifact "$RUNNER_TEMP/r2/kernel-artifact.zip" \
+            --module-artifact "$RUNNER_TEMP/r2/module-artifact.zip" \
+            --template "$RUNNER_TEMP/r2/template/Ace6-R2-daily-root-beta3-AnyKernel3.zip" \
+            --out "$RUNNER_TEMP/r2/out" \
+            --version "$VERSION" --commit "$COMMIT" \
+            --build-run "$RUN_ID" --module-version "$MODULE_VERSION"
+          (cd "$RUNNER_TEMP/r2/out" && sha256sum -c SHA256SUMS)
+
+      - name: Upload release build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ace6-r2-daily-root-${{ inputs.version }}-release
+          path: ${{ runner.temp }}/r2/out/
+
+      - name: Create draft release
+        run: |
+          set -euo pipefail
+          tag="r2-daily-root-$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "release $tag already exists" >&2
+            exit 1
+          fi
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --draft \
+            --target "$COMMIT" \
+            --title "Ace 6 · R2 daily-root ${VERSION}" \
+            --notes-file "$RUNNER_TEMP/r2/out/RELEASE-NOTES.md"
+          gh release upload "$tag" \
+            "$RUNNER_TEMP/r2/out/Ace6-R2-daily-root-${VERSION}-AnyKernel3.zip" \
+            "$RUNNER_TEMP/r2/out/Ace6-Kernel-Center-${MODULE_VERSION}.zip" \
+            "$RUNNER_TEMP/r2/out/SHA256SUMS" \
+            --repo "$GITHUB_REPOSITORY" --clobber
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,tagName,assets \
+            --jq '{draft:.isDraft,tag:.tagName,assets:[.assets[]|.name]}'
