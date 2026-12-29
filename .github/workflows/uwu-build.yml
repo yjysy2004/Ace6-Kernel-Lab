@@ -84,7 +84,7 @@ jobs:
             libbpf1 python3-numpy python3-lz4 python3-pyelftools cpio rsync kmod \
             device-tree-compiler
           clang-22 --version | head -2
-          lld-22 --version | head -1
+          ld.lld-22 --version | head -1
           for t in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-strip llvm-readelf; do
             ln -sf "/usr/bin/${t}-22" "$TOOLBIN/${t}"
           done
