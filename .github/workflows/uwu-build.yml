@@ -63,10 +63,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/uwu-ccache
-          key: uwu-ccache-clang22-v1-${{ env.UWU_COMMIT }}-${{ inputs.config }}
+          key: uwu-ccache-clang22-v2-${{ env.UWU_COMMIT }}-${{ inputs.config }}-${{ github.run_id }}
           restore-keys: |
-            uwu-ccache-clang22-v1-${{ env.UWU_COMMIT }}-
-            uwu-ccache-clang22-v1-
+            uwu-ccache-clang22-v2-${{ env.UWU_COMMIT }}-${{ inputs.config }}-
+            uwu-ccache-clang22-v2-${{ env.UWU_COMMIT }}-
+            uwu-ccache-clang22-v2-
 
       - name: Install LLVM 22 and build dependencies
         run: |
@@ -89,6 +90,22 @@ jobs:
             ln -sf "/usr/bin/${t}-22" "$TOOLBIN/${t}"
           done
           "$TOOLBIN/clang" --version | head -1
+
+      - name: Fix uwu source host tool build
+        run: |
+          set -euo pipefail
+          # uwu 快照的 extract-cert.c 只在 USE_PKCS11_ENGINE 下声明 key_pass，
+          # 但 PEM 分支也会引用它；补成无条件声明，不改内核 ABI。
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ['SRC']) / 'kernel/certs/extract-cert.c'
+          s = p.read_text()
+          old = '#ifdef USE_PKCS11_ENGINE\nstatic const char *key_pass;\n#endif\n'
+          assert old in s, 'extract-cert.c layout changed'
+          p.write_text(s.replace(old, 'static const char *key_pass;\n', 1))
+          PY
+          grep -n 'key_pass' "$SRC/kernel/certs/extract-cert.c" | head
 
       - name: Configure kernel
         run: |
