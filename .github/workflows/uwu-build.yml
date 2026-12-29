@@ -28,7 +28,7 @@ env:
   FINASU_COMMIT: 28f435b1557d367438de92de08548660332f9ad0
   FINASU_SIGNER: 2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458
   CLANG_URL: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android17-release/clang-r596125.tar.gz
-  CCACHE_PREFIX: ${{ inputs.toolchain == 'android-22.0.2' && 'uwu-ccache-clang-r596125-v3' || 'uwu-ccache-clang22-v2' }}
+  CCACHE_KEY_PREFIX: ${{ inputs.toolchain == 'android-22.0.2' && 'uwu-ccache-clang-r596125-v3' || 'uwu-ccache-clang22-v2' }}
   JOBS: '3'
   CCACHE_MAXSIZE: 2G
   CCACHE_COMPILERCHECK: content
@@ -99,11 +99,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/uwu-ccache
-          key: ${{ env.CCACHE_PREFIX }}-${{ env.UWU_COMMIT }}-${{ inputs.config }}-${{ github.run_id }}
+          key: ${{ env.CCACHE_KEY_PREFIX }}-${{ env.UWU_COMMIT }}-${{ inputs.config }}-${{ github.run_id }}
           restore-keys: |
-            ${{ env.CCACHE_PREFIX }}-${{ env.UWU_COMMIT }}-${{ inputs.config }}-
-            ${{ env.CCACHE_PREFIX }}-${{ env.UWU_COMMIT }}-
-            ${{ env.CCACHE_PREFIX }}-
+            ${{ env.CCACHE_KEY_PREFIX }}-${{ env.UWU_COMMIT }}-${{ inputs.config }}-
+            ${{ env.CCACHE_KEY_PREFIX }}-${{ env.UWU_COMMIT }}-
+            ${{ env.CCACHE_KEY_PREFIX }}-
 
       - name: Restore Android clang 22.0.2 toolchain
         if: inputs.toolchain == 'android-22.0.2'
