@@ -8,6 +8,12 @@ on:
         required: true
         default: ktm-baseline
         options: [ktm-baseline, ktm-resukisu]
+      toolchain:
+        description: '编译器（22.1.8 可用；22.0.2 用于对照强匹配）'
+        type: choice
+        required: true
+        default: ubuntu-22.1.8
+        options: [ubuntu-22.1.8, android-22.0.2]
 permissions:
   contents: read
 concurrency:
@@ -22,6 +28,7 @@ env:
   FINASU_COMMIT: 28f435b1557d367438de92de08548660332f9ad0
   FINASU_SIGNER: 2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458
   CLANG_URL: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android17-release/clang-r596125.tar.gz
+  CCACHE_PREFIX: ${{ inputs.toolchain == 'android-22.0.2' && 'uwu-ccache-clang-r596125-v3' || 'uwu-ccache-clang22-v2' }}
   JOBS: '3'
   CCACHE_MAXSIZE: 2G
   CCACHE_COMPILERCHECK: content
@@ -41,8 +48,12 @@ jobs:
           echo "OUT=$RUNNER_TEMP/uwu-out" >> "$GITHUB_ENV"
           echo "FINASU_DIR=$RUNNER_TEMP/FinaSU" >> "$GITHUB_ENV"
           echo "CCACHE_DIR=$RUNNER_TEMP/uwu-ccache" >> "$GITHUB_ENV"
-          echo "TOOLBIN=$RUNNER_TEMP/clang-r596125/bin" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/uwu-out" "$RUNNER_TEMP/uwu-ccache" "$RUNNER_TEMP/clang-r596125"
+          if [ "${{ inputs.toolchain }}" = "android-22.0.2" ]; then
+            echo "TOOLBIN=$RUNNER_TEMP/clang-r596125/bin" >> "$GITHUB_ENV"
+          else
+            echo "TOOLBIN=$RUNNER_TEMP/llvm22-bin" >> "$GITHUB_ENV"
+          fi
+          mkdir -p "$RUNNER_TEMP/uwu-out" "$RUNNER_TEMP/uwu-ccache" "$RUNNER_TEMP/clang-r596125" "$RUNNER_TEMP/llvm22-bin"
 
       - name: Restore uwu source cache
         id: uwu-cache
@@ -88,13 +99,14 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/uwu-ccache
-          key: uwu-ccache-clang-r596125-v3-${{ env.UWU_COMMIT }}-${{ inputs.config }}-${{ github.run_id }}
+          key: ${{ env.CCACHE_PREFIX }}-${{ env.UWU_COMMIT }}-${{ inputs.config }}-${{ github.run_id }}
           restore-keys: |
-            uwu-ccache-clang-r596125-v3-${{ env.UWU_COMMIT }}-${{ inputs.config }}-
-            uwu-ccache-clang-r596125-v3-${{ env.UWU_COMMIT }}-
-            uwu-ccache-clang-r596125-v3-
+            ${{ env.CCACHE_PREFIX }}-${{ env.UWU_COMMIT }}-${{ inputs.config }}-
+            ${{ env.CCACHE_PREFIX }}-${{ env.UWU_COMMIT }}-
+            ${{ env.CCACHE_PREFIX }}-
 
       - name: Restore Android clang 22.0.2 toolchain
+        if: inputs.toolchain == 'android-22.0.2'
         id: clang-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -104,7 +116,7 @@ jobs:
             android-clang-r596125-v1
 
       - name: Fetch Android clang 22.0.2 on cache miss
-        if: steps.clang-cache.outputs.cache-hit != 'true'
+        if: inputs.toolchain == 'android-22.0.2' && steps.clang-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/clang-r596125" "$RUNNER_TEMP/clang-dl"
@@ -119,6 +131,7 @@ jobs:
           test -x "$RUNNER_TEMP/clang-r596125/bin/clang"
 
       - name: Verify Android clang 22.0.2 toolchain
+        if: inputs.toolchain == 'android-22.0.2'
         run: |
           set -euo pipefail
           export PATH="$TOOLBIN:$PATH"
@@ -140,6 +153,19 @@ jobs:
             build-essential ccache flex bison bc libelf-dev libssl-dev libzstd-dev zlib1g-dev dwarves \
             libbpf1 python3-numpy python3-lz4 python3-pyelftools cpio rsync kmod \
             device-tree-compiler
+          export PATH="$TOOLBIN:$PATH"
+          clang --version | head -2
+          ld.lld --version | head -1
+
+      - name: Prepare Ubuntu LLVM 22.1.8
+        if: inputs.toolchain == 'ubuntu-22.1.8'
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            clang-22 lld-22 llvm-22 llvm-22-tools
+          for t in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-strip llvm-readelf; do
+            ln -sf "/usr/bin/${t}-22" "$TOOLBIN/${t}"
+          done
           export PATH="$TOOLBIN:$PATH"
           clang --version | head -2
           ld.lld --version | head -1
@@ -217,11 +243,33 @@ jobs:
           ccache --show-stats | tee "$OUT/ccache.txt"
 
       - name: Save Android clang 22.0.2 toolchain
-        if: steps.clang-cache.outputs.cache-hit != 'true'
+        if: inputs.toolchain == 'android-22.0.2' && steps.clang-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/clang-r596125
           key: ${{ steps.clang-cache.outputs.cache-primary-key }}
+
+      - name: Check vendor module ABI
+        if: always()
+        continue-on-error: true
+        run: |
+          set +e
+          if [ -f "$OUT/Module.symvers" ]; then
+            python3 -B uwu/check_abi.py --symvers "$OUT/Module.symvers"               --json-out "$OUT/abi-report.json" | tee "$OUT/abi-report.txt"
+            echo "abi_rc=${PIPESTATUS[0]}" >> "$GITHUB_ENV"
+          else
+            echo "Module.symvers missing; ABI check skipped" | tee "$OUT/abi-report.txt"
+            echo "abi_rc=2" >> "$GITHUB_ENV"
+          fi
+          if [ -f "$OUT/abi-report.txt" ]; then
+            {
+              echo "### vendor module ABI check"
+              echo '```json'
+              head -c 4000 "$OUT/abi-report.txt" || true
+              echo
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Save compiler cache
         if: "!cancelled() && steps.ccache.outputs.cache-hit != 'true'"
@@ -242,6 +290,8 @@ jobs:
             ${{ runner.temp }}/uwu-out/config.txt
             ${{ runner.temp }}/uwu-out/Module.symvers
             ${{ runner.temp }}/uwu-out/System.map
+            ${{ runner.temp }}/uwu-out/abi-report.json
+            ${{ runner.temp }}/uwu-out/abi-report.txt
             ${{ runner.temp }}/uwu-out/configure.log
             ${{ runner.temp }}/uwu-out/build.log
             ${{ runner.temp }}/uwu-out/ccache.txt
