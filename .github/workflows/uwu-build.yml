@@ -261,9 +261,19 @@ jobs:
       - name: Apply BBRv3 backport
         run: |
           set -euo pipefail
-          git -C "$SRC" apply --directory=kernel --check "$PWD/baseline/bbrv3.patch"
-          git -C "$SRC" apply --directory=kernel --whitespace=nowarn "$PWD/baseline/bbrv3.patch"
-          echo "BBRv3 backport applied"
+          set +e
+          patch -d "$SRC/kernel" -p1 --fuzz=3 --batch --forward < "$PWD/baseline/bbrv3.patch" \
+            > "$OUT/bbrv3-patch.log" 2>&1
+          rc=$?
+          set -e
+          tail -30 "$OUT/bbrv3-patch.log"
+          if [ "$rc" != 0 ] || find "$SRC/kernel" -name '*.rej' | grep -q .; then
+            echo "BBRv3 patch has rejects" >&2
+            find "$SRC/kernel" -name '*.rej' -print
+            exit 1
+          fi
+          sed -i 's#/\* Caller made space either from:->#/* Caller made space either from:#' "$SRC/kernel/net/ipv4/tcp_input.c"
+          echo "BBRv3 backport applied with fuzz"
 
       - name: Add HMBIRD v2 compatibility exports
         if: inputs.hmbird != true
