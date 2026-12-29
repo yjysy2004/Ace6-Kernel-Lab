@@ -21,6 +21,7 @@ env:
   FINASU_TAG: v2.2.2
   FINASU_COMMIT: 28f435b1557d367438de92de08548660332f9ad0
   FINASU_SIGNER: 2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458
+  CLANG_URL: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android17-release/clang-r596125.tar.gz
   JOBS: '3'
   CCACHE_MAXSIZE: 2G
   CCACHE_COMPILERCHECK: content
@@ -40,8 +41,8 @@ jobs:
           echo "OUT=$RUNNER_TEMP/uwu-out" >> "$GITHUB_ENV"
           echo "FINASU_DIR=$RUNNER_TEMP/FinaSU" >> "$GITHUB_ENV"
           echo "CCACHE_DIR=$RUNNER_TEMP/uwu-ccache" >> "$GITHUB_ENV"
-          echo "TOOLBIN=$RUNNER_TEMP/llvm22-bin" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/uwu-out" "$RUNNER_TEMP/uwu-ccache" "$RUNNER_TEMP/llvm22-bin"
+          echo "TOOLBIN=$RUNNER_TEMP/clang-r596125/bin" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/uwu-out" "$RUNNER_TEMP/uwu-ccache" "$RUNNER_TEMP/clang-r596125"
 
       - name: Restore uwu source cache
         id: uwu-cache
@@ -87,13 +88,45 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/uwu-ccache
-          key: uwu-ccache-clang22-v2-${{ env.UWU_COMMIT }}-${{ inputs.config }}-${{ github.run_id }}
+          key: uwu-ccache-clang-r596125-v3-${{ env.UWU_COMMIT }}-${{ inputs.config }}-${{ github.run_id }}
           restore-keys: |
-            uwu-ccache-clang22-v2-${{ env.UWU_COMMIT }}-${{ inputs.config }}-
-            uwu-ccache-clang22-v2-${{ env.UWU_COMMIT }}-
-            uwu-ccache-clang22-v2-
+            uwu-ccache-clang-r596125-v3-${{ env.UWU_COMMIT }}-${{ inputs.config }}-
+            uwu-ccache-clang-r596125-v3-${{ env.UWU_COMMIT }}-
+            uwu-ccache-clang-r596125-v3-
 
-      - name: Install LLVM 22 and build dependencies
+      - name: Restore Android clang 22.0.2 toolchain
+        id: clang-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/clang-r596125
+          key: android-clang-r596125-v1
+          restore-keys: |
+            android-clang-r596125-v1
+
+      - name: Fetch Android clang 22.0.2 on cache miss
+        if: steps.clang-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/clang-r596125" "$RUNNER_TEMP/clang-dl"
+          mkdir -p "$RUNNER_TEMP/clang-dl"
+          curl -fsSL --retry 2 --max-time 900 "$CLANG_URL" -o "$RUNNER_TEMP/clang-r596125.tar.gz"
+          tar -xzf "$RUNNER_TEMP/clang-r596125.tar.gz" -C "$RUNNER_TEMP/clang-dl"
+          ROOT=$(find "$RUNNER_TEMP/clang-dl" -type f -path '*/bin/clang' -printf '%h\n' | head -1)
+          test -n "$ROOT"
+          ROOT=$(dirname "$ROOT")
+          mv "$ROOT" "$RUNNER_TEMP/clang-r596125"
+          rm -rf "$RUNNER_TEMP/clang-dl" "$RUNNER_TEMP/clang-r596125.tar.gz"
+          test -x "$RUNNER_TEMP/clang-r596125/bin/clang"
+
+      - name: Verify Android clang 22.0.2 toolchain
+        run: |
+          set -euo pipefail
+          export PATH="$TOOLBIN:$PATH"
+          clang --version | head -3
+          ld.lld --version | head -1
+          clang --version | head -1 | grep -F 'clang version 22.0.2'
+
+      - name: Install build dependencies
         run: |
           set -euo pipefail
           sudo apt-get -o Acquire::Retries=3 update
@@ -104,16 +137,12 @@ jobs:
             sudo tee /etc/apt/sources.list.d/llvm22.list >/dev/null
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-            build-essential ccache clang-22 lld-22 llvm-22 llvm-22-tools \
-            flex bison bc libelf-dev libssl-dev libzstd-dev zlib1g-dev dwarves \
+            build-essential ccache flex bison bc libelf-dev libssl-dev libzstd-dev zlib1g-dev dwarves \
             libbpf1 python3-numpy python3-lz4 python3-pyelftools cpio rsync kmod \
             device-tree-compiler
-          clang-22 --version | head -2
-          ld.lld-22 --version | head -1
-          for t in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-strip llvm-readelf; do
-            ln -sf "/usr/bin/${t}-22" "$TOOLBIN/${t}"
-          done
-          "$TOOLBIN/clang" --version | head -1
+          export PATH="$TOOLBIN:$PATH"
+          clang --version | head -2
+          ld.lld --version | head -1
 
       - name: Fix uwu source host tool build
         run: |
@@ -167,6 +196,7 @@ jobs:
           make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
             CC="ccache clang" olddefconfig 2>&1 | tee "$OUT/configure.log"
           grep -E '^CONFIG_(KSU|KSU_SUSFS|KSU_HOOK_SUSFS_INLINE|HEADERS_INSTALL)' "$OUT/.config" | tee "$OUT/finasu-config.txt"
+          cp "$OUT/.config" "$OUT/config.txt"
 
       - name: Build ARM64 Image
         run: |
@@ -186,6 +216,13 @@ jobs:
           echo "=== ccache stats ==="
           ccache --show-stats | tee "$OUT/ccache.txt"
 
+      - name: Save Android clang 22.0.2 toolchain
+        if: steps.clang-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/clang-r596125
+          key: ${{ steps.clang-cache.outputs.cache-primary-key }}
+
       - name: Save compiler cache
         if: "!cancelled() && steps.ccache.outputs.cache-hit != 'true'"
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -202,6 +239,9 @@ jobs:
             ${{ runner.temp }}/uwu-out/arch/arm64/boot/Image
             ${{ runner.temp }}/uwu-out/.config
             ${{ runner.temp }}/uwu-out/finasu-config.txt
+            ${{ runner.temp }}/uwu-out/config.txt
+            ${{ runner.temp }}/uwu-out/Module.symvers
+            ${{ runner.temp }}/uwu-out/System.map
             ${{ runner.temp }}/uwu-out/configure.log
             ${{ runner.temp }}/uwu-out/build.log
             ${{ runner.temp }}/uwu-out/ccache.txt
