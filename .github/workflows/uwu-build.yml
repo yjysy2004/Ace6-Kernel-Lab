@@ -13,6 +13,11 @@ on:
         type: boolean
         required: true
         default: false
+      r2feat:
+        description: '加入 R2 的容器/文件系统/NTSYNC/USER_NS/netfilter 功能'
+        type: boolean
+        required: true
+        default: true
       toolchain:
         description: '编译器（22.1.8 可用；22.0.2 用于对照强匹配）'
         type: choice
@@ -233,6 +238,26 @@ jobs:
           fi
           echo "HMBIRD (uwu 6.6.142) patch applied with fuzz"
 
+      - name: Apply R2 features (Droidspaces, NTSYNC, filesystems)
+        if: inputs.r2feat
+        run: |
+          set -euo pipefail
+          set +e
+          patch -d "$SRC/kernel" -p1 --fuzz=3 --batch --forward < "$PWD/baseline/droidspaces.patch" \
+            > "$OUT/droidspaces-patch.log" 2>&1
+          rc1=$?
+          patch -d "$SRC/kernel" -p1 --fuzz=3 --batch --forward < "$PWD/baseline/ntsync.patch" \
+            > "$OUT/ntsync-patch.log" 2>&1
+          rc2=$?
+          set -e
+          tail -20 "$OUT/droidspaces-patch.log"
+          tail -20 "$OUT/ntsync-patch.log"
+          if [ "$rc1" != 0 ] || [ "$rc2" != 0 ] || find "$SRC/kernel" -name '*.rej' | grep -q .; then
+            echo "R2 features patch has rejects" >&2
+            find "$SRC/kernel" -name '*.rej' -print
+            exit 1
+          fi
+
       - name: Configure kernel (FinaSU + SUSFS)
         run: |
           set -euo pipefail
@@ -241,6 +266,7 @@ jobs:
           # KSU_REQUIRE_PREINIT=1 requires generated headers during build.
           grep -q '^CONFIG_HEADERS_INSTALL=y$' "$OUT/.config" || echo 'CONFIG_HEADERS_INSTALL=y' >> "$OUT/.config"
           if [ "${{ inputs.hmbird }}" = "true" ]; then echo 'CONFIG_HMBIRD_SCHED=y' >> "$OUT/.config"; fi
+          if [ "${{ inputs.r2feat }}" = "true" ]; then cat "$PWD/uwu/r2-features.config" >> "$OUT/.config"; fi
           export PATH="$TOOLBIN:$PATH"
           command -v clang
           clang --version | head -2
