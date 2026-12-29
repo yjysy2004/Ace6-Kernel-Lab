@@ -125,6 +125,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     zip_name = f'Ace6-uwuAOSP-6.6.142-FinaSU-{args.version}-AnyKernel3.zip'
     zip_path = out / zip_name
+    readme_bytes = readme(args.version, image_sha).encode()
     replacements = {
         'Image': image,
         'image.sha256': (image_sha + '  Image\n').encode(),
@@ -144,7 +145,7 @@ R2_FEATURES=Droidspaces,NTSYNC,NTFS3,SQUASHFS,USER_NS,TMPFS,NETFILTER_RECENT,NET
 BUILD_RUN={args.run}
 AK3_TEMPLATE_SHA256={TEMPLATE_SHA}
 '''.encode(),
-        'README-刷机须知.txt': readme(args.version, image_sha).encode(),
+        'README-刷机须知.txt': readme_bytes,
     }
     with zipfile.ZipFile(args.template) as zin, zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zout:
         for info in zin.infolist():
@@ -166,7 +167,7 @@ AK3_TEMPLATE_SHA256={TEMPLATE_SHA}
             assert required in names, required
     digest = sha(zip_path)
     (out / (zip_name + '.sha256')).write_text(f'{digest}  {zip_name}\n')
-    (out / 'README-刷机须知.txt').write_bytes(replacements.get('README-刷机须知.txt', b''))
+    (out / 'README-刷机须知.txt').write_bytes(readme_bytes)
     print(json.dumps({'zip': str(zip_path), 'sha256': digest, 'image_sha256': image_sha, 'size': zip_path.stat().st_size}, ensure_ascii=False, indent=2))
 
 
