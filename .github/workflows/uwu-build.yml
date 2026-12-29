@@ -216,8 +216,10 @@ jobs:
           # KSU_REQUIRE_PREINIT=1 requires generated headers during build.
           grep -q '^CONFIG_HEADERS_INSTALL=y$' "$OUT/.config" || echo 'CONFIG_HEADERS_INSTALL=y' >> "$OUT/.config"
           export PATH="$TOOLBIN:$PATH"
+          command -v clang
+          clang --version | head -2
           make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
-            CC="ccache clang" olddefconfig 2>&1 | tee "$OUT/configure.log"
+            CC=clang olddefconfig 2>&1 | tee "$OUT/configure.log"
           grep -E '^CONFIG_(KSU|KSU_SUSFS|KSU_HOOK_SUSFS_INLINE|HEADERS_INSTALL)' "$OUT/.config" | tee "$OUT/finasu-config.txt"
           cp "$OUT/.config" "$OUT/config.txt"
 
