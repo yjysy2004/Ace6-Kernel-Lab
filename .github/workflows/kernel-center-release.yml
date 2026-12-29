@@ -65,7 +65,7 @@ jobs:
           test "$(unzip -p "$ZIP" module.prop | sed -n 's/^version=//p')" = "$VER"
           unzip -l "$ZIP" | grep -q 'scripts/ace6-reader'
           unzip -l "$ZIP" | grep -q 'webroot/app.js'
-          unzip -p "$ZIP" scripts/control.sh | grep -q 'BRIDGE_UNAVAILABLE=1'
+          unzip -p "$ZIP" scripts/control.sh | grep -q 'bridge_proc'
           cp module/ace6_kernel_center/README.md "$OUT/README.md"
           cp "module/RELEASE-NOTES-kernel-center-${VER}.md" "$OUT/RELEASE-NOTES-v${VER#v}.md"
           echo "REHEARSAL_OK ${VER} sha256=$(cut -d' ' -f1 "$OUT/module.sha256") size=$(stat -c %s "$ZIP")"
