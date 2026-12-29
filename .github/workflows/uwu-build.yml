@@ -1,0 +1,137 @@
+name: Ace6 uwu — kernel build
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: 'KTM 配置'
+        type: choice
+        required: true
+        default: ktm-baseline
+        options: [ktm-baseline, ktm-resukisu]
+permissions:
+  contents: read
+concurrency:
+  group: ace6-uwu-build-${{ github.ref }}-${{ inputs.config }}
+  cancel-in-progress: false
+env:
+  UWU_REPO: s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu
+  UWU_COMMIT: 88c86f873ff6e13cc7cac96898db9e9ceefff4d5
+  SRC_CACHE_VERSION: v2
+  JOBS: '3'
+  CCACHE_MAXSIZE: 2G
+  CCACHE_COMPILERCHECK: content
+jobs:
+  build:
+    if: github.ref == 'refs/heads/uwu-6.6.142'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare directories
+        run: |
+          echo "SRC=$RUNNER_TEMP/uwu-src" >> "$GITHUB_ENV"
+          echo "OUT=$RUNNER_TEMP/uwu-out" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$RUNNER_TEMP/uwu-ccache" >> "$GITHUB_ENV"
+          echo "TOOLBIN=$RUNNER_TEMP/llvm22-bin" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/uwu-out" "$RUNNER_TEMP/uwu-ccache" "$RUNNER_TEMP/llvm22-bin"
+
+      - name: Restore uwu source cache
+        id: uwu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/uwu-src
+          key: uwu-src-${{ env.SRC_CACHE_VERSION }}-${{ env.UWU_COMMIT }}
+          restore-keys: |
+            uwu-src-${{ env.SRC_CACHE_VERSION }}-
+
+      - name: Fetch uwu source on cache miss
+        if: steps.uwu-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rm -rf "$SRC"
+          mkdir -p "$SRC"
+          git -C "$SRC" init -q
+          git -C "$SRC" remote add origin "https://github.com/${UWU_REPO}.git"
+          git -C "$SRC" fetch --depth 1 origin "$UWU_COMMIT"
+          git -C "$SRC" checkout -q FETCH_HEAD
+
+      - name: Restore compiler cache
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/uwu-ccache
+          key: uwu-ccache-clang22-v1-${{ env.UWU_COMMIT }}-${{ inputs.config }}
+          restore-keys: |
+            uwu-ccache-clang22-v1-${{ env.UWU_COMMIT }}-
+            uwu-ccache-clang22-v1-
+
+      - name: Install LLVM 22 and build dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            ca-certificates curl gnupg
+          curl -fsSL https://apt.llvm.org/llvm-snapshot.gpg.key | sudo tee /etc/apt/trusted.gpg.d/llvm.asc >/dev/null
+          echo "deb http://apt.llvm.org/noble/ llvm-toolchain-noble-22 main" | \
+            sudo tee /etc/apt/sources.list.d/llvm22.list >/dev/null
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
+            build-essential ccache clang-22 lld-22 llvm-22 llvm-22-tools \
+            flex bison bc libelf-dev libssl-dev libzstd-dev zlib1g-dev dwarves \
+            libbpf1 python3-numpy python3-lz4 python3-pyelftools cpio rsync kmod \
+            device-tree-compiler
+          clang-22 --version | head -2
+          lld-22 --version | head -1
+          for t in clang clang++ ld.lld llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-strip llvm-readelf; do
+            ln -sf "/usr/bin/${t}-22" "$TOOLBIN/${t}"
+          done
+          "$TOOLBIN/clang" --version | head -1
+
+      - name: Configure kernel
+        run: |
+          set -euo pipefail
+          test -f "$SRC/configs/${{ inputs.config }}.config"
+          cp "$SRC/configs/${{ inputs.config }}.config" "$OUT/.config"
+          export PATH="$TOOLBIN:$PATH"
+          make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
+            CC="ccache clang" olddefconfig 2>&1 | tee "$OUT/configure.log"
+
+      - name: Build ARM64 Image
+        run: |
+          set -euo pipefail
+          export PATH="$TOOLBIN:$PATH"
+          ccache --zero-stats
+          make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
+            CC="ccache clang" -j"${JOBS}" Image 2>&1 | tee "$OUT/build.log"
+          test -f "$OUT/arch/arm64/boot/Image"
+          ls -lh "$OUT/arch/arm64/boot/Image"
+          echo "=== kernel release ==="
+          grep -E '^UTS_RELEASE|^KERNELRELEASE' "$OUT/include/generated/utsrelease.h" "$OUT/include/config/kernel.release" 2>/dev/null || true
+          echo "=== compiled version string ==="
+          strings -a "$OUT/arch/arm64/boot/Image" | grep -a -m2 '^Linux version '
+          echo "=== ccache stats ==="
+          ccache --show-stats | tee "$OUT/ccache.txt"
+
+      - name: Save compiler cache
+        if: "!cancelled() && steps.ccache.outputs.cache-hit != 'true'"
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/uwu-ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+
+      - name: Upload build artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ace6-uwu-${{ inputs.config }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/uwu-out/arch/arm64/boot/Image
+            ${{ runner.temp }}/uwu-out/.config
+            ${{ runner.temp }}/uwu-out/configure.log
+            ${{ runner.temp }}/uwu-out/build.log
+            ${{ runner.temp }}/uwu-out/ccache.txt
+          retention-days: 14
+          if-no-files-found: warn
