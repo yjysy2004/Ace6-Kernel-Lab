@@ -30,7 +30,7 @@ env:
   CLANG_URL: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android17-release/clang-r596125.tar.gz
   CCACHE_KEY_PREFIX: ${{ inputs.toolchain == 'android-22.0.2' && 'uwu-ccache-clang-r596125-v3' || 'uwu-ccache-clang22-v2' }}
   JOBS: '3'
-  CCACHE_MAXSIZE: 2G
+  CCACHE_MAXSIZE: 4G
   CCACHE_COMPILERCHECK: content
 jobs:
   build:
@@ -248,6 +248,18 @@ jobs:
           path: ${{ runner.temp }}/clang-r596125
           key: ${{ steps.clang-cache.outputs.cache-primary-key }}
 
+      - name: Build kernel modules and Module.symvers
+        run: |
+          set -euo pipefail
+          export PATH="$TOOLBIN:$PATH"
+          make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
+            CC="ccache clang" KSU_REQUIRE_PREINIT=1 KSU_EXPECTED_SIZE=0x2cc \
+            KSU_EXPECTED_HASH="$FINASU_SIGNER" \
+            -j"${JOBS}" modules 2>&1 | tee "$OUT/modules.log"
+          test -f "$OUT/Module.symvers"
+          ls -lh "$OUT/Module.symvers"
+          wc -l "$OUT/Module.symvers"
+
       - name: Check vendor module ABI
         if: always()
         continue-on-error: true
@@ -291,6 +303,7 @@ jobs:
             ${{ runner.temp }}/uwu-out/System.map
             ${{ runner.temp }}/uwu-out/abi-report.json
             ${{ runner.temp }}/uwu-out/abi-report.txt
+            ${{ runner.temp }}/uwu-out/modules.log
             ${{ runner.temp }}/uwu-out/configure.log
             ${{ runner.temp }}/uwu-out/build.log
             ${{ runner.temp }}/uwu-out/ccache.txt
