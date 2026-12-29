@@ -76,10 +76,11 @@ def report(profile, text):
     if 'finasu' in features:
         expected.update(dict.fromkeys(FINASU, 'y'))
     expected.update(requested(profile))
-    for option in ('SYSVIPC','PID_NS','IPC_NS','POSIX_MQUEUE','NTSYNC','NTFS3_FS','SQUASHFS','CIFS','USER_NS'):
+    for option in ('SYSVIPC','PID_NS','IPC_NS','POSIX_MQUEUE','NTSYNC','NTFS3_FS','SQUASHFS','USER_NS'):
         expected.setdefault(option, 'n')
     if 'finasu' not in features:
         expected.update(KSU='n', KSU_SUSFS='n', KSU_HOOK_SUSFS_INLINE='n')
+    expected['CIFS'] = 'y'
     expected.update(SYSTEM_TRUSTED_KEYS='"plq110-stock.pem"', SYSTEM_TRUSTED_KEYRING='y', RFKILL='m',
                     CFI_PERMISSIVE='n', DEVTMPFS_MOUNT='n', KSU_HOOK_TRACEPOINT='n',
                     GKI_TASK_STRUCT_VENDOR_SIZE_MAX='1024', LOCALVERSION_AUTO='n',
