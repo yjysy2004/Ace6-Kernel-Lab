@@ -59,3 +59,11 @@
 - 已生效配置：`SYSVIPC`、`POSIX_MQUEUE`、`DEVTMPFS`、`USER_NS`、`TMPFS_POSIX_ACL/XATTR`、`NETFILTER_XT_MATCH_RECENT`、`NETFILTER_XT_TARGET_LOG`、`NF_LOG_IPV6/SYSLOG`、`NTFS3_FS`、`SQUASHFS`、`NTSYNC`；`droidspaces.patch`、`ntsync.patch` 已应用。
 - ABI 复核：4868 匹配 / 0 不匹配 / 707 vendor 模块间提供 / 仅 3 个 HMBIRD 符号缺失；R2 功能没有破坏 vendor ABI。
 - 当前唯一功能缺口：HMBIRD（`sched-walt.ko` 需要的 3 个导出符号）。
+
+## 2026-12-29 追加：HMBIRD v2 符号来源确认
+
+- `sched-walt.ko` 需要的 3 个符号：`ktm_hmbird_register_boost`、`ktm_hmbird_unregister_boost`、`ktm_hmbird_slim_util`。
+- 已检查 `Numbersf/SCHED_PATCH` 的 `fengchi_oneplus_ace_6.patch`（HMBIRD v1）：**没有导出这 3 个符号**。
+- 已检查 `LMQ00/build_realme_rmx5010` 的 `patch/sched_ext/`（HMBIRD II / hmbird_II）：**也没有 `ktm_hmbird_*` 导出**。
+- 结论：这 3 个符号来自 BakaSU 那颗 `KTM-20261227-…-BakaSU-591cb528` 内核所带的更新 HMBIRD 源码；目前公开仓库里没有对应源。
+- 要继续满足 **0 缺失 + sched-walt 可加载**，需要 BakaSU/HMBIRD v2 源码（或补丁）；否则只能做兼容导出（stub），HMBIRD 功能会缺失。
