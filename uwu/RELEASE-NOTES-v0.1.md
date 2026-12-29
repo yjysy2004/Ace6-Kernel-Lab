@@ -39,3 +39,8 @@
 - 没有 HMBIRD v2 调度器；风驰功能缺失
 - 未做真机启动/双 REC/联网验收
 - 充电仍走 uwu 原厂 OPLUS 栈；`Ace6 ChargeKit` 在 uwu 上的兼容性尚未验证
+
+## 配套模块（独立安装，不在 AK3 内）
+
+- `Ace6-Kernel-Center-v1.5.1.zip`：Kernel Center 模块，已补 uwu 6.6.142 / FinaSU 兼容说明与 HMBIRD 兼容导出提示；通过 FinaSU 管理器单独安装。
+  - 目前未附带 `Ace6-ChargeKit`；ChargeKit 正在按“原厂 / uwu 原厂 / R2 / uwu FinaSU 自动匹配”改造。
