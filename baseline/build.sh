@@ -72,8 +72,16 @@ if [[ ! -d $SRC ]]; then
   mkdir "$SRC"
   tar --no-same-owner -xzf "$ARCHIVE" --strip-components=1 -C "$SRC"
   for patch in "${patches[@]}"; do
-    git -C "$SRC" apply --check "$HERE/$patch.patch"
-    git -C "$SRC" apply --whitespace=nowarn "$HERE/$patch.patch"
+    if [[ $patch == bbrv3 ]]; then
+      # BBRv3 backport assumes a slightly newer Android 6.6 base; GNU patch
+      # fuzz handles the 6.6.118 Kconfig/rcu/TLP context differences.
+      patch -d "$SRC" -p1 --fuzz=3 --batch --forward < "$HERE/bbrv3.patch"
+      sed -i 's#/\* Caller made space either from:->#/* Caller made space either from:#' "$SRC/net/ipv4/tcp_input.c"
+      if find "$SRC" -name '*.rej' | grep -q .; then echo 'BBRv3 patch has rejects' >&2; exit 1; fi
+    else
+      git -C "$SRC" apply --check "$HERE/$patch.patch"
+      git -C "$SRC" apply --whitespace=nowarn "$HERE/$patch.patch"
+    fi
   done
   if [[ $WITH_FINASU == 1 ]]; then
     finasu_dir="$WORK/FinaSU"
