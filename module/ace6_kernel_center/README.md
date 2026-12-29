@@ -1,13 +1,15 @@
-# Ace6 内核功能中心
+# Ace6 内核功能中心（R2 / uwuAOSP 通用版）
 
-一加 Ace 6（PLQ110 / ossi / SM8750）的 **KernelSU / FinaSU 模块**，不是内核补丁，也不是另一套 Root。它不会修改 `boot`、`system` 或内核镜像，只读取状态并用固定命令切换两个运行时选项。
+一加 Ace 6（PLQ110 / ossi / SM8750）的 **KernelSU / FinaSU 通用模块**，不是内核补丁，也不是另一套 Root。同一个 ZIP 面向 R2 6.6.118 与 uwuAOSP 6.6.142（原厂或我方 FinaSU 内核）；它不会修改 `boot`、`system` 或内核镜像，只读取状态并用固定命令切换运行时选项。
 
-## uwuAOSP 兼容说明
+## 通用性说明
 
-- 本模块同时面向 R2（6.6.118）和 uwuAOSP 6.6.142 FinaSU 内核；读取真实 `/proc/version`、`/proc/sys/kernel/osrelease` 与 `/proc/config.gz`。
-- uwu 内核没有 R2 的 `/proc/ace6_health`，配对读取器和健康计数不可用，WebUI 会自动退回标准诊断；不影响 BBR/FQ、NTSYNC 等固定开关。
+- 本模块不依赖某个内核构建：读取真实 `/proc/version`、`/proc/sys/kernel/osrelease` 与 `/proc/config.gz`，配置搜索和功能状态以当前内核实际返回为准。
+- R2 内核有 `/proc/ace6_health` 时，`bridge` 使用配对读取器；uwu 没有该节点时 `bridge` 返回不可用并自动退回标准诊断，不影响 BBR/FQ、NTSYNC 等固定开关。
 - **HMBIRD 在 uwu 测试包中只有兼容导出**：功能清单会按 `CONFIG_HMBIRD_SCHED` 显示未编入；`sched-walt.ko` 可加载，但风驰调度和 boost 未实现，不等于完整风驰。
 - uwu 上若 `/proc/config.gz` 不存在，配置搜索会缺项；当前 uwu 6.6.142 构建已启用 `CONFIG_IKCONFIG/IKCONFIG_PROC`。
+- 折叠说明里标着“R2 构建”的条目，是 R2 日用构建的参考状态；uwu 或其他 Ace6 内核以 config 搜索和实际状态为准。模块不把不存在的功能“变成可用”。
+- 它只保证兼容 R2 与 uwu 这两个已验证的 Ace6 内核接口；其他机型/内核需要按同样的运行时接口另验，不是全设备通用。
 
 ## 安装和维护
 

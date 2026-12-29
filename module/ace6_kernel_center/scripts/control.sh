@@ -204,7 +204,13 @@ case "$1" in
     usage) usage_report ;;
     who) holders ;;
     pid) pid_report "$2" ;;
-    bridge) exec /data/adb/modules/ace6_kernel_center/scripts/ace6-reader ;;
+    bridge)
+        if [ -r /proc/ace6_health ]; then
+            exec /data/adb/modules/ace6_kernel_center/scripts/ace6-reader
+        fi
+        echo 'BRIDGE_UNAVAILABLE=1'
+        echo 'BRIDGE_END=1'
+        ;;
     metrics) metrics ;;
     status) status ;;
     snapshot) snapshot ;;
