@@ -1,0 +1,62 @@
+name: Ace6 uwu — package boot-only AK3
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'kernel build run id (artifact ace6-uwu-finasu-1)'
+        type: string
+        required: true
+        default: '52474318259'
+      version:
+        description: 'package version label'
+        type: string
+        required: true
+        default: 'v0.1'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ace6-uwu-package-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.ref == 'refs/heads/uwu-6.6.142'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Download kernel artifact and R2 AK3 template
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/uwu-pkg/kernel" "$RUNNER_TEMP/uwu-pkg/template"
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n ace6-uwu-finasu-1 -D "$RUNNER_TEMP/uwu-pkg/kernel"
+          gh release download r2-daily-root-beta3 --repo "$GITHUB_REPOSITORY" \
+            -p 'Ace6-R2-daily-root-beta3-AnyKernel3.zip' -D "$RUNNER_TEMP/uwu-pkg/template"
+          find "$RUNNER_TEMP/uwu-pkg" -maxdepth 4 -type f -printf '%s %p\n'
+      - name: Package AK3
+        run: |
+          set -euo pipefail
+          IMG=$(find "$RUNNER_TEMP/uwu-pkg/kernel" -name Image -type f | head -1)
+          TPL=$(find "$RUNNER_TEMP/uwu-pkg/template" -name '*.zip' -type f | head -1)
+          test -n "$IMG"; test -n "$TPL"
+          python3 -B uwu/package_ak3.py --image "$IMG" --template "$TPL" \
+            --out "$RUNNER_TEMP/uwu-pkg/out" --version "${{ inputs.version }}" --run "${{ inputs.run_id }}"
+          (cd "$RUNNER_TEMP/uwu-pkg/out" && sha256sum -c *.sha256)
+          echo '=== package listing'
+          unzip -l "$RUNNER_TEMP/uwu-pkg/out/"*.zip | tail -25
+          echo '=== safety assertions'
+          unzip -p "$RUNNER_TEMP/uwu-pkg/out/"*.zip anykernel.sh | grep -E 'do.modules=0|NO_VBMETA_PARTITION_PATCH=1|split_boot|flash_boot|HMBIRD'
+      - name: Upload AK3 artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ace6-uwuAOSP-6.6.142-FinaSU-${{ inputs.version }}-AK3
+          path: |
+            ${{ runner.temp }}/uwu-pkg/out/*.zip
+            ${{ runner.temp }}/uwu-pkg/out/*.sha256
+            ${{ runner.temp }}/uwu-pkg/out/README-刷机须知.txt
+          retention-days: 30

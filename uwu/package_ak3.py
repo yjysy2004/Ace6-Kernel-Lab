@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Package the uwu 6.6.142 kernel Image into a boot-only AnyKernel3 zip."""
+import argparse
+import hashlib
+import json
+import shutil
+import subprocess
+import zipfile
+from pathlib import Path
+
+TEMPLATE_SHA = 'a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667'
+
+
+def sha(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def anykernel(version, image_sha):
+    return f'''#!/bin/bash
+# Ace 6 (PLQ110 / ktm / OP6113L1 / SM8750) — uwuAOSP 6.6.142 FinaSU compat build
+# Kernel: uwu 6.6.142 + FinaSU 2.2.2 + SUSFS 2.4.0 Inline + R2 features
+# HMBIRD v2: compatibility exports for sched-walt.ko only; HMBIRD scheduler is NOT included.
+# Boot-only: replaces the current slot boot kernel, preserves ramdisk and all other partitions.
+
+properties() {{ '
+kernel.string=一加 Ace 6 uwuAOSP 6.6.142 FinaSU 兼容测试包 ({version})
+do.devicecheck=0
+do.modules=0
+do.systemless=0
+do.cleanup=1
+do.cleanuponabort=0
+device.name1=
+device.name2=
+device.name3=
+device.name4=
+device.name5=
+supported.versions=
+supported.patchlevels=
+supported.vendorpatchlevels=
+'; }}
+
+### AnyKernel install
+BLOCK=boot
+IS_SLOT_DEVICE=1
+RAMDISK_COMPRESSION=auto
+PATCH_VBMETA_FLAG=0
+NO_MAGISK_CHECK=1
+NO_VBMETA_PARTITION_PATCH=1
+
+. tools/ak3-core.sh
+
+ui_print " "
+ui_print "*******************************"
+ui_print " 一加 Ace 6 uwuAOSP 6.6.142"
+ui_print " FinaSU 兼容测试包 {version}"
+ui_print "*******************************"
+ui_print " "
+ui_print "!! 仅限 PLQ110 / OP6113L1 / SM8750 / uwuAOSP 6.6.142 !!"
+ui_print "!! 测试包：刷前请备份当前 boot，并确认可回滚 !!"
+ui_print " "
+ui_print "[i] Kernel : uwu 6.6.142-android15-8-4k-uwu"
+ui_print "[i] Root   : FinaSU 2.2.2 (UAPI 7, built-in)"
+ui_print "[i] SUSFS  : 2.4.0, all features, Inline"
+ui_print "[i] Features: Droidspaces/NTSYNC/NTFS3/SquashFS/USER_NS/netfilter"
+ui_print "[i] HMBIRD : compat exports only (scheduler not included)"
+ui_print "[i] Target : current active boot slot only"
+ui_print "[i] Other  : init_boot / vendor_boot / vendor_dlkm / dtbo / vbmeta unchanged"
+ui_print " "
+ui_print "[!] 这是只换 boot 内核的测试包；未内置 HMBIRD 调度器；"
+ui_print "[!] 若当前系统要求 owner-AVB 签名，可能出现启动校验失败，需自行回滚。"
+ui_print " "
+
+sync
+sleep 0.5
+chmod -R 755 $AKHOME/tools
+split_boot
+flash_boot
+
+ui_print " "
+ui_print "[OK] 刷入完成。重启后内核应为 6.6.142-android15-8-4k-uwu"
+ui_print "[OK] FinaSU 管理器应显示 Built-In / 33467 / UAPI 7"
+ui_print "[OK] HMBIRD 仅为兼容导出，不含完整风驰调度；sched-walt 可能加载但不代表风驰可用"
+ui_print "[OK] 请先备份 boot，并准备回滚；刷后自检 Wi-Fi/基带/充电/存储"
+ui_print " "
+'''
+
+
+def readme(version, image_sha):
+    return f'''一加 Ace 6（PLQ110 / ktm / OP6113L1）· uwuAOSP 6.6.142 FinaSU 兼容测试包 {version}
+
+**测试包，非正式版。** 只替换当前活动槽 boot 内核，保留原 ramdisk；不写 vendor_boot / vendor_dlkm / system_dlkm / dtbo / vbmeta。
+
+- 内核：uwuAOSP 6.6.142（`6.6.142-android15-8-4k-uwu`）
+- Root：FinaSU 2.2.2（33467 / UAPI 7）+ SUSFS 2.4.0 Inline
+- 功能：Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、TMPFS、netfilter recent/LOG
+- **HMBIRD：仅 3 个兼容导出**（供 `sched-walt.ko` 加载），不含 HMBIRD 调度器和风驰策略
+- ABI：vendor 模块 4871 个导入符号 CRC 匹配、0 不匹配、707 模块间、0 缺失
+- 构建：run `{RUNTIME['run']}`；Image SHA-256：`{image_sha}`
+
+**安装前**
+1. 备份当前 `boot`（AK3 备份/recovery 均可），确认能回滚；
+2. 本包不是 owner-AVB 签名包；若系统强制校验，可能无法启动；
+3. HMBIRD 调度器未包含，不要把它当成完整风驰内核；
+4. 刷后先检查 Wi-Fi、基带、充电、存储和 FinaSU 管理器。
+
+**FinaSU**：刷完内核后，用官方 `FinaSU_v2.2.2_33467-release.apk` 覆盖安装；不要同时加载旧 BakaSU/ReSukiSU 外置模块。
+'''
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--image', required=True, type=Path)
+    ap.add_argument('--template', required=True, type=Path)
+    ap.add_argument('--out', required=True, type=Path)
+    ap.add_argument('--version', default='v0.1')
+    ap.add_argument('--run', default='')
+    args = ap.parse_args()
+    image = args.image.read_bytes()
+    image_sha = hashlib.sha256(image).hexdigest()
+    RUNTIME.update(run=args.run)
+    tsha = sha(args.template)
+    if tsha != TEMPLATE_SHA:
+        raise SystemExit(f'template digest mismatch: {tsha}')
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    zip_name = f'Ace6-uwuAOSP-6.6.142-FinaSU-{args.version}-AnyKernel3.zip'
+    zip_path = out / zip_name
+    replacements = {
+        'Image': image,
+        'image.sha256': (image_sha + '  Image\n').encode(),
+        'anykernel.sh': anykernel(args.version, image_sha).encode(),
+        'build-info.txt': f'''UTS_RELEASE=6.6.142-android15-8-4k-uwu
+KERNEL_IMAGE_SHA256={image_sha}
+KERNEL_REPO=https://github.com/s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu.git
+KERNEL_COMMIT=88c86f873ff6e13cc7cac96898db9e9ceefff4d5
+FINASU_TAG=v2.2.2
+FINASU_REF=28f435b1557d367438de92de08548660332f9ad0
+KSU_VERSION=33467
+KSU_UAPI=7
+SUSFS_VERSION=v2.4.0
+HMBIRD=compat-exports-only
+HMBIRD_V2_SCHEDULER=0
+R2_FEATURES=Droidspaces,NTSYNC,NTFS3,SQUASHFS,USER_NS,TMPFS,NETFILTER_RECENT,NETFILTER_LOG
+BUILD_RUN={args.run}
+AK3_TEMPLATE_SHA256={TEMPLATE_SHA}
+'''.encode(),
+        'README-刷机须知.txt': readme(args.version, image_sha).encode(),
+    }
+    with zipfile.ZipFile(args.template) as zin, zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zout:
+        for info in zin.infolist():
+            data = replacements.pop(info.filename, None)
+            if data is None:
+                data = zin.read(info.filename)
+            elif info.filename == 'Image':
+                info.file_size = len(data)
+            zout.writestr(info, data)
+        if replacements:
+            raise SystemExit(f'missing template entries: {list(replacements)}')
+    # verify package
+    with zipfile.ZipFile(zip_path) as z:
+        assert z.testzip() is None
+        assert z.read('Image') == image
+        assert z.read('image.sha256').split()[0].decode() == image_sha
+        names = z.namelist()
+        for required in ('anykernel.sh', 'META-INF/com/google/android/update-binary', 'tools/ak3-core.sh'):
+            assert required in names, required
+    digest = sha(zip_path)
+    (out / (zip_name + '.sha256')).write_text(f'{digest}  {zip_name}\n')
+    (out / 'README-刷机须知.txt').write_bytes(replacements.get('README-刷机须知.txt', b''))
+    print(json.dumps({'zip': str(zip_path), 'sha256': digest, 'image_sha256': image_sha, 'size': zip_path.stat().st_size}, ensure_ascii=False, indent=2))
+
+
+RUNTIME = {'run': ''}
+if __name__ == '__main__':
+    main()
