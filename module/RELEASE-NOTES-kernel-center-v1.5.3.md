@@ -12,4 +12,4 @@
 
 - 仓库内测试：`node module/test-console.js`、`python3 -B module/validate.py`、`python3 -B module/build.py`、ZIP 校验。
 - 通用 Bridge 回退在本机 R2 上实测输出完整计数（reader 配对失败时自动回退）。
-- 发布模拟通过后才发正式。
+- 发布模拟已通过：run `52495765916`（`REHEARSAL_OK`）；随后发正式。
