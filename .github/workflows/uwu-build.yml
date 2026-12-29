@@ -1,9 +1,9 @@
-name: Ace6 uwu — kernel build
+name: Ace6 uwu — FinaSU kernel build
 on:
   workflow_dispatch:
     inputs:
       config:
-        description: 'KTM 配置'
+        description: '基线 KTM 配置（当前固定用 ktm-baseline + FinaSU）'
         type: choice
         required: true
         default: ktm-baseline
@@ -11,12 +11,16 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ace6-uwu-build-${{ github.ref }}-${{ inputs.config }}
+  group: ace6-uwu-build-${{ github.ref }}
   cancel-in-progress: true
 env:
   UWU_REPO: s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu
   UWU_COMMIT: 88c86f873ff6e13cc7cac96898db9e9ceefff4d5
   SRC_CACHE_VERSION: v2
+  FINASU_REPO: LyraVoid/FinaSU
+  FINASU_TAG: v2.2.2
+  FINASU_COMMIT: 28f435b1557d367438de92de08548660332f9ad0
+  FINASU_SIGNER: 2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458
   JOBS: '3'
   CCACHE_MAXSIZE: 2G
   CCACHE_COMPILERCHECK: content
@@ -34,6 +38,7 @@ jobs:
         run: |
           echo "SRC=$RUNNER_TEMP/uwu-src" >> "$GITHUB_ENV"
           echo "OUT=$RUNNER_TEMP/uwu-out" >> "$GITHUB_ENV"
+          echo "FINASU_DIR=$RUNNER_TEMP/FinaSU" >> "$GITHUB_ENV"
           echo "CCACHE_DIR=$RUNNER_TEMP/uwu-ccache" >> "$GITHUB_ENV"
           echo "TOOLBIN=$RUNNER_TEMP/llvm22-bin" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/uwu-out" "$RUNNER_TEMP/uwu-ccache" "$RUNNER_TEMP/llvm22-bin"
@@ -57,6 +62,25 @@ jobs:
           git -C "$SRC" remote add origin "https://github.com/${UWU_REPO}.git"
           git -C "$SRC" fetch --depth 1 origin "$UWU_COMMIT"
           git -C "$SRC" checkout -q FETCH_HEAD
+
+      - name: Restore FinaSU source cache
+        id: finasu-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/FinaSU
+          key: finasu-src-${{ env.SRC_CACHE_VERSION }}-${{ env.FINASU_COMMIT }}
+          restore-keys: |
+            finasu-src-${{ env.SRC_CACHE_VERSION }}-
+
+      - name: Fetch FinaSU source on cache miss
+        if: steps.finasu-cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          rm -rf "$FINASU_DIR"
+          # FinaSU 版本号依赖完整 Git 历史，不能用浅克隆。
+          git clone --branch "$FINASU_TAG" --single-branch \
+            "https://github.com/${FINASU_REPO}.git" "$FINASU_DIR"
+          test "$(git -C "$FINASU_DIR" rev-parse HEAD)" = "$FINASU_COMMIT"
 
       - name: Restore compiler cache
         id: ccache
@@ -106,31 +130,40 @@ jobs:
           p.write_text(s.replace(old, 'static const char *key_pass;\n', 1))
           PY
           grep -n 'key_pass' "$SRC/kernel/certs/extract-cert.c" | head
-          # uwu 快照的 ReSukiSU 是复制源码，不是 git 子模块；Kbuild 的 git 检查
-          # 不适用于该快照。基线构建先绕过；后续换 FinaSU 后这段会移除。
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-          p = Path(os.environ['SRC']) / 'ReSukiSU/kernel/Kbuild'
-          s = p.read_text()
-          old_git = 'LOCAL_GIT_EXISTS := $(shell test -e $(KSU_SRC)/../.git && echo 1 || echo 0)'
-          assert old_git in s, 'ReSukiSU Kbuild layout changed'
-          s = s.replace(old_git, 'LOCAL_GIT_EXISTS := 1', 1)
-          old_ver = 'KSU_LOCAL_VERSION := $(shell cd $(KSU_SRC); $(GIT_BIN) rev-list --count HEAD)'
-          assert old_ver in s, 'ReSukiSU version command changed'
-          s = s.replace(old_ver, 'KSU_LOCAL_VERSION := $(shell cd $(KSU_SRC); $(GIT_BIN) rev-list --count HEAD 2>/dev/null || echo 0)', 1)
-          p.write_text(s)
-          PY
-          grep -n -E 'LOCAL_GIT_EXISTS|KSU_LOCAL_VERSION' "$SRC/ReSukiSU/kernel/Kbuild" | head
 
-      - name: Configure kernel
+      - name: Prepare FinaSU and SUSFS
         run: |
           set -euo pipefail
-          test -f "$SRC/configs/${{ inputs.config }}.config"
-          cp "$SRC/configs/${{ inputs.config }}.config" "$OUT/.config"
+          test "$(git -C "$FINASU_DIR" rev-parse HEAD)" = "$FINASU_COMMIT"
+          git -C "$FINASU_DIR" checkout -B "云卷云舒意-ace6-uwu-6.6.142" --no-track
+          git -C "$FINASU_DIR" apply --check "$PWD/baseline/finasu-compat.patch"
+          git -C "$FINASU_DIR" apply --whitespace=nowarn "$PWD/baseline/finasu-compat.patch"
+          # uwu 把 ReSukiSU 作为驱动软链；换成 FinaSU。
+          rm -f "$SRC/kernel/drivers/kernelsu"
+          ln -s "$FINASU_DIR/kernel" "$SRC/kernel/drivers/kernelsu"
+          if ! grep -q 'kernelsu/' "$SRC/kernel/drivers/Makefile"; then
+            git -C "$SRC/kernel" apply --whitespace=nowarn "$PWD/baseline/finasu-drivers.patch"
+          fi
+          git -C "$SRC/kernel" apply --check "$PWD/baseline/susfs.patch"
+          git -C "$SRC/kernel" apply --whitespace=nowarn "$PWD/baseline/susfs.patch"
+          install -m 0644 "$PWD/baseline/susfs/fs/susfs.c" "$SRC/kernel/fs/susfs.c"
+          install -m 0644 "$PWD/baseline/susfs/include/linux/susfs.h" "$SRC/kernel/include/linux/susfs.h"
+          install -m 0644 "$PWD/baseline/susfs/include/linux/susfs_def.h" "$SRC/kernel/include/linux/susfs_def.h"
+          sh "$SRC/kernel/drivers/kernelsu/tools/check_susfs_inline.sh" "$SRC/kernel"
+          test -L "$SRC/kernel/drivers/kernelsu"
+          ls -l "$SRC/kernel/drivers/kernelsu"
+
+      - name: Configure kernel (FinaSU + SUSFS)
+        run: |
+          set -euo pipefail
+          cp "$SRC/configs/ktm-baseline.config" "$OUT/.config"
+          cat "$PWD/baseline/finasu.config" >> "$OUT/.config"
+          # KSU_REQUIRE_PREINIT=1 requires generated headers during build.
+          grep -q '^CONFIG_HEADERS_INSTALL=y$' "$OUT/.config" || echo 'CONFIG_HEADERS_INSTALL=y' >> "$OUT/.config"
           export PATH="$TOOLBIN:$PATH"
           make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
             CC="ccache clang" olddefconfig 2>&1 | tee "$OUT/configure.log"
+          grep -E '^CONFIG_(KSU|KSU_SUSFS|KSU_HOOK_SUSFS_INLINE|HEADERS_INSTALL)' "$OUT/.config" | tee "$OUT/finasu-config.txt"
 
       - name: Build ARM64 Image
         run: |
@@ -138,13 +171,15 @@ jobs:
           export PATH="$TOOLBIN:$PATH"
           ccache --zero-stats
           make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
-            CC="ccache clang" -j"${JOBS}" Image 2>&1 | tee "$OUT/build.log"
+            CC="ccache clang" KSU_REQUIRE_PREINIT=1 KSU_EXPECTED_SIZE=0x2cc \
+            KSU_EXPECTED_HASH="$FINASU_SIGNER" \
+            -j"${JOBS}" Image 2>&1 | tee "$OUT/build.log"
           test -f "$OUT/arch/arm64/boot/Image"
           ls -lh "$OUT/arch/arm64/boot/Image"
           echo "=== kernel release ==="
           grep -E '^UTS_RELEASE|^KERNELRELEASE' "$OUT/include/generated/utsrelease.h" "$OUT/include/config/kernel.release" 2>/dev/null || true
           echo "=== compiled version string ==="
-          strings -a "$OUT/arch/arm64/boot/Image" | grep -a -m2 '^Linux version '
+          strings -a "$OUT/arch/arm64/boot/Image" | grep -a -m3 -E '^Linux version |v2\.2\.2-'
           echo "=== ccache stats ==="
           ccache --show-stats | tee "$OUT/ccache.txt"
 
@@ -159,10 +194,11 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: ace6-uwu-${{ inputs.config }}-${{ github.run_attempt }}
+          name: ace6-uwu-finasu-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/uwu-out/arch/arm64/boot/Image
             ${{ runner.temp }}/uwu-out/.config
+            ${{ runner.temp }}/uwu-out/finasu-config.txt
             ${{ runner.temp }}/uwu-out/configure.log
             ${{ runner.temp }}/uwu-out/build.log
             ${{ runner.temp }}/uwu-out/ccache.txt
