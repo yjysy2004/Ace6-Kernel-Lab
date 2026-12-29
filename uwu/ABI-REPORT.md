@@ -77,3 +77,14 @@
   2. 直接使用 BakaSU 成品 `boot-owner.img`（uwu 全功能 + BakaSU + HMBIRD v2 + SUSFS；无 FinaSU、无 R2 功能）；
   3. 忽略 HMBIRD v2，用当前 FinaSU + R2 功能内核做测试包（`sched-walt.ko` 会缺 3 个符号，不能算全功能）。
 - 在拿到 HMBIRD v2 源码或明确选择方案 2/3 前，目标无法按原定“全功能 + FinaSU + R2 + ABI 强匹配”完成。
+
+## 2026-12-29 追加：HMBIRD v2 兼容导出（折中方案）
+
+- 用户选择折中：保留 FinaSU + R2 功能，补 HMBIRD v2 的 3 个导出给 `sched-walt.ko` 用；不包含 HMBIRD 调度器本体。
+- 从 OTA `boot.img` 的 BTF 反查原型：
+  - `int ktm_hmbird_register_boost(struct notifier_block *nb)`
+  - `int ktm_hmbird_unregister_boost(struct notifier_block *nb)`
+  - `u32 ktm_hmbird_slim_util(unsigned int cpu)`
+- 构建 `52474318259` 成功（7m2s）；新增 `drivers/hmbird_compat.c`，导出上述 3 个符号。
+- ABI 复核：**4871 匹配 / 0 不匹配 / 707 vendor 模块间 / 0 缺失**；`sched-walt.ko` 所需符号齐全。
+- 明确边界：HMBIRD 调度器本体、boost 行为、风驰策略没有实现；这只是加载兼容层，不是完整风驰。
