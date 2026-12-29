@@ -61,7 +61,7 @@ ui_print " "
 ui_print "[i] Kernel : uwu 6.6.142-android15-8-4k-uwu"
 ui_print "[i] Root   : FinaSU 2.2.2 (UAPI 7, built-in)"
 ui_print "[i] SUSFS  : 2.4.0, all features, Inline"
-ui_print "[i] Features: Droidspaces/NTSYNC/NTFS3/SquashFS/USER_NS/netfilter"
+ui_print "[i] Features: Droidspaces/NTSYNC/NTFS3/SquashFS/USER_NS/netfilter/SMB-CIFS"
 ui_print "[i] Network : BBRv3 + FQ default (BBRv1 kept)"
 ui_print "[i] HMBIRD : compat exports only (scheduler not included)"
 ui_print "[i] Target : current active boot slot only"
@@ -143,6 +143,7 @@ SUSFS_VERSION=v2.4.0
 BBR3=1
 BBR3_DEFAULT=1
 FQ_DEFAULT=1
+CIFS=1
 HMBIRD=compat-exports-only
 HMBIRD_V2_SCHEDULER=0
 R2_FEATURES=Droidspaces,NTSYNC,NTFS3,SQUASHFS,USER_NS,TMPFS,NETFILTER_RECENT,NETFILTER_LOG
