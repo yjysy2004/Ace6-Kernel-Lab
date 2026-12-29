@@ -37,3 +37,10 @@
 1. 22.1.8 构建可用；ABI 强匹配除 HMBIRD 外通过，暂不需要换 22.0.2。
 2. 下一步：拿到/移植 HMBIRD 6.6.142；然后加入 R2 的 Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS/tmpfs、netfilter 等。
 3. 最后再做 AK3（优先只换 boot；boot/AVB 仍需按 uwu 的 owner 方案处理）。
+
+## 2026-12-29 追加：新版风驰候选
+
+- 来源：`Numbersf/SCHED_PATCH` 的 `fengchi_oneplus_ace_6.patch`（2026-08，19,895 行 / 67 文件）+ OnePlus 官方 `include/linux/sched/hmbird.h`
+- 已保存为 `baseline/fengchi-ace6-uwu.patch` 与 `uwu/hmbird-official/`
+- 结果：仍不能直接套用；`init/init_task.c`、`kernel/Kconfig.preempt`、`bpf_struct_ops_types.h`、`fork.c`、`sched/build_policy.c`、`sched/core.c`、`sched/debug.c`、`sched/idle.c`、`sched/sched.h`、`time/tick-sched.c` 等冲突。
+- 结论：HMBIRD 需要按 6.6.142 做移植/冲突合并，不是换一个补丁就能解决；继续以官方头文件 + 新版补丁做移植基础。
