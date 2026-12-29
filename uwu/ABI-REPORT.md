@@ -51,3 +51,11 @@
 - 残留位置：`sched/core.c`、`sched/sched.h`、`sched/debug.c`、`sched/build_policy.c`、`sched/idle.c`、`fork.c`、`init/init_task.c`、`init/Kconfig`、`kernel/Kconfig.preempt`、`bpf_struct_ops_types.h`、`include/linux/sched.h`、`include/linux/sched/task.h`、`include/uapi/linux/sched.h`、`vmlinux.lds.h`、`sysrq.c`。
 - 主因不是 HMBIRD 逻辑本身，而是补丁基线带 `CONFIG_SCHED_CLASS_EXT`/sched_ext，而 uwu 6.6.142 没有 sched_ext；需要按“无 sched_ext + WALT/OPLUS”做人工合并。
 - 下一步：以新版补丁为基准，构建 `hmbird-uwu-6.6.142.patch`；先处理 16 个冲突文件，再编译验证。
+
+## 2026-12-29 追加：R2 功能已并入
+
+- 运行：`52466073307`（24m20s，成功）
+- 产物：`Image` + `Module.symvers`（19089 条）+ `config.txt` + ABI 报告
+- 已生效配置：`SYSVIPC`、`POSIX_MQUEUE`、`DEVTMPFS`、`USER_NS`、`TMPFS_POSIX_ACL/XATTR`、`NETFILTER_XT_MATCH_RECENT`、`NETFILTER_XT_TARGET_LOG`、`NF_LOG_IPV6/SYSLOG`、`NTFS3_FS`、`SQUASHFS`（全套压缩/属性）、`NTSYNC`；`droidspaces.patch`、`ntsync.patch` 已应用。
+- ABI 复核：4868 匹配 / 0 不匹配 / 707 vendor 模块间提供 / **仅 3 个 HMBIRD 符号缺失**，和加功能前完全一致；R2 功能没有破坏 vendor ABI。
+- 当前唯一功能缺口：HMBIRD（`sched-walt.ko` 需要的 3 个导出符号）。
