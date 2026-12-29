@@ -258,6 +258,40 @@ jobs:
             exit 1
           fi
 
+      - name: Add HMBIRD v2 compatibility exports
+        if: inputs.hmbird != true
+        run: |
+          set -euo pipefail
+          cat > "$SRC/kernel/drivers/hmbird_compat.c" <<'EOF'
+          // SPDX-License-Identifier: GPL-2.0
+          // Compatibility exports for vendor sched-walt.ko when HMBIRD v2
+          // source is unavailable. These satisfy module loading/ABI only;
+          // they do not provide the HMBIRD scheduler itself.
+          #include <linux/export.h>
+          #include <linux/notifier.h>
+          #include <linux/types.h>
+
+          int ktm_hmbird_register_boost(struct notifier_block *nb)
+          {
+              return 0;
+          }
+          EXPORT_SYMBOL_GPL(ktm_hmbird_register_boost);
+
+          int ktm_hmbird_unregister_boost(struct notifier_block *nb)
+          {
+              return 0;
+          }
+          EXPORT_SYMBOL_GPL(ktm_hmbird_unregister_boost);
+
+          u32 ktm_hmbird_slim_util(unsigned int cpu)
+          {
+              return 0;
+          }
+          EXPORT_SYMBOL_GPL(ktm_hmbird_slim_util);
+          EOF
+          echo 'obj-y += hmbird_compat.o' >> "$SRC/kernel/drivers/Makefile"
+          grep -n 'ktm_hmbird' "$SRC/kernel/drivers/hmbird_compat.c"
+
       - name: Configure kernel (FinaSU + SUSFS)
         run: |
           set -euo pipefail
