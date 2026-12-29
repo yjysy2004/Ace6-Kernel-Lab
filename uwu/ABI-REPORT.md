@@ -67,3 +67,13 @@
 - 已检查 `LMQ00/build_realme_rmx5010` 的 `patch/sched_ext/`（HMBIRD II / hmbird_II）：**也没有 `ktm_hmbird_*` 导出**。
 - 结论：这 3 个符号来自 BakaSU 那颗 `KTM-20261227-…-BakaSU-591cb528` 内核所带的更新 HMBIRD 源码；目前公开仓库里没有对应源。
 - 要继续满足 **0 缺失 + sched-walt 可加载**，需要 BakaSU/HMBIRD v2 源码（或补丁）；否则只能做兼容导出（stub），HMBIRD 功能会缺失。
+
+## 2026-12-29 阻塞结论
+
+- 公开源（`Numbersf/SCHED_PATCH` HMBIRD v1、`LMQ00/build_realme_rmx5010` HMBIRD II）都不含 `ktm_hmbird_*` 这 3 个 HMBIRD v2 符号。
+- 这 3 个符号只存在于 BakaSU `KTM-20261227-…-BakaSU-591cb528` 成品内核的私有 HMBIRD v2 源码中；没有源码就无法把它合入 FinaSU 内核，也无法只保留 FinaSU + R2 功能同时宣称 uwu 全功能。
+- 当前可选：
+  1. 从 BakaSU 打包作者获取 HMBIRD v2 源码/补丁（继续目标方案）；
+  2. 直接使用 BakaSU 成品 `boot-owner.img`（uwu 全功能 + BakaSU + HMBIRD v2 + SUSFS；无 FinaSU、无 R2 功能）；
+  3. 忽略 HMBIRD v2，用当前 FinaSU + R2 功能内核做测试包（`sched-walt.ko` 会缺 3 个符号，不能算全功能）。
+- 在拿到 HMBIRD v2 源码或明确选择方案 2/3 前，目标无法按原定“全功能 + FinaSU + R2 + ABI 强匹配”完成。
