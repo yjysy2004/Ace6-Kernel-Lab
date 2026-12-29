@@ -44,3 +44,10 @@
 - 已保存为 `baseline/fengchi-ace6-uwu.patch` 与 `uwu/hmbird-official/`
 - 结果：仍不能直接套用；`init/init_task.c`、`kernel/Kconfig.preempt`、`bpf_struct_ops_types.h`、`fork.c`、`sched/build_policy.c`、`sched/core.c`、`sched/debug.c`、`sched/idle.c`、`sched/sched.h`、`time/tick-sched.c` 等冲突。
 - 结论：HMBIRD 需要按 6.6.142 做移植/冲突合并，不是换一个补丁就能解决；继续以官方头文件 + 新版补丁做移植基础。
+
+## 2026-12-29 追加：GNU patch 模糊应用结果
+
+- 使用 `patch -p1 --fuzz=3` 应用 `fengchi-ace6-uwu.patch`：多数文件成功（含 `tick-sched.c`），但仍残留 16 个 `.rej`。
+- 残留位置：`sched/core.c`、`sched/sched.h`、`sched/debug.c`、`sched/build_policy.c`、`sched/idle.c`、`fork.c`、`init/init_task.c`、`init/Kconfig`、`kernel/Kconfig.preempt`、`bpf_struct_ops_types.h`、`include/linux/sched.h`、`include/linux/sched/task.h`、`include/uapi/linux/sched.h`、`vmlinux.lds.h`、`sysrq.c`。
+- 主因不是 HMBIRD 逻辑本身，而是补丁基线带 `CONFIG_SCHED_CLASS_EXT`/sched_ext，而 uwu 6.6.142 没有 sched_ext；需要按“无 sched_ext + WALT/OPLUS”做人工合并。
+- 下一步：以新版补丁为基准，构建 `hmbird-uwu-6.6.142.patch`；先处理 16 个冲突文件，再编译验证。
