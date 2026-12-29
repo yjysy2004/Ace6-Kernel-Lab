@@ -37,13 +37,15 @@ v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计�
 
 v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT` 提供受控运行开关：默认关闭，只在对应的 `/sys/module/*/parameters/enabled` 可写时开放；操作前确认，写入后回读，用户主动开启的设置由 `service.sh` 在下次开机恢复。KSM、ZSWAP、OSNoise 和 Timerlat 暂不提供开关，留作独立的 ABI 兼容待办。
 
+v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BBR+FQ 仍恢复 `cubic` / `pfifo_fast`；开机恢复按保存的版本执行。
+
 ## 可以切换的选项
 
 以下四个是当前提供的运行时开关；其余功能是编译进内核的，模块只能显示，不能关闭。
 
 | 选项 | 开启 | 关闭 | 说明 |
 |---|---|---|---|
-| BBR + FQ | 写 `net.ipv4.tcp_congestion_control=bbr`、`net.core.default_qdisc=fq` | 恢复 `cubic` 和 `pfifo_fast` | 立即生效；已建立的连接不保证马上换算法。不是游戏加速开关。 |
+| BBR + FQ（V3/V1 互斥） | 写所选 `bbr3` 或 `bbr`，再写 `net.core.default_qdisc=fq` | 恢复 `cubic` 和 `pfifo_fast` | 默认 **BBRv3**；可选 BBRv1；同一时间只启用一个；立即生效；已建立的连接不保证马上换算法。不是游戏加速开关。 |
 | NTSYNC 设备节点 | 从 `/proc/misc` 读 `ntsync` 的主次设备号，创建 `/dev/ntsync` 并设 `0666` | 删除本模块创建的节点 | 默认关闭；只创建节点，不能卸载内核驱动。SELinux/ueventd 仍可能阻止应用访问。 |
 | DAMON 主动回收 | 写 `/sys/module/damon_reclaim/parameters/enabled=Y` | 写 `N`，停止主动回收 | 默认关闭；需该参数存在且可写。按压力水位和 CPU 预算工作，开启后保存开机设置。 |
 | DAMON 冷热排序 | 写 `/sys/module/damon_lru_sort/parameters/enabled=Y` | 写 `N`，停止排序 | 默认关闭；与现有 MGLRU 分开对照，不改变 Scene 调度或 ZRAM。 |

@@ -138,6 +138,7 @@ status() {
     printf 'KERNEL_RELEASE=%s\n' "$(cat /proc/sys/kernel/osrelease 2>/dev/null)"
     printf 'KERNEL_LINE=%s\n' "$(cat /proc/version 2>/dev/null)"
     printf 'TCP_CONGESTION=%s\n' "$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)"
+    printf 'TCP_AVAILABLE=%s\n' "$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
     printf 'DEFAULT_QDISC=%s\n' "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null)"
     printf 'ZRAM_COMP=%s\n' "$(cat /sys/block/zram0/comp_algorithm 2>/dev/null | sed 's/.*\[\([^]]*\)\].*/\1/')"
     printf 'MGLRU=%s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null)"
@@ -150,17 +151,38 @@ status() {
     printf 'DAMON_RECLAIM_SETTING=%s\n' "$(get_conf DAMON_RECLAIM)"
     printf 'DAMON_LRU_SORT_SETTING=%s\n' "$(get_conf DAMON_LRU_SORT)"
     printf 'BBR_SETTING=%s\n' "$(get_conf BBR)"
+    printf 'BBR_VERSION=%s\n' "$(get_conf BBR_VERSION)"
     printf 'NTSYNC_SETTING=%s\n' "$(get_conf NTSYNC)"
 }
 
 bbr() {
+    avail="$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
     case "$1" in
         on)
-            echo bbr > /proc/sys/net/ipv4/tcp_congestion_control || {
+            want="${2:-$(get_conf BBR_VERSION)}"
+            [ -n "$want" ] || want=auto
+            case "$want" in
+                v3|bbr3) target=bbr3 ;;
+                v1|bbr)  target=bbr ;;
+                auto)
+                    case " $avail " in
+                        *" bbr3 "*) target=bbr3 ;;
+                        *" bbr "*)  target=bbr ;;
+                        *) echo 'BBR_UNAVAILABLE'; exit 1 ;;
+                    esac
+                    ;;
+                *) echo 'INVALID_BBR_VERSION'; exit 2 ;;
+            esac
+            case " $avail " in
+                *" $target "*) ;;
+                *) echo "${target}_UNAVAILABLE"; exit 1 ;;
+            esac
+            echo "$target" > /proc/sys/net/ipv4/tcp_congestion_control || {
                 echo 'BBR_FAILED'; exit 1; }
             echo fq > /proc/sys/net/core/default_qdisc || {
                 echo 'FQ_FAILED'; exit 1; }
             set_conf BBR on
+            set_conf BBR_VERSION "$target"
             echo 'BBR=on'
             ;;
         off)

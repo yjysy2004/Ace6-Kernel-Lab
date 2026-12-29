@@ -10,7 +10,7 @@ on:
         description: 'release tag, e.g. kernel-center-v1.5.2 (must match module.prop version)'
         type: string
         required: true
-        default: 'kernel-center-v1.5.3'
+        default: 'kernel-center-v1.5.4'
       mode:
         description: 'simulate = repo-only rehearsal; formal = create/update formal release'
         type: choice
