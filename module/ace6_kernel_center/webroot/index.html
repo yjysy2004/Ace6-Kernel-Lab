@@ -69,7 +69,13 @@
       <div class="toggle-row">
         <div class="toggle-copy">
           <strong>BBR + FQ</strong>
-          <p>开启后写 bbr / fq，关闭恢复 cubic / pfifo_fast。立即生效，已建立的连接不一定马上换算法。</p>
+          <p>开启后按所选版本写 bbr3 或 bbr，再写 fq；关闭恢复 cubic / pfifo_fast。BBRv3 与 BBRv1 互斥，默认 BBRv3；已建立的连接不一定马上换算法。</p>
+          <label class="select-row" for="bbrVersion">BBR 版本
+            <select id="bbrVersion" aria-label="BBR 版本">
+              <option value="bbr3" selected>BBRv3（默认）</option>
+              <option value="bbr">BBRv1</option>
+            </select>
+          </label>
         </div>
         <label class="switch" aria-label="BBR 和 FQ 开关">
           <input id="bbrToggle" type="checkbox">

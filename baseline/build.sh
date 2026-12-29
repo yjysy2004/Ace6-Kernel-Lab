@@ -57,11 +57,7 @@ if [[ -e /sys/class/power_supply/battery || -d /storage/emulated/0 ]]; then
   [[ $JOBS == 1 ]] || { echo 'Mobile builds require JOBS=1.' >&2; exit 65; }
   python3 "$HERE/guard.py" --check
 fi
-pin_sha=${ACE6_READER_SHA:-}
-if [[ $WITH_FINASU == 1 && $MODE == ci-compile && ! $pin_sha =~ ^[0-9a-f]{64}$ ]]; then
-  echo 'Missing paired reader digest' >&2; exit 65
-fi
-state=$({ printf '%s\n' "$PROFILE" "$FINASU_BRANCH" "$pin_sha"; cat "$HERE/inputs.sha256" "$HERE/upstream.lock.json" "$HERE/features.py" "$HERE/build.sh" "$HERE/plq110-identity.json"; } | sha256sum | cut -d' ' -f1)
+state=$({ printf '%s\n' "$PROFILE" "$FINASU_BRANCH"; cat "$HERE/inputs.sha256" "$HERE/upstream.lock.json" "$HERE/features.py" "$HERE/build.sh" "$HERE/plq110-identity.json"; } | sha256sum | cut -d' ' -f1)
 if [[ ! -d $SRC ]]; then
   [[ ! -e $OUT ]] || { echo 'Choose a fresh WORK: output directory already exists' >&2; exit 65; }
   ARCHIVE=${ARCHIVE:-$WORK/ace6-$REV.tar.gz}
@@ -109,15 +105,6 @@ if [[ ! -d $SRC ]]; then
     install -m 0644 "$HERE/susfs/include/linux/susfs.h" "$SRC/include/linux/susfs.h"
     install -m 0644 "$HERE/susfs/include/linux/susfs_def.h" "$SRC/include/linux/susfs_def.h"
     sh "$SRC/drivers/kernelsu/tools/check_susfs_inline.sh" "$SRC"
-    if [[ -n $pin_sha ]]; then
-      [[ $pin_sha =~ ^[0-9a-f]{64}$ ]] || exit 65
-      install -m 0644 "$HERE/ace6_health.c" "$SRC/kernel/ace6_health.c"
-      python3 - "$pin_sha" > "$SRC/kernel/ace6_pin.h" <<'PY'
-import sys
-print('static const u8 ace6_pin[32] = {' + ','.join(map(str, bytes.fromhex(sys.argv[1]))) + '};')
-PY
-      printf '\nobj-y += ace6_health.o\n' >> "$SRC/kernel/Makefile"
-    fi
   fi
   printf '%s\n' "$state" > "$WORK/r2.inputs"
 else
@@ -171,24 +158,12 @@ grep -Fxq 'CONFIG_GKI_TASK_STRUCT_VENDOR_SIZE_MAX=1024' "$OUT/.config"
 if grep -Eq '^CONFIG_CFI_PERMISSIVE=[ym]' "$OUT/.config"; then exit 67; fi
 if [[ $WITH_FINASU == 0 ]] && grep -Eq '^CONFIG_(KSU|KSU_SUSFS)=[ym]' "$OUT/.config"; then exit 67; fi
 "$SRC/scripts/diffconfig" "$HERE/stock.config" "$OUT/.config" > "$LOG/config-delta.txt"
-if [[ $WITH_FINASU == 1 && -n $pin_sha ]]; then
-  kmake kernel/ace6_health.o 2>&1 | tee "$LOG/bridge.log"
-fi
 kmake drivers/android/vendor_hooks.o mm/vmscan.o kernel/sched/core.o kernel/sched/build_policy.o 2>&1 | tee "$LOG/objects.log"
 python3 "$HERE/check_objects.py" "$OUT" | tee "$LOG/objects.json"
 if [[ $MODE == image || $MODE == ci-compile ]]; then
   kmake Image 2>&1 | tee "$LOG/image.log"
   img="$OUT/arch/arm64/boot/Image"
   test -s "$img"
-  if [[ $WITH_FINASU == 1 && -n $pin_sha ]]; then
-    python3 - "$img" "$pin_sha" <<'PY'
-import sys, pathlib
-image = pathlib.Path(sys.argv[1]).read_bytes()
-if bytes.fromhex(sys.argv[2]) not in image or b'BRIDGE_ABI=1' not in image:
-    raise SystemExit('paired bridge missing from Image')
-print('Ace6 Bridge v1 reader SHA-256:', sys.argv[2])
-PY
-  fi
   (cd "$(dirname "$img")" && sha256sum Image) | tee "$LOG/image.sha256"
   # CI runs the checks independently and retains an offline copy on failure.
   if [[ $MODE == ci-compile ]]; then exit 0; fi

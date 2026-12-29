@@ -79,9 +79,9 @@ usage_report() {
     awk 'BEGIN {split("ntfs3 squashfs cifs overlay tmpfs ext4 f2fs erofs binfmt_misc",a); for(i in a) types[a[i]]=1}
          {for(i=7;i<NF;i++) if ($i=="-"){if($(i+1) in types) count[$(i+1)]++;break}}
          END {if(NR) for(t in types) print "挂载 " t "：" count[t]+0}' /proc/self/mountinfo 2>/dev/null || echo '挂载：未知'
-    awk 'NR>1 && $1 ~ /zram/ {print "ZRAM 交换已启用 · 已用 KiB " $4; found=1}
+    awk 'NR>1 && $1 ~ /zram/ {print "ZRAM 交换已启用 · 已用 " $4 " KiB"; found=1}
          END {if(!found) print "ZRAM 交换：未观察到"}' /proc/swaps 2>/dev/null || echo '交换：未知'
-    awk '{print "ZRAM 读失败 / 写失败：" $1 " / " $2}' /sys/block/zram0/io_stat 2>/dev/null || echo 'ZRAM I/O：未知'
+    awk '{print "ZRAM 失败读 / 失败写计数：" $1 " / " $2 "（0 表示正常）"}' /sys/block/zram0/io_stat 2>/dev/null || echo 'ZRAM I/O：未知'
     awk -F'[: ]+' '/^[ ]*wlan[0-9]+:/ {sub(/^ +/,"");print $1 " 收 / 发包：" $3 " / " $11 " · 错误 " $4 " / " $12}' /proc/net/dev 2>/dev/null
     awk '$1 ~ /^(veth|bridge|wireguard|kvm|ntsync|ntfs3|squashfs|cifs|qca_cld3_kiwi_v2)$/ {print "模块 " $1 " 引用数 " $3}' /proc/modules 2>/dev/null
     for u in /sys/class/udc/*/state; do
@@ -138,6 +138,7 @@ status() {
     printf 'KERNEL_RELEASE=%s\n' "$(cat /proc/sys/kernel/osrelease 2>/dev/null)"
     printf 'KERNEL_LINE=%s\n' "$(cat /proc/version 2>/dev/null)"
     printf 'TCP_CONGESTION=%s\n' "$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)"
+    printf 'TCP_AVAILABLE=%s\n' "$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
     printf 'DEFAULT_QDISC=%s\n' "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null)"
     printf 'ZRAM_COMP=%s\n' "$(cat /sys/block/zram0/comp_algorithm 2>/dev/null | sed 's/.*\[\([^]]*\)\].*/\1/')"
     printf 'MGLRU=%s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null)"
@@ -150,17 +151,38 @@ status() {
     printf 'DAMON_RECLAIM_SETTING=%s\n' "$(get_conf DAMON_RECLAIM)"
     printf 'DAMON_LRU_SORT_SETTING=%s\n' "$(get_conf DAMON_LRU_SORT)"
     printf 'BBR_SETTING=%s\n' "$(get_conf BBR)"
+    printf 'BBR_VERSION=%s\n' "$(get_conf BBR_VERSION)"
     printf 'NTSYNC_SETTING=%s\n' "$(get_conf NTSYNC)"
 }
 
 bbr() {
+    avail="$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
     case "$1" in
         on)
-            echo bbr > /proc/sys/net/ipv4/tcp_congestion_control || {
+            want="${2:-$(get_conf BBR_VERSION)}"
+            [ -n "$want" ] || want=auto
+            case "$want" in
+                v3|bbr3) target=bbr3 ;;
+                v1|bbr)  target=bbr ;;
+                auto)
+                    case " $avail " in
+                        *" bbr3 "*) target=bbr3 ;;
+                        *" bbr "*)  target=bbr ;;
+                        *) echo 'BBR_UNAVAILABLE'; exit 1 ;;
+                    esac
+                    ;;
+                *) echo 'INVALID_BBR_VERSION'; exit 2 ;;
+            esac
+            case " $avail " in
+                *" $target "*) ;;
+                *) echo "${target}_UNAVAILABLE"; exit 1 ;;
+            esac
+            echo "$target" > /proc/sys/net/ipv4/tcp_congestion_control || {
                 echo 'BBR_FAILED'; exit 1; }
             echo fq > /proc/sys/net/core/default_qdisc || {
                 echo 'FQ_FAILED'; exit 1; }
             set_conf BBR on
+            set_conf BBR_VERSION "$target"
             echo 'BBR=on'
             ;;
         off)
@@ -200,11 +222,33 @@ ntsync() {
     esac
 }
 
+bridge_proc() {
+    awk '
+        /^procs_running / { run = $2 }
+        /^ctxt / { ctxt = $2 }
+        /^pswpin / { swin = $2 }
+        /^pswpout / { sout = $2 }
+        /^pgmajfault / { maj = $2 }
+        /^oom_kill / { oom = $2 }
+        /^pgsteal_kswapd / { recl += $2 }
+        /^pgsteal_direct / { recl += $2 }
+        END {
+            printf "BRIDGE_ABI=1\n"
+            printf "BRIDGE_SOURCE=proc\n"
+            printf "RUNNABLE=%.0f\nSWITCHES=%.0f\n", run, ctxt
+            printf "SWAP_IN=%.0f\nSWAP_OUT=%.0f\n", swin, sout
+            printf "MAJOR_FAULTS=%.0f\nOOM_EVENTS=%.0f\n", maj, oom
+            printf "RECLAIMED=%.0f\n", recl
+            printf "BRIDGE_END=1\n"
+        }
+    ' /proc/stat /proc/vmstat 2>/dev/null
+}
+
 case "$1" in
     usage) usage_report ;;
     who) holders ;;
     pid) pid_report "$2" ;;
-    bridge) exec /data/adb/modules/ace6_kernel_center/scripts/ace6-reader ;;
+    bridge) bridge_proc ;;
     metrics) metrics ;;
     status) status ;;
     snapshot) snapshot ;;

@@ -10,7 +10,7 @@
   var features = {
     KSU: 'KernelSU / FinaSU 驱动', KSU_SUSFS: 'SUSFS', BPF_LSM: 'BPF LSM', DEBUG_INFO_BTF: 'BTF',
     BPF_SYSCALL: 'BPF 系统调用', BPF_JIT: 'BPF JIT', SECURITY_SELINUX: 'SELinux',
-    NTSYNC: 'NTSYNC', TCP_CONG_BBR: 'BBR', NET_SCH_FQ: 'FQ', WIREGUARD: 'WireGuard',
+    NTSYNC: 'NTSYNC', TCP_CONG_BBR3: 'BBRv3', TCP_CONG_BBR: 'BBRv1', NET_SCH_FQ: 'FQ', WIREGUARD: 'WireGuard',
     NTFS3_FS: 'NTFS3', SQUASHFS: 'SquashFS', CIFS: 'SMB / CIFS', OVERLAY_FS: 'OverlayFS',
     USER_NS: '用户命名空间', PID_NS: '容器 PID 隔离', IPC_NS: '容器 IPC 隔离', VETH: '虚拟网卡',
     TMPFS_POSIX_ACL: 'tmpfs ACL', TMPFS_XATTR: 'tmpfs 扩展属性', NETFILTER_XT_MATCH_RECENT: 'Netfilter recent',
@@ -19,33 +19,33 @@
   };
   var guideGroups = [
     ['游戏与调度', [
-      ['风驰 HMBIRD', '已编入', 'compiled', '游戏场景调度扩展。心跳每秒检查、2.5 秒无响应则退出；关闭检查后不再保留心跳定时器，空闲停 tick 会取消影子计时器。'],
+      ['风驰 HMBIRD', 'R2 已编入 / uwu 兼容导出', 'compiled', 'R2 内核编入完整 HMBIRD；uwu 6.6.142 内核只提供 3 个兼容导出给 sched-walt.ko，不含调度器和 boost 行为。心跳每秒检查、2.5 秒无响应则退出；关闭检查后不再保留心跳定时器，空闲停 tick 会取消影子计时器。'],
       ['高精度影子 tick', '已编入', 'compiled', '风驰下按条件插入 1ms 高精度回调，在空闲或 NO_HZ 停 tick 时取消，不是把全系统 HZ 改成 1000。'],
       ['UCLAMP', '已内建', 'compiled', '向调度器提供任务的最小/最大性能需求，影响选核和调频，不是直接锁频。'],
-      ['EAS / Schedutil', '已内建', 'compiled', '结合任务利用率和平台能耗模型调频。当前手机由 Scene 调度管理，本模块不覆盖其策略。'],
-      ['Scene 调度', '外部管理', 'manager', '你当前使用的调度工具。频率、绑核、性能和温控策略由 Scene 管理；本模块默认不抢占，需要改策略时由你在 Scene 中操作。']
+      ['EAS / Schedutil', '已内建', 'compiled', '结合任务利用率和平台能耗模型调频。如果使用 Scene 等调度工具，其策略由外部管理，本模块不覆盖。'],
+      ['Scene 调度', '外部管理', 'manager', '可选的调度工具。频率、绑核、性能和温控策略由 Scene 管理；本模块默认不抢占，需要改策略时由你在 Scene 中操作。']
     ]],
     ['内存与回收', [
       ['MGLRU', '已内建', 'compiled', '多代 LRU，按页面访问历史分级回收，减少扫描和重载；系统自动使用，本模块只读。'],
       ['ZRAM', '已内建', 'compiled', 'RAM 内压缩交换，减轻内存压力；保持现有配置，本模块不重置或切换。'],
       ['PSI', '已内建', 'compiled', 'CPU、内存和 I/O 压力等待统计，用来观察是否卡在资源等待，不等同于故障。'],
       ['DAMON 热度采样', '按需', 'runtime', '基于 VADDR 和 sysfs 的内存访问热度观察；限定进程、时间和采样频率，不是常驻服务。'],
-      ['DAMON_PADDR', '本批编入', 'compiled', '物理地址访问监测基础，为主动回收和冷热排序提供数据；默认不启动采样。'],
+      ['DAMON_PADDR', 'R2 构建编入', 'compiled', '物理地址访问监测基础，为主动回收和冷热排序提供数据；默认不启动采样。是否编入以实际 config 为准。'],
       ['DAMON_RECLAIM', '可切换 · 默认关闭', 'manager', '按内存压力水位和 CPU 时间预算主动回收冷页，可与 MGLRU 对照；默认关闭，控制台可开启并保存开机设置。'],
       ['DAMON_LRU_SORT', '可切换 · 默认关闭', 'manager', '按冷热访问给 LRU 排序，优先保护频繁访问的页；默认关闭，开启前先做对照测试。'],
-      ['KSM', '本次未编入 · 独立实验', 'absent', '合并内容相同的匿名页。第 17 轮验证发现启用 KSM 会改变 mm_struct 布局并导致原厂模块 CRC 不一致，所以日用版不编入，保留为独立实验。'],
-      ['ZSWAP', '本次未编入 · 独立实验', 'absent', '交换路径前端的压缩缓存。第 18 轮实测启用 ZSWAP 会给 mem_cgroup 增加字段并改变 2032 个原厂导出 CRC，所以日用版不编入；现有 ZRAM、ZRAM writeback 和厂商 hybridswap 保持原样。']
+      ['KSM', 'R2 构建未编入 · 独立实验', 'absent', '合并内容相同的匿名页。R2 日用构建未编入：启用 KSM 会改变 mm_struct 布局并导致原厂模块 CRC 不一致；uwu 以实际 config 为准。'],
+      ['ZSWAP', 'R2 构建未编入 · 独立实验', 'absent', '交换路径前端的压缩缓存。R2 日用构建未编入：启用 ZSWAP 会给 mem_cgroup 增加字段并改变原厂导出 CRC；现有 ZRAM、ZRAM writeback 和厂商 hybridswap 保持原样。']
     ]],
     ['性能诊断', [
       ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
-      ['OSNoise', '本次未编入 · 独立实验', 'absent', '观察 IRQ、软中断、线程和硬件噪声。第 20 轮验证发现启用 OSNOISE_TRACER 会选中 TRACER_MAX_TRACE 并改变 trace 导出符号 CRC，日用版不编入；后续作为独立实验，采集时必须限时。'],
-      ['Timerlat', '本次未编入 · 独立实验', 'absent', '每 CPU 高精度定时器延迟测量。依赖 OSNOISE_TRACER，同样会影响原厂 trace 符号 CRC，日用版不编入；独立实验启用时会创建实时测量线程，只能限时使用。'],
-      ['/proc/ace6_health', '只读按需', 'runtime', '返回调度、上下文切换、交换、主缺页、OOM、回收累计值。需要 CAP_SYS_ADMIN 和配对的读取器，请求时才核验执行文件。'],
+      ['OSNoise', 'R2 构建未编入 · 独立实验', 'absent', '观察 IRQ、软中断、线程和硬件噪声。R2 日用构建未编入：启用 OSNOISE_TRACER 会改变 trace 导出符号 CRC；UWU 以实际 config 为准，采集时必须限时。'],
+      ['Timerlat', 'R2 构建未编入 · 独立实验', 'absent', '每 CPU 高精度定时器延迟测量。依赖 OSNOISE_TRACER，同样会影响 trace 符号 CRC；R2 日用构建未编入，独立实验启用时会创建实时测量线程，只能限时使用。'],
+      ['Bridge 内核计数', '通用 /proc', 'runtime', '读取 /proc/stat 与 /proc/vmstat 的累计值：可运行、上下文切换、换入/换出、主缺页、OOM、回收页数。不再依赖 R2 专属 /proc/ace6_health 或读取器哈希配对。'],
       ['watch / status', '手动按需', 'runtime', 'watch 每 3 秒采样一次、最多 20 次，切后台立即停止；status 刷新只读取基础状态，不触发健康配对。'],
-      ['KVM / Gunyah', '已编译 · 当前不可用', 'absent', 'KVM 配置保留，但实机没有 /dev/kvm；通用虚拟化与 Gunyah 兼容性另项研究，不把 KVM 编译状态当作可用的硬件加速。']
+      ['KVM / Gunyah', '按构建 · 需 /dev/kvm', 'absent', 'KVM 配置因内核构建而异；即使编入，没有 /dev/kvm 也不能当作硬件加速可用；Gunyah 兼容性另项研究。']
     ]],
     ['网络与连接', [
-      ['BBR + FQ', '可切换', 'runtime', 'TCP 拥塞控制和默认队列。关闭写回 cubic / pfifo_fast；已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
+      ['BBR + FQ', '可切换 · V3/V1 互斥', 'runtime', '默认 BBRv3 + FQ；可在 BBRv3 与 BBRv1 间切换（同一时间只启用一个），关闭写回 cubic / pfifo_fast。已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
       ['FQ-CoDel', '已内建', 'compiled', '公平队列加 CoDel 排队管理，用于降低拥塞延迟；不在模块中提供一键切换，是否启用看系统或手动 tc 配置。'],
       ['WireGuard / TUN', '已内建', 'compiled', '内核 WireGuard 和 TUN 设备，只有创建隧道或虚拟网卡时才参与；Android 官方客户端通常走用户态实现。'],
       ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。']
@@ -62,7 +62,7 @@
       ['命名空间 / VETH / Bridge', '已内建', 'compiled', 'PID、用户、网络等隔离和虚拟网络，容器运行时按需使用；本模块不全局关闭。'],
       ['BINFMT_MISC', '已内建', 'compiled', '注册跨架构解释器，让 ARM64 内核运行其他架构程序；仍需用户态 QEMU、Box64 等解释器。'],
       ['NTSYNC 设备节点', '可切换 · 默认关闭', 'manager', '为 Wine / Proton 的 NTSYNC 后端创建或删除 /dev/ntsync。驱动仍在内核中，SELinux 仍可能阻止应用访问。'],
-      ['KVM', '已编译 · 当前不可用', 'absent', '内核含 CONFIG_KVM，但没有可用 /dev/kvm；不能据此判断 QEMU 硬件加速已就绪。']
+      ['KVM', '按构建 · 需 /dev/kvm', 'absent', '内核含 CONFIG_KVM 时也只代表编译支持；没有可用 /dev/kvm 时不能判断 QEMU 硬件加速已就绪。']
     ]],
     ['USB、音频与外设', [
       ['USB Gadget', '已内建', 'compiled', '手机作为 USB 摄像头、键鼠、镜像盘、MIDI、音频或 USB 网络设备；还需要 Android USB 服务或 gadget 配置启用对应功能。'],
@@ -188,7 +188,7 @@
         text = 'Bridge v1 · 已响应\n可运行任务 ' + b.RUNNABLE + ' · 上下文切换 ' + b.SWITCHES + '\n换入 / 换出页 ' + b.SWAP_IN + ' / ' + b.SWAP_OUT + '\n主缺页 ' + b.MAJOR_FAULTS + ' · OOM ' + b.OOM_EVENTS + '\n直接回收 + kswapd 页数 ' + b.RECLAIMED;
       } else text = text.trimEnd().split('\n').slice(0,-1).join('\n');
     } catch (err) {
-      text = action === 'bridge' ? 'Bridge 未确认 · 旧内核、配对不符或权限不足' : '采样不可用 · 检查进程及读取权限';
+      text = action === 'bridge' ? 'Bridge 不可用 · /proc/stat 与 /proc/vmstat 不可读' : '采样不可用 · 检查进程及读取权限';
     }
     setText(key, action + ' · ' + new Date().toLocaleTimeString() + '\n' + text);
     return text;
@@ -197,7 +197,17 @@
   function loadCapabilities() {
     try { snapshot(readState('snapshot')); }
     catch (err) { snapshot(''); log(err.message); }
-    if (!$('bbrToggle').checked && (config.TCP_CONG_BBR === 'n' || config.NET_SCH_FQ === 'n')) $('bbrToggle').disabled = true;
+    var b3 = config.TCP_CONG_BBR3 === 'y', b1 = config.TCP_CONG_BBR === 'y';
+    var sel = $('bbrVersion');
+    if (sel && sel.options) {
+      Array.prototype.forEach.call(sel.options, function (opt) {
+        opt.disabled = (opt.value === 'bbr3' && !b3) || (opt.value === 'bbr' && !b1);
+      });
+      if (!b3 && sel.value === 'bbr3') sel.value = 'bbr';
+      if (!b1 && sel.value === 'bbr') sel.value = 'bbr3';
+    }
+    if (!$('bbrToggle').checked) sel.value = b3 ? 'bbr3' : 'bbr';
+    if (!$('bbrToggle').checked && ((config.TCP_CONG_BBR === 'n' && config.TCP_CONG_BBR3 === 'n') || config.NET_SCH_FQ === 'n')) $('bbrToggle').disabled = true;
   }
 
   function onOpen(id, read) {
@@ -210,7 +220,7 @@
   function dispatch(input) {
     var cmd = input.trim().toLowerCase();
     try {
-      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · pid 1234 进程句柄 · bridge 内核计数\nstatus 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on/off · ntsync on/off 需确认');
+      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · pid 1234 进程句柄 · bridge 内核计数\nstatus 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on [v3|v1] / off · ntsync on/off 需确认');
       if (['usage','who','bridge'].includes(cmd) || /^pid [1-9][0-9]{0,6}$/.test(cmd)) return log(cmd + '\n' + evidence(cmd));
       if (cmd === 'clear') { historyLines = []; $('history').textContent = ''; return; }
       if (cmd === 'stop') return stop();
@@ -229,8 +239,14 @@
         var k = config[key[1]] ? key[1] : key[1].toUpperCase();
         return log('CONFIG_' + k + ' = ' + (config[k] || '未知，请刷新配置'));
       }
-      var change = cmd.match(/^(bbr|ntsync) (on|off)$/);
-      if (change) return toggle(change[1], change[2] === 'on');
+      var change = cmd.match(/^(bbr|ntsync) (on|off)(?: (bbr3|bbr|v3|v1|auto))?$/);
+      if (change) {
+        if (change[1] === 'bbr' && change[2] === 'on') {
+          var ver = change[3] === 'v3' ? 'bbr3' : change[3] === 'v1' ? 'bbr' : (change[3] || $('bbrVersion').value || 'bbr3');
+          $('bbrVersion').value = ver;
+        }
+        return toggle(change[1], change[2] === 'on');
+      }
       log('不支持此指令，请输入 help');
     } catch (err) { log(err.message); }
   }
@@ -318,7 +334,7 @@
     setText('guideCount', '共 ' + count + ' 项 · 默认折叠，展开不读取内核');
   }
 
-  var savedBBR = false, savedNtsync = false;
+  var savedBBR = false, savedBBRVersion = 'bbr3', savedNtsync = false;
   var savedReclaim = false, savedLruSort = false;
   var memorySwitches = {
     reclaim: {id: 'reclaimToggle', command: 'damon_reclaim', key: 'DAMON_RECLAIM', label: 'DAMON 主动回收', on: '开启 DAMON 主动回收', off: '关闭 DAMON 主动回收'},
@@ -348,7 +364,15 @@
     setText('mglruNow', state.MGLRU || '未读取到');
     setText('reclaimNow', memoryState(state.DAMON_RECLAIM_NOW));
     setText('lruSortNow', memoryState(state.DAMON_LRU_SORT_NOW));
-    $('bbrToggle').checked = savedBBR = state.BBR_SETTING === 'on';
+    var version = state.TCP_CONGESTION === 'bbr3' ? 'bbr3' : state.TCP_CONGESTION === 'bbr' ? 'bbr' : (state.BBR_VERSION === 'bbr' ? 'bbr' : 'bbr3');
+    var avail = state.TCP_AVAILABLE || '';
+    if (avail) {
+      if (version === 'bbr3' && avail.indexOf('bbr3') < 0) version = 'bbr';
+      if (version === 'bbr' && avail.indexOf('bbr') < 0) version = 'bbr3';
+    }
+    $('bbrVersion').value = savedBBRVersion = version;
+    var actualBBR = (state.TCP_CONGESTION === 'bbr3' || state.TCP_CONGESTION === 'bbr') && state.DEFAULT_QDISC === 'fq';
+    $('bbrToggle').checked = savedBBR = actualBBR;
     $('ntsyncToggle').checked = savedNtsync = state.NTSYNC_SETTING === 'on';
     $('reclaimToggle').checked = savedReclaim = state.DAMON_RECLAIM_SETTING === 'on';
     $('lruSortToggle').checked = savedLruSort = state.DAMON_LRU_SORT_SETTING === 'on';
@@ -367,7 +391,8 @@
       var state = known || parseStatus(readState('status'));
       applyStatus(state);
       $('ntsyncToggle').disabled = state.NTSYNC_SETTING !== 'on' && state.NTSYNC_DRIVER !== 'yes';
-      $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (config.TCP_CONG_BBR === 'n' || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC);
+      var noBBR = config.TCP_CONG_BBR === 'n' && config.TCP_CONG_BBR3 === 'n';
+      $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (noBBR || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC);
       Object.keys(memorySwitches).forEach(function (kind) {
         var meta = memorySwitches[kind];
         var now = state[meta.key + '_NOW'];
@@ -381,40 +406,77 @@
     }
   }
 
+  function applyBBR(enabled, version) {
+    if (busy || unavailable) return log('当前不可操作');
+    busy = true;
+    $('bbrToggle').disabled = true;
+    $('ntsyncToggle').disabled = true;
+    setMemoryDisabled(true);
+    var actual = null;
+    try {
+      var command = CONTROL + ' bbr ' + (enabled ? 'on ' + version : 'off');
+      var output = run(command).trim();
+      var expected = enabled ? 'on' : 'off';
+      if (output !== 'BBR=' + expected) throw new Error(output || '未收到确认');
+      actual = parseStatus(readState('status'));
+      var wantCC = enabled ? version : 'cubic';
+      var ok = actual.TCP_CONGESTION === wantCC && actual.DEFAULT_QDISC === (enabled ? 'fq' : 'pfifo_fast') && actual.BBR_SETTING === expected;
+      if (!ok) throw new Error('回读不一致，请核对当前状态');
+      log('bbr ' + (enabled ? 'on ' + version : 'off') + ' 已回读确认');
+      setText('actionMessage', 'bbr ' + (enabled ? version + ' / fq' : 'off') + ' 已确认');
+      toast(enabled ? (version === 'bbr3' ? 'BBRv3 / FQ 已开启' : 'BBRv1 / FQ 已开启') : 'BBR/FQ 已关闭');
+    } catch (error) {
+      log('bbr ' + (enabled ? 'on ' + version : 'off') + ' 未确认：' + error.message);
+      setText('actionMessage', '操作失败：' + error.message);
+      toast('操作失败，请查看页面提示');
+    } finally {
+      busy = false;
+      refresh(actual || undefined);
+    }
+  }
+
   function toggle(kind, enabled) {
     if (busy || unavailable || $(kind + 'Toggle').disabled) return log('当前不可操作');
-    var prior = kind === 'bbr' ? savedBBR : savedNtsync;
-    var label = kind + (enabled ? ' on' : ' off');
-    var effect = kind === 'bbr' ? (enabled ? '切换为 bbr / fq' : '设为 cubic / pfifo_fast') : (enabled ? '创建或调整 /dev/ntsync，权限 0666' : '移除模块创建的节点');
+    if (kind === 'bbr') {
+      var version = $('bbrVersion').value || 'bbr3';
+      var prior = savedBBR;
+      var effect = enabled ? '切换为 ' + version + ' / fq' : '设为 cubic / pfifo_fast';
+      if (!window.confirm(effect + '，并保存开机设置？')) {
+        $('bbrToggle').checked = prior;
+        log('bbr ' + (enabled ? 'on' : 'off') + ' 已取消'); return;
+      }
+      return applyBBR(enabled, version);
+    }
+    var prior = savedNtsync;
+    var label = 'ntsync ' + (enabled ? 'on' : 'off');
+    var effect = enabled ? '创建或调整 /dev/ntsync，权限 0666' : '移除模块创建的节点';
     if (!window.confirm(effect + '，并保存开机设置？')) {
-      $(kind + 'Toggle').checked = prior;
+      $('ntsyncToggle').checked = prior;
       log(label + ' 已取消'); return;
     }
     busy = true;
     $('bbrToggle').disabled = true;
     $('ntsyncToggle').disabled = true;
     setMemoryDisabled(true);
+    var actual = null;
     try {
-      var command = CONTROL + ' ' + kind + ' ' + (enabled ? 'on' : 'off');
+      var command = CONTROL + ' ntsync ' + (enabled ? 'on' : 'off');
       var output = run(command).trim();
       var expected = enabled ? 'on' : 'off';
-      if (output !== kind.toUpperCase() + '=' + expected) throw new Error(output || '未收到确认');
-      var actual = parseStatus(readState('status'));
-      var ok = kind === 'bbr' ? actual.TCP_CONGESTION === (enabled ? 'bbr' : 'cubic') && actual.DEFAULT_QDISC === (enabled ? 'fq' : 'pfifo_fast') : actual.NTSYNC_NODE === (enabled ? 'yes' : 'no');
-      if (!ok || actual[kind.toUpperCase() + '_SETTING'] !== expected) throw new Error('回读不一致，请核对当前状态');
+      if (output !== 'NTSYNC=' + expected) throw new Error(output || '未收到确认');
+      actual = parseStatus(readState('status'));
+      var ok = actual.NTSYNC_NODE === (enabled ? 'yes' : 'no') && actual.NTSYNC_SETTING === expected;
+      if (!ok) throw new Error('回读不一致，请核对当前状态');
       log(label + ' 已回读确认');
       setText('actionMessage', label + ' 已确认');
-      toast(kind === 'bbr' ? (enabled ? 'BBR/FQ 已开启' : 'BBR/FQ 已关闭') :
-                           (enabled ? 'NTSYNC 节点已创建' : 'NTSYNC 节点已关闭'));
+      toast(enabled ? 'NTSYNC 节点已创建' : 'NTSYNC 节点已关闭');
     } catch (error) {
       log(label + ' 未确认：' + error.message);
       setText('actionMessage', '操作失败：' + error.message);
       toast('操作失败，请查看页面提示');
     } finally {
-      $('bbrToggle').disabled = false;
-      $('ntsyncToggle').disabled = false;
       busy = false;
-      refresh(actual);
+      refresh(actual || undefined);
     }
   }
 
@@ -480,6 +542,22 @@
     $('refreshButton').addEventListener('click', function () { refresh(); });
     $('bbrToggle').addEventListener('change', function (event) {
       toggle('bbr', event.target.checked);
+    });
+    $('bbrVersion').addEventListener('change', function (event) {
+      var version = event.target.value;
+      if (busy || unavailable) return;
+      var prior = savedBBRVersion;
+      if (!$('bbrToggle').checked) {
+        savedBBRVersion = version;
+        log('已选择 ' + version + '，开启 BBR+FQ 时生效');
+        return;
+      }
+      if (!window.confirm('切换 BBR 版本为 ' + version + ' / fq，并保存开机设置？')) {
+        event.target.value = prior;
+        return;
+      }
+      savedBBRVersion = version;
+      applyBBR(true, version);
     });
     $('ntsyncToggle').addEventListener('change', function (event) {
       toggle('ntsync', event.target.checked);

@@ -11,8 +11,21 @@ get_conf() {
 [ -f "$CONF" ] || exit 0
 
 if [ "$(get_conf BBR)" = "on" ]; then
-    echo bbr > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
+    ver="$(get_conf BBR_VERSION)"
+    avail="$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+    case "$ver" in
+        bbr|bbr3) ;;
+        *) case " $avail " in *" bbr3 "*) ver=bbr3 ;; *) ver=bbr ;; esac ;;
+    esac
+    case " $avail " in
+        *" $ver "*) ;;
+        *) ver=bbr ;;
+    esac
+    echo "$ver" > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
     echo fq > /proc/sys/net/core/default_qdisc 2>/dev/null || true
+elif [ "$(get_conf BBR)" = "off" ]; then
+    echo cubic > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
+    echo pfifo_fast > /proc/sys/net/core/default_qdisc 2>/dev/null || true
 fi
 
 if [ "$(get_conf NTSYNC)" = "on" ]; then
