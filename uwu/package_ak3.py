@@ -18,7 +18,7 @@ def sha(path):
 def anykernel(version, image_sha):
     return f'''#!/bin/bash
 # Ace 6 (PLQ110 / ktm / OP6113L1 / SM8750) — uwuAOSP 6.6.142 FinaSU compat build
-# Kernel: uwu 6.6.142 + FinaSU 2.2.2 + SUSFS 2.4.0 Inline + R2 features
+# Kernel: uwu 6.6.142 + FinaSU 2.2.2 + SUSFS 2.4.0 Inline + R2 features + BBRv3 default
 # HMBIRD v2: compatibility exports for sched-walt.ko only; HMBIRD scheduler is NOT included.
 # Boot-only: replaces the current slot boot kernel, preserves ramdisk and all other partitions.
 
@@ -62,6 +62,7 @@ ui_print "[i] Kernel : uwu 6.6.142-android15-8-4k-uwu"
 ui_print "[i] Root   : FinaSU 2.2.2 (UAPI 7, built-in)"
 ui_print "[i] SUSFS  : 2.4.0, all features, Inline"
 ui_print "[i] Features: Droidspaces/NTSYNC/NTFS3/SquashFS/USER_NS/netfilter"
+ui_print "[i] Network : BBRv3 + FQ default (BBRv1 kept)"
 ui_print "[i] HMBIRD : compat exports only (scheduler not included)"
 ui_print "[i] Target : current active boot slot only"
 ui_print "[i] Other  : init_boot / vendor_boot / vendor_dlkm / dtbo / vbmeta unchanged"
@@ -139,6 +140,9 @@ FINASU_REF=28f435b1557d367438de92de08548660332f9ad0
 KSU_VERSION=33467
 KSU_UAPI=7
 SUSFS_VERSION=v2.4.0
+BBR3=1
+BBR3_DEFAULT=1
+FQ_DEFAULT=1
 HMBIRD=compat-exports-only
 HMBIRD_V2_SCHEDULER=0
 R2_FEATURES=Droidspaces,NTSYNC,NTFS3,SQUASHFS,USER_NS,TMPFS,NETFILTER_RECENT,NETFILTER_LOG
