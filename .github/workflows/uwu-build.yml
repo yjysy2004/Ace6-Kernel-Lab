@@ -12,7 +12,7 @@ permissions:
   contents: read
 concurrency:
   group: ace6-uwu-build-${{ github.ref }}-${{ inputs.config }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 env:
   UWU_REPO: s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu
   UWU_COMMIT: 88c86f873ff6e13cc7cac96898db9e9ceefff4d5
@@ -106,6 +106,22 @@ jobs:
           p.write_text(s.replace(old, 'static const char *key_pass;\n', 1))
           PY
           grep -n 'key_pass' "$SRC/kernel/certs/extract-cert.c" | head
+          # uwu 快照的 ReSukiSU 是复制源码，不是 git 子模块；Kbuild 的 git 检查
+          # 不适用于该快照。基线构建先绕过；后续换 FinaSU 后这段会移除。
+          python3 - <<'PY'
+          from pathlib import Path
+          import os
+          p = Path(os.environ['SRC']) / 'ReSukiSU/kernel/Kbuild'
+          s = p.read_text()
+          old_git = 'LOCAL_GIT_EXISTS := $(shell test -e $(KSU_SRC)/../.git && echo 1 || echo 0)'
+          assert old_git in s, 'ReSukiSU Kbuild layout changed'
+          s = s.replace(old_git, 'LOCAL_GIT_EXISTS := 1', 1)
+          old_ver = 'KSU_LOCAL_VERSION := $(shell cd $(KSU_SRC); $(GIT_BIN) rev-list --count HEAD)'
+          assert old_ver in s, 'ReSukiSU version command changed'
+          s = s.replace(old_ver, 'KSU_LOCAL_VERSION := $(shell cd $(KSU_SRC); $(GIT_BIN) rev-list --count HEAD 2>/dev/null || echo 0)', 1)
+          p.write_text(s)
+          PY
+          grep -n -E 'LOCAL_GIT_EXISTS|KSU_LOCAL_VERSION' "$SRC/ReSukiSU/kernel/Kbuild" | head
 
       - name: Configure kernel
         run: |
