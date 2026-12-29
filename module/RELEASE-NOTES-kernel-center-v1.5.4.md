@@ -14,4 +14,4 @@
 ## 验证
 
 - `node module/test-console.js`、`python3 -B module/validate.py`、`module/build.py` 和 ZIP 校验。
-- 发布模拟通过后才发正式。
+- 发布模拟已通过：run `52501092303`（`REHEARSAL_OK`）；随后发正式。
