@@ -28,7 +28,7 @@ if [[ " $features " == *' finasu '* ]]; then
   FINASU_BRANCH="${MANAGER_NAME}-${BRAND_PREFIX}-${PROFILE}-4k"
 fi
 export ACE6_BTF_DEDUP="$HERE/btf_dedup.py"
-patches=(fengchi-ace6 hmbird-idle zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout btf-dedup)
+patches=(fengchi-ace6 hmbird-idle zone-mark ack-exports ack-io-locks ack-memory ack-task-data plq110-task-layout btf-dedup bbrv3)
 for feature in $features; do
   case $feature in droidspaces|ntsync) patches+=("$feature");; esac
 done
@@ -134,6 +134,7 @@ python3 "$HERE/gki_policy.py" prepare "$OUT"
 if [[ ! -e $OUT/.config ]]; then
   cp "$HERE/stock.config" "$OUT/.config"
   python3 "$HERE/features.py" apply "$PROFILE" "$OUT/.config"
+  [[ -f "$HERE/bbrv3.config" ]] && cat "$HERE/bbrv3.config" >> "$OUT/.config"
   "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION "$STOCK_LOCALVERSION" \
     --set-str SYSTEM_TRUSTED_KEYS plq110-stock.pem
   cut -f1 "$HERE/stock-exports.tsv" > "$OUT/abi_symbollist.raw"
