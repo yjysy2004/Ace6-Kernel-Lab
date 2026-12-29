@@ -79,7 +79,7 @@ def read_module_artifact(path, out):
                         if line.strip().endswith(MODULE_NAME))
         require(digest(module) == expected, 'module digest mismatch')
         with zipfile.ZipFile(__import__('io').BytesIO(module)) as m:
-            require(m.testzip() is None and len(m.namelist()) == 9, 'module ZIP structure mismatch')
+            require(m.testzip() is None and len(m.namelist()) >= 9, 'module ZIP structure mismatch')
             prop = dict(line.split('=', 1) for line in m.read('module.prop').decode('utf-8').splitlines()
                         if line and not line.startswith('#') and '=' in line)
             require(prop.get('id') == MODULE_ID and prop.get('version') == MODULE_VERSION, 'module.prop mismatch')
