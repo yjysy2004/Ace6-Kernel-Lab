@@ -69,6 +69,7 @@
         <div><span>KSM</span><strong id="ksmNow">—</strong></div>
         <div><span>ZSWAP</span><strong id="zswapNow">—</strong></div>
         <div><span>MPTCP</span><strong id="mptcpNow">—</strong></div>
+        <div><span>CAKE 默认队列</span><strong id="cakeNow">—</strong></div>
       </div>
     </section>
 
@@ -87,6 +88,16 @@
         </div>
         <label class="switch" aria-label="BBR 和 FQ 开关">
           <input id="bbrToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>CAKE 默认队列</strong>
+          <p>把默认队列设为 cake（对之后新建的网络接口生效），关闭恢复 fq / pfifo_fast。与 BBR+FQ 共用默认队列槽位：先关 BBR+FQ 再开 CAKE；已建立的接口不会自动换队列。</p>
+        </div>
+        <label class="switch" aria-label="CAKE 默认队列开关">
+          <input id="cakeToggle" type="checkbox">
           <span class="slider"></span>
         </label>
       </div>

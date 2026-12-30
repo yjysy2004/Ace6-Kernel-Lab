@@ -28,6 +28,10 @@ elif [ "$(get_conf BBR)" = "off" ]; then
     echo pfifo_fast > /proc/sys/net/core/default_qdisc 2>/dev/null || true
 fi
 
+if [ "$(get_conf CAKE)" = "on" ]; then
+    echo cake > /proc/sys/net/core/default_qdisc 2>/dev/null || true
+fi
+
 if [ "$(get_conf NTSYNC)" = "on" ]; then
     minor=$(awk '$2 == "ntsync" {print $1; exit}' /proc/misc 2>/dev/null)
     if [ -n "$minor" ] && [ ! -c /dev/ntsync ]; then
