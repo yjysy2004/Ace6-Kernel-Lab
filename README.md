@@ -100,7 +100,7 @@ R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早
 
 ## 2026-12-30 新增内核选项与 ABI 排除项
 
-已编入（内建 `=y`，随 boot-only AK3 一起生效）：NFS_FS、ISO9660_FS、UDF_FS、BTRFS_FS、XFS_FS、BLK_DEV_NBD、NET_SCH_CAKE、MACVLAN、VXLAN、VHOST_NET、VIRTIO_NET、CGROUP_PIDS、SECURITY_LANDLOCK、BLK_CGROUP_IOLATENCY、USB_SERIAL（内建）+ FTDI_SIO/CH341/CP210X/PL2303、USB_ACM、USBIP_CORE/USBIP_VHCI_HCD/USBIP_HOST；详见 `uwu/roadmap.config`。
+已编入（内建 `=y`，随 boot-only AK3 一起生效）：NFS_FS、ISO9660_FS、UDF_FS、BTRFS_FS、XFS_FS、BLK_DEV_NBD、NET_SCH_CAKE、MACVLAN、VXLAN、VHOST_NET、VIRTIO_NET、SECURITY_LANDLOCK、BLK_CGROUP_IOLATENCY、USB_SERIAL（内建）+ FTDI_SIO/CH341/CP210X/PL2303、USB_ACM、USBIP_CORE/USBIP_VHCI_HCD/USBIP_HOST；详见 `uwu/roadmap.config`。
 
 **NF_TABLES（nftables，inet/ipv4/ipv6）与 IPVLAN（L2/L3）通过 ABI 布局保护保留：**
 - `NF_TABLES`：`struct net` 的 `nft` 字段从原位置后移到结构末尾（既有字段偏移全部不变），并在 `__GENKSYMS__` 视角隐藏，使 MODVERSIONS CRC 与原厂一致；`sk_buff.nf_trace` 原厂本来就有（`CONFIG_NETFILTER_XT_TARGET_TRACE=y`），nftrace 可用。补丁见 `baseline/fix_abi_layout.py`。
@@ -108,5 +108,6 @@ R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早
 - 验证：开启 `FANOTIFY + NF_TABLES + IPVLAN`（KSM/ZSWAP/MPTCP 关闭）时 vendor ABI 为 3196 匹配 / 1675 不匹配；三者都会改公共结构（`fsnotify_group`+`ucounts` / `struct net` / `net_device`+`netns_ipv4`），所以前两者（FANOTIFY 与未打补丁的 NF_TABLES/IPVLAN）不能直接留在当前构建里。
 
 **保持关闭（ABI 原因）：**
+- `CGROUP_PIDS`：会给 `CGROUP_SUBSYS_COUNT` 加一个控制器，使 `struct css_set` / `struct cgroup` 内数组变长，实测与其余新配置一起会令 vendor ABI 大面积不匹配；容器场景用现有 cgroup 控制器即可，故不编入。
 - `FANOTIFY`：`struct fsnotify_group` 私有数据 union 撑大 + `ucount_type` 枚举加项（`ucounts` 数组变长），影响面大；手机基本用不到，直接不编入。
 - `KSM`：给 `struct mm_struct` 加 3 个字段；`ZSWAP`：给 `struct mem_cgroup` 加 `zswap_max` 与 objcg 记账；`MPTCP`：给 `struct proto` 加 `forward_alloc_get` 指针。三项同时开启时 vendor ABI 从 **4871/0** 退化为 **1727 匹配 / 3144 不匹配**，原厂 991 个 vendor 模块会因 CRC 不符加载失败，R2 的 9116 项门禁也会失败，故不编入。替代：ZSWAP ↔ ZRAM+ZRAM writeback+hybridswap；KSM ↔ ZRAM/MGLRU/Scene 增强 LMK；MPTCP 手机无场景。
