@@ -237,7 +237,7 @@
   function dispatch(input) {
     var cmd = input.trim().toLowerCase();
     try {
-      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · modules 模块依赖 · mounts 挂载归因 · bpf pinned 条目 · perapp 应用占用\npid 1234 进程句柄 · bridge 内核计数 · status 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on [v3|v1] / off · ntsync on/off 需确认');
+      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · modules 模块依赖 · mounts 挂载归因 · bpf BPF/BTF 条目 · perapp 应用占用\npid 1234 进程句柄 · bridge 内核计数 · status 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on [v3|v1] / off · ntsync on/off 需确认');
       if (['usage','who','bridge','modules','mounts','bpf','perapp'].includes(cmd) || /^pid [1-9][0-9]{0,6}$/.test(cmd)) return log(cmd + '\n' + evidence(cmd));
       if (cmd === 'clear') { historyLines = []; $('history').textContent = ''; return; }
       if (cmd === 'stop') return stop();

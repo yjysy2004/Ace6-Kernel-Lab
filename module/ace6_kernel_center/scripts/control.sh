@@ -197,6 +197,42 @@ mounts_report() {
 }
 
 bpf_report() {
+    if [ -r /sys/kernel/btf/vmlinux ]; then
+        sz=$(stat -c %s /sys/kernel/btf/vmlinux 2>/dev/null || echo '?')
+        hex=$(od -An -tx1 -N4 /sys/kernel/btf/vmlinux 2>/dev/null | tr -d ' \n')
+        case "$hex" in
+            9feb*)
+                rest=${hex#9feb}
+                ver=$((0x${rest%??}))
+                printf 'BTF：/sys/kernel/btf/vmlinux 可读 · %s 字节 · 魔数 0xeb9f · 版本 %d\n' "$sz" "$ver";;
+            *) printf 'BTF：/sys/kernel/btf/vmlinux 可读 · %s 字节 · 魔数头 %s（非 0xeb9f）\n' "$sz" "${hex:-?}";;
+        esac
+    else
+        echo 'BTF：/sys/kernel/btf/vmlinux 不可读'
+    fi
+    if [ -d /sys/kernel/btf ]; then
+        n=0; names=''
+        for f in /sys/kernel/btf/*; do
+            [ -e "$f" ] || continue
+            bn=${f##*/}
+            [ "$bn" = vmlinux ] && continue
+            n=$((n+1))
+            [ "$n" -le 8 ] && names="$names $bn"
+        done
+        printf 'BTF 模块条目：%s 个%s\n' "$n" "${names:+（前 8：$names）}"
+    fi
+    if [ -r /sys/kernel/security/lsm ]; then
+        lsm=$(cat /sys/kernel/security/lsm 2>/dev/null)
+        case ",$lsm," in
+            *,bpf,*) echo "活动 LSM：$lsm（含 bpf）";;
+            *) echo "活动 LSM：$lsm（不含 bpf）";;
+        esac
+    else
+        echo '活动 LSM：/sys/kernel/security/lsm 不可读'
+    fi
+    for f in /proc/sys/kernel/unprivileged_bpf_disabled /proc/sys/kernel/bpf_stats_enabled; do
+        [ -r "$f" ] && printf 'sysctl %s=%s\n' "${f##*/}" "$(cat "$f" 2>/dev/null)"
+    done
     if [ -d /sys/fs/bpf ]; then
         n=0
         for p in /sys/fs/bpf/*; do
@@ -209,9 +245,9 @@ bpf_report() {
         echo 'bpffs 未挂载（/sys/fs/bpf 不存在）'
     fi
     if command -v bpftool >/dev/null 2>&1; then
-        echo 'bpftool 可用；本模块只读 pinned 条目，不调用 bpftool。'
+        echo 'bpftool 可用；本模块只读 BTF/pinned 条目，不调用 bpftool。'
     else
-        echo '无 bpftool；未 pinned 的 BPF 程序无法列出，pinned 条目也不保证仍在用。'
+        echo '无 bpftool；未 pinned 的运行中 BPF 程序/映射无法用纯 shell 枚举（需 bpf() 或 bpftool）。'
     fi
     printf 'REPORT_END=yes\n'
 }
