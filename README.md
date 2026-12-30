@@ -36,7 +36,7 @@ PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 内核包 + �
 
 [`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块；**与内核在同一个 Release 页发布，但分开安装**：内核 AnyKernel3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何包含 `module.prop` 的 ZIP，内嵌会被判成模块 ZIP）。R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具）；刷完内核重启后，在 FinaSU 管理器 → 模块 安装 `Ace6-Kernel-Center-v2.2.4.zip`（及同页 ChargeKit ZIP），再重启。不改系统分区。
 
-- **可切换开关**：BBR+FQ（V3/V1）、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 主动回收 / 冷热排序；KSM / ZSWAP / MPTCP 开关保留但当前内核未编入（显示未编入/不可用）。
+- **可切换开关**：BBR+FQ（V3/V1）、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 主动回收 / 冷热排序。KSM / ZSWAP / MPTCP 未编入且不提供开关，只在功能说明里标注未编入与原因。
 - **只读说明/无模块开关**：文件系统与存储、nftables + 表达式、IPVLAN(L2/L3)/MACVLAN/VXLAN、vhost/virtio、USB/IP、USB 串口、Landlock 等；guide 58 项 + 模块 README 说明。
 - **自带工具**：`scripts/veth-bridge.sh`（IPVLAN L3S 替代，veth+bridge 容器网络；`up <容器PID>` / `nat on|off` / `down` / `status`，默认网桥 `br-ace6`）；`bin/nft` + `lib/`（Alpine aarch64 nftables 1.0.9 musl 用户态，见 `NOTICE-nftables.txt`）。
 - 本地校验和打包：

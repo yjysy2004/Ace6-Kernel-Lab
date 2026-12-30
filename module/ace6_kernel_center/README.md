@@ -41,7 +41,7 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
-v2.2.4：移除 KSM/ZSWAP/MPTCP 的无效开关与状态行（未编入项只在 guide 说明），MTCP 等不再有开关；修复状态显示：`/sys/kernel/security/lsm` 不可读时回退到 CONFIG_LSM 并区分活动/默认，Landlock 状态单独显示；MGLRU 掩码显示为“已启用/未启用”；guide 徽标按实际 config 动态更新（DAMON/NTSYNC/KVM/Landlock）；
+v2.2.4：移除 KSM/ZSWAP/MPTCP 的无效开关与状态行（未编入项只在 guide 说明），MPTCP 等不再有开关；修复状态显示：`/sys/kernel/security/lsm` 不可读时回退到 CONFIG_LSM 并区分活动/默认，Landlock 状态单独显示；MGLRU 掩码显示为“已启用/未启用”；guide 徽标按实际 config 动态更新（DAMON/NTSYNC/KVM/Landlock）；
 
 v2.2.3：模块与内核改为同页分开发布（不内嵌 AK3，避开 FinaSU 对 `module.prop` 的校验）；说明/WebUI 提示同步；
 
