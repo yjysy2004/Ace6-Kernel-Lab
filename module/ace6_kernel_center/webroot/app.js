@@ -41,8 +41,8 @@
       ['DAMON_PADDR', 'R2 构建编入', 'compiled', '物理地址访问监测基础，为主动回收和冷热排序提供数据；默认不启动采样。是否编入以实际 config 为准。'],
       ['DAMON_RECLAIM', '可切换 · 默认关闭', 'manager', '按内存压力水位和 CPU 时间预算主动回收冷页，可与 MGLRU 对照；默认关闭，控制台可开启并保存开机设置。'],
       ['DAMON_LRU_SORT', '可切换 · 默认关闭', 'manager', '按冷热访问给 LRU 排序，优先保护频繁访问的页；默认关闭，开启前先做对照测试。'],
-      ['KSM', '未编入 · ABI 限制', 'absent', '合并内容相同的匿名页。R2 与 uwu 均未编入：启用 KSM 会给 struct mm_struct 加 3 个字段，导致原厂 991 个 vendor 模块的大量符号 CRC 不匹配；模块里的 KSM 开关会显示未编入/不可用。'],
-      ['ZSWAP', '未编入 · ABI 限制', 'absent', '交换路径前端的压缩缓存。R2 与 uwu 均未编入：启用 ZSWAP 会给 struct mem_cgroup 加 zswap_max 字段并改变原厂导出 CRC；现有 ZRAM、ZRAM writeback 和厂商 hybridswap 保持原样。']
+      ['KSM', '未编入 · ABI 限制', 'absent', '合并内容相同的匿名页。R2 与 uwu 均未编入：启用 KSM 会给 struct mm_struct 加 3 个字段，导致原厂 991 个 vendor 模块的大量符号 CRC 不匹配；当前构建不编入，模块也不提供开关，仅在此说明。'],
+      ['ZSWAP', '未编入 · ABI 限制', 'absent', '交换路径前端的压缩缓存。R2 与 uwu 均未编入：启用 ZSWAP 会给 struct mem_cgroup 加 zswap_max 字段并改变原厂导出 CRC；现有 ZRAM、ZRAM writeback 和厂商 hybridswap 保持原样；模块不提供开关，仅在此说明。']
     ]],
     ['性能诊断', [
       ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
@@ -61,7 +61,7 @@
       ['MACVLAN / VXLAN', '已编入', 'compiled', 'MACVLAN 虚拟网卡与 VXLAN 隧道；用 ip link 创建，无模块开关。'],
       ['vhost-net / virtio-net', '已编入', 'compiled', '虚拟化网络后端/前端支持；供虚拟机或容器工具使用，无模块开关。'],
       ['USB/IP', '已编入', 'compiled', 'USB/IP core/vhci/host 已编入；用 usbip 工具导出/连接 USB 设备，无模块开关。'],
-      ['MPTCP', '未编入 · ABI 限制', 'absent', '多路径 TCP，把一条连接分散到多条路径。当前构建为保持原厂模块 ABI 未编入（会改 struct proto）；若以后编入，可在「可切换选项」开关。'],
+      ['MPTCP', '未编入 · ABI 限制', 'absent', '多路径 TCP，把一条连接分散到多条路径。当前构建为保持原厂模块 ABI 未编入（会改 struct proto）；模块不提供开关，仅在此说明。'],
       ['WireGuard / TUN', '已内建', 'compiled', '内核 WireGuard 和 TUN 设备，只有创建隧道或虚拟网卡时才参与；Android 官方客户端通常走用户态实现。'],
       ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。']
     ]],
@@ -128,9 +128,17 @@
     setText('health', '运行秒数：' + (data.UPTIME_SEC || '未知') + '\n可用内存 MiB：' + (data.MEMAVAILABLE || '未知') +
       '\n交换空间剩余 / 总量 MiB：' + (data.SWAPFREE || '?') + ' / ' + (data.SWAPTOTAL || '?') +
       '\n内存压力 some (%)：' + (data.PRESSURE || '未知') + '\nOOM 终止计数：' + (data.OOM_KILLS || '未知'));
-    var lsm = data.ACTIVE_LSM;
-    setText('evidence', 'BPF LSM：' + (!lsm ? '运行状态未知' : lsm.split(',').includes('bpf') ? '已激活' : '未列入活动列表') +
-      '\n活动 LSM：' + (lsm || '未知') + '\nBTF：' + (Number(data.BTF_BYTES) > 0 ? data.BTF_BYTES + ' 字节可见' : '未知') +
+    var activeLsm = data.ACTIVE_LSM || '';
+    var defaultLsm = config.LSM ? String(config.LSM).replace(/^"|"$/g, '') : '';
+    var lsm = activeLsm || defaultLsm;
+    var lsmList = lsm ? lsm.split(',').map(function (x) { return x.trim(); }) : [];
+    var bpfs = lsmList.indexOf('bpf') >= 0;
+    var landlock = lsmList.indexOf('landlock') >= 0;
+    setText('evidence',
+      'BPF LSM：' + (!lsm ? '运行状态未知' : bpfs ? (activeLsm ? '已激活' : '配置包含 bpf（活动列表未读取）') : (activeLsm ? '未列入活动列表' : '配置未包含 bpf')) +
+      '\nLandlock：' + (activeLsm ? (landlock ? '已激活' : '未列入活动列表') : (config.SECURITY_LANDLOCK === 'y' ? '配置已编入（活动列表未读取）' : '未编入')) +
+      '\n' + (activeLsm ? '活动 LSM：' : '默认 LSM（CONFIG_LSM，活动列表未读取）：') + (lsm || '未知') +
+      '\nBTF：' + (Number(data.BTF_BYTES) > 0 ? data.BTF_BYTES + ' 字节可见' : '未知') +
       '\n可用 TCP 算法：' + (data.TCP_AVAILABLE || '未知'));
     setText('drivers', '已注册文件系统：' + (data.FILESYSTEMS || '未知') + '。已加载模块 ' + (data.LOADED_COUNT || '?') + ' 个（仅列前 80）：' + (data.LOADED || '未读到记录'));
     limit = 80;
@@ -335,7 +343,7 @@
   var guideCfg = {
     '风驰 HMBIRD': ['HMBIRD_SCHED'],
     'MGLRU': ['LRU_GEN'], 'ZRAM': ['ZRAM'], 'PSI': ['PSI'],
-    'KSM': ['KSM'], 'ZSWAP': ['ZSWAP'],
+    'KSM': ['KSM'], 'ZSWAP': ['ZSWAP'], 'DAMON_RECLAIM': ['DAMON_RECLAIM'], 'DAMON_LRU_SORT': ['DAMON_LRU_SORT'], 'DAMON_PADDR': ['DAMON_PADDR'], 'NTSYNC 设备节点': ['NTSYNC'],
     'OSNoise': ['OSNOISE_TRACER'], 'Timerlat': ['TIMERLAT_TRACER'],
     'FQ-CoDel': ['NET_SCH_FQ_CODEL'],
     'WireGuard / TUN': ['WIREGUARD', 'TUN'],
@@ -364,14 +372,19 @@
 
   function guideBadge(item) {
     var keys = guideCfg[item[0]];
-    if (!keys || (item[2] !== 'compiled' && item[2] !== 'absent')) return item[1];
+    if (!keys || (item[2] !== 'compiled' && item[2] !== 'absent' && item[2] !== 'manager')) return item[1];
     var vals = keys.map(function (k) { return config[k]; });
     if (vals.every(function (v) { return v === undefined; })) return item[1];
     var y = vals.some(function (v) { return v === 'y'; });
     var m = vals.some(function (v) { return v === 'm'; });
     var allY = vals.every(function (v) { return v === 'y'; });
     var allN = vals.every(function (v) { return v === 'n'; });
-    if (allY) return '已编入';
+    if (item[2] === 'manager') return allN ? '未编入' : item[1];
+    if (allY) {
+      if (item[0] === 'KVM' || item[0] === 'KVM / Gunyah') return '已编入 · 需 /dev/kvm';
+      if (item[0] === 'Landlock LSM') return '已编入 · 激活以实际 LSM 为准';
+      return '已编入';
+    }
     if (allN) return '未编入';
     if (y && m) return '已编入 + 模块';
     if (y) return '部分编入';
@@ -426,9 +439,6 @@
   var memorySwitches = {
     reclaim: {id: 'reclaimToggle', command: 'damon_reclaim', key: 'DAMON_RECLAIM', label: 'DAMON 主动回收', on: '开启 DAMON 主动回收', off: '关闭 DAMON 主动回收'},
     lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'},
-    ksm: {id: 'ksmToggle', command: 'ksm', key: 'KSM', label: 'KSM 页面合并', on: '开启 KSM 页面合并', off: '关闭 KSM 页面合并'},
-    zswap: {id: 'zswapToggle', command: 'zswap', key: 'ZSWAP', label: 'ZSWAP 压缩缓存', on: '开启 ZSWAP 压缩缓存', off: '关闭 ZSWAP 压缩缓存'},
-    mptcp: {id: 'mptcpToggle', command: 'mptcp', key: 'MPTCP', label: 'MPTCP 多路径', on: '开启 MPTCP 多路径', off: '关闭 MPTCP 多路径'},
     cake: {id: 'cakeToggle', command: 'cake', key: 'CAKE', label: 'CAKE 默认队列', on: '把默认队列设为 cake（与 BBR+FQ 互斥）', off: '恢复默认队列 fq/pfifo_fast'}
   };
   function memoryState(value) {
@@ -452,12 +462,10 @@
     setText('ntsyncDriverNow', display(state.NTSYNC_DRIVER, '已注册', '未注册'));
     setText('ntsyncNodeNow', display(state.NTSYNC_NODE, '存在', '不存在'));
     setText('zramNow', state.ZRAM_COMP || '未读取到');
-    setText('mglruNow', state.MGLRU || '未读取到');
+    var mg = state.MGLRU;
+    setText('mglruNow', !mg ? '未读取到' : /^(0x)?0+$/.test(mg) ? '未启用（' + mg + '）' : mg + '（已启用）');
     setText('reclaimNow', memoryState(state.DAMON_RECLAIM_NOW));
     setText('lruSortNow', memoryState(state.DAMON_LRU_SORT_NOW));
-    setText('ksmNow', memoryState(state.KSM_NOW));
-    setText('zswapNow', memoryState(state.ZSWAP_NOW));
-    setText('mptcpNow', memoryState(state.MPTCP_NOW));
     setText('cakeNow', memoryState(state.CAKE_NOW));
     var version = state.TCP_CONGESTION === 'bbr3' ? 'bbr3' : state.TCP_CONGESTION === 'bbr' ? 'bbr' : (state.BBR_VERSION === 'bbr' ? 'bbr' : 'bbr3');
     var avail = state.TCP_AVAILABLE || '';
@@ -680,7 +688,7 @@
     $('lruSortToggle').addEventListener('change', function (event) {
       toggleMemory('lruSort', event.target.checked);
     });
-    ['ksm', 'zswap', 'mptcp', 'cake'].forEach(function (kind) {
+    ['cake'].forEach(function (kind) {
       $(memorySwitches[kind].id).addEventListener('change', function (event) {
         toggleMemory(kind, event.target.checked);
       });

@@ -41,13 +41,15 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
+v2.2.4：移除 KSM/ZSWAP/MPTCP 的无效开关与状态行（未编入项只在 guide 说明），MTCP 等不再有开关；修复状态显示：`/sys/kernel/security/lsm` 不可读时回退到 CONFIG_LSM 并区分活动/默认，Landlock 状态单独显示；MGLRU 掩码显示为“已启用/未启用”；guide 徽标按实际 config 动态更新（DAMON/NTSYNC/KVM/Landlock）；
+
 v2.2.3：模块与内核改为同页分开发布（不内嵌 AK3，避开 FinaSU 对 `module.prop` 的校验）；说明/WebUI 提示同步；
 
 v2.2.2：文档/WebUI 提示同步“内核与模块单包”；自带 veth-bridge.sh 与 nft 1.0.9 说明修正；
 
 v2.2.1：新增 veth+bridge 容器网络现成脚本（IPVLAN L3S 替代）；nftables 常用表达式说明更新；模块自带 nft 1.0.9 用户态（bin/nft + lib/ musl 库）；
 
-v2.2.0：新增 CAKE 默认队列开关；KSM/ZSWAP/MPTCP 开关保留但因 ABI 未编入（显示不可用）；nftables 与 IPVLAN（L2/L3）通过 ABI 布局保护编入；FANOTIFY/CGROUP_PIDS 未编入；功能说明扩充到 57 项；不再单独发模块包（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
+v2.2.0：新增 CAKE 默认队列开关；（历史）KSM/ZSWAP/MPTCP 开关随后在 v2.2.4 移除；nftables 与 IPVLAN（L2/L3）通过 ABI 布局保护编入；FANOTIFY/CGROUP_PIDS 未编入；功能说明扩充到 57 项；不再单独发模块包（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
 
 v2.1.4：功能列表徽标按已读取的 config 动态计算（已编入/未编入/模块化/部分编入，未读到配置时沿用内置说明）；抽出 `beginAction()` 复用 BBR/NTSYNC/DAMON 的禁用与占用流程；`snapshot` 的已加载模块列表改为计数 + 前 80 项；`mounts` 过滤 PID 1 与系统挂载点。
 
@@ -137,7 +139,8 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 
 ## 开关与功能说明（v2.2.0）
 
-- **有模块开关**：BBR+FQ、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 回收/排序；KSM/ZSWAP/MPTCP 开关已保留但当前内核未编入（不可用）。
+- **有模块开关**：BBR+FQ、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 回收/排序。KSM/ZSWAP/MPTCP 未编入且不提供开关，只在说明中标注原因。
+- **状态读取**：`/sys/kernel/security/lsm` 不可读时用 `CONFIG_LSM` 作为默认列表并明确标注“活动列表未读取”；MGLRU 显示“已启用/未启用”；DAMON/NTSYNC/KVM/Landlock 的 guide 徽标按实际 config 更新。
 - **编入但无模块开关**（由 mount / ip / nft / tc / usbip / 插入设备使用）：NFS、CIFS/SMB、Btrfs、XFS、ISO9660、UDF、NBD、io.latency、MACVLAN、IPVLAN（仅 L2/L3）、VXLAN、vhost-net、virtio-net、USB/IP、USB 串口（FTDI/CH341/CP210X/PL2303）、USB ACM、nftables 核心 + inet/ipv4/ipv6、Landlock。
 - **未编入（ABI）**：KSM、ZSWAP、MPTCP、FANOTIFY、CGROUP_PIDS；IPVLAN L3S 关闭；nftables 附加表达式、flow offload、netdev 族、FIB、SYNPROXY 后续补开。
 

@@ -9,9 +9,9 @@ PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 内核包 + �
 - **统一 Release `ace6-v1.0.9`**（预发布）同一页放两种内核与配套模块：
   - `Ace6-R2-daily-root-v1.0.9-AnyKernel3.zip`（R2，FinaSU v2.2.3；原厂导出 9116/9116、驱动依赖 3272/3272）
   - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.0.9-AnyKernel3.zip`（uwu，FinaSU v2.2.3；vendor 导入 4871 匹配 / 0 不匹配）
-  - `Ace6-Kernel-Center-v2.2.3.zip`、`Ace6-ChargeKit-v1.1.19-ace6.30.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
+  - `Ace6-Kernel-Center-v2.2.4.zip`、`Ace6-ChargeKit-v1.1.19-ace6.30.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
 - **内核 AK3 不内嵌模块**：FinaSU 的 AnyKernel3 校验拒绝任何含 `module.prop` 的 ZIP（会报 `module ZIPs are not AnyKernel3 packages`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
-- **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态）；模块版本 v2.2.3。
+- **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态）；模块版本 v2.2.4。
 - **FinaSU v2.2.3**（manager 高级安装选项/自动安全模式/NoMount v2.4.1；内核侧 #128 上游修复，不再需要兼容补丁）随内核内建；UAPI 仍为 7、签名证书沿用原 FolkSU 证书（716 字节 / 2d89…8458）。
 - 正式 Latest 仍是 `r2-daily-root-v1.0.2`（未动）；新包为预发布，**尚未真机验收**，刷前备份 boot。
 - 被取代的预发布（R2 v1.0.4–v1.0.8、uwu v0.3–v0.7）与旧的独立模块 Release 已清理；`r2-daily-root-beta3` 保留作为 AK3 模板。
@@ -32,9 +32,9 @@ PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 内核包 + �
 
 [`baseline/package_beta3.py`](baseline/package_beta3.py) 是一次性 Beta3 发布脚本，锁定了旧 Image、旧 `uname` 串和旧 ZIP 摘要，**不能用于新内核打包**。新版本由统一工作流 `ace6-release.yml` 打包：同一页放 R2 内核、uwu 内核、Kernel Center ZIP、ChargeKit ZIP；内核包固定使用 beta3 模板（校验 SHA-256），不再手工另建锁定模板。
 
-## Ace6 内核功能中心模块（Kernel Center v2.2.3，与内核同页发布）
+## Ace6 内核功能中心模块（Kernel Center v2.2.4，与内核同页发布）
 
-[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块；**与内核在同一个 Release 页发布，但分开安装**：内核 AnyKernel3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何包含 `module.prop` 的 ZIP，内嵌会被判成模块 ZIP）。R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具）；刷完内核重启后，在 FinaSU 管理器 → 模块 安装 `Ace6-Kernel-Center-v2.2.3.zip`（及同页 ChargeKit ZIP），再重启。不改系统分区。
+[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块；**与内核在同一个 Release 页发布，但分开安装**：内核 AnyKernel3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何包含 `module.prop` 的 ZIP，内嵌会被判成模块 ZIP）。R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具）；刷完内核重启后，在 FinaSU 管理器 → 模块 安装 `Ace6-Kernel-Center-v2.2.4.zip`（及同页 ChargeKit ZIP），再重启。不改系统分区。
 
 - **可切换开关**：BBR+FQ（V3/V1）、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 主动回收 / 冷热排序；KSM / ZSWAP / MPTCP 开关保留但当前内核未编入（显示未编入/不可用）。
 - **只读说明/无模块开关**：文件系统与存储、nftables + 表达式、IPVLAN(L2/L3)/MACVLAN/VXLAN、vhost/virtio、USB/IP、USB 串口、Landlock 等；guide 58 项 + 模块 README 说明。
