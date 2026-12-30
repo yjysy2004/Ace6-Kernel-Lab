@@ -97,3 +97,20 @@ R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早
 
 - [uwuAOSP / ReSukiSU 内核对比与后续适配](docs/ace6-kernel-lab/06-uwu-aosp.md)
   记录与 `resukisu_gki_kernel_oneplus_ktm_uwu` 的基线、Root、功能和构建验证差异，以及后续独立适配路线。当前 R2 不因该文档改变；R2 功能基线是后续 uwuAOSP 适配的同步清单。
+
+## 2026-12-30 新增内核选项与 ABI 排除项
+
+已编入（内建 `=y`，随 boot-only AK3 一起生效）：
+- 文件系统/存储：NFS_FS、ISO9660_FS、UDF_FS、BTRFS_FS、XFS_FS、BLK_DEV_NBD
+- 网络：NF_TABLES（inet/ipv4/ipv6）、NET_SCH_CAKE、MACVLAN、IPVLAN、VXLAN、VHOST_NET、VIRTIO_NET
+- 事件/安全/容器：FANOTIFY、CGROUP_PIDS、SECURITY_LANDLOCK、BLK_CGROUP_IOLATENCY
+- USB：USB_SERIAL（内建）+ FTDI_SIO、CH341、CP210X、PL2303、USB_ACM、USBIP_CORE/USBIP_VHCI_HCD/USBIP_HOST
+- 详见 `baseline/roadmap.config`（uwu 分支为 `uwu/roadmap.config`）
+
+**保持关闭（ABI 原因）：**
+- `KSM`：在 `struct mm_struct` 增加 `ksm_merging_pages / ksm_rmap_items / ksm_zero_pages` 三个字段，导致大量导出符号 CRC 变化。
+- `ZSWAP`：在 `struct mem_cgroup` 增加 `zswap_max`（并引入 objcg zswap 记账），改变 memcg 布局。
+- `MPTCP`：在 `struct proto` 增加 `forward_alloc_get` 函数指针，改变协议结构，CRC 影响面广。
+
+实测：uwu 构建同时打开这三项时，vendor 991 个模块的导入符号 ABI 检查从 **4871 匹配 / 0 不匹配** 退化为 **1727 匹配 / 3144 不匹配**。原厂 vendor 模块（Wi-Fi、基带、充电、相机等）会因 CRC 不符拒绝加载，R2 的 9116 项门禁也会失败，因此不编入。
+替代：ZSWAP 可由现有 ZRAM + ZRAM writeback + 厂商 hybridswap 覆盖；KSM 用 ZRAM/MGLRU/Scene 增强 LMK；MPTCP 手机无多路径场景。
