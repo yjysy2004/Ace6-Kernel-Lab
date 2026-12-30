@@ -84,7 +84,7 @@ def build(template_path, image, zip_name, anykernel, readme, buildinfo, module_z
     out.mkdir(parents=True, exist_ok=True)
     zip_path = out / zip_name
     image_sha = digest(image)
-    text = anykernel if 'install_bundled_modules' in anykernel else anykernel.rstrip('\n') + '\n' + HOOK
+    text = anykernel if (not module_zips or 'install_bundled_modules' in anykernel) else anykernel.rstrip('\n') + '\n' + HOOK
     replacements = {
         'Image': image,
         'image.sha256': f'{image_sha}  Image\n'.encode(),
@@ -105,7 +105,7 @@ def build(template_path, image, zip_name, anykernel, readme, buildinfo, module_z
                 mode = (info.external_attr >> 16) & 0o777
                 bundled_name = name[:-len('module.prop')] + 'module.prop.bundled' if name.endswith('module.prop') else name
                 module_entries.append((f'modules/{mid}/{bundled_name}', z.read(info), mode or 0o644))
-    if not module_entries:
+    if module_zips and not module_entries:
         raise SystemExit('no module files to bundle')
     with zipfile.ZipFile(template) as zin, zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zout:
         for info in zin.infolist():
@@ -126,8 +126,8 @@ def build(template_path, image, zip_name, anykernel, readme, buildinfo, module_z
         assert z.read('Image') == image
         assert z.read('image.sha256').split()[0].decode() == image_sha
         names = z.namelist()
-        assert 'install_bundled_modules' in z.read('anykernel.sh').decode('utf-8')
-        assert any(n.startswith('modules/') for n in names)
+        assert ('install_bundled_modules' in z.read('anykernel.sh').decode('utf-8')) if module_zips else ('install_bundled_modules' not in z.read('anykernel.sh').decode('utf-8'))
+        assert any(n.startswith('modules/') for n in names) if module_zips else not any(n.startswith('modules/ace6_') for n in names)
         assert not any(n == 'module.prop' or n.endswith('/module.prop') for n in names), 'FinaSU rejects zips containing module.prop'
     result = {
         'zip': str(zip_path),

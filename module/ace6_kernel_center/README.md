@@ -13,12 +13,12 @@
 
 ## 安装和维护
 
-1. 直接刷入对应的 Ace 6 内核 AnyKernel3 单包并重启；Kernel Center 与 ChargeKit 会随包自动安装（开机状态写入 `/data/adb/modules_update`，恢复环境写入 `/data/adb/modules`），重启后由 FinaSU/KernelSU 加载。
-2. 打开模块卡片上的 **WebUI**。建议保留 WebUI 快捷方式。
-3. 更新内核时随内核单包一起更新；卸载时 `uninstall.sh` 会清理本模块配置（`/data/adb/ace6_kernel_center.conf`、`/dev/ntsync` 标记）。
-4. 旧版独立模块 ZIP（≤v2.2.1）只作历史，不再发布；不要重复安装外置模块 ZIP。
+1. 先刷入对应 Ace 6 内核的 AnyKernel3 包并重启，确认 FinaSU 管理器显示 **Built-In**。
+2. 在同一 Release 页面下载 `Ace6-Kernel-Center-vX.Y.Z.zip` 与 `Ace6-ChargeKit-*.zip`，在 FinaSU 管理器 → 模块 分别安装（顺序不限），再重启一次。
+3. 打开模块卡片上的 **WebUI**。建议保留 WebUI 快捷方式。
+4. 内核与模块同页发布、版本对应；内核更新后按需更新模块。卸载时 `uninstall.sh` 会清理本模块配置（`/data/adb/ace6_kernel_center.conf`、`/dev/ntsync` 标记）。
 
-模块已随内核单包提供，不再作为单独 ZIP 安装；AK3 仍只替换当前活动槽 `boot`，不写 vendor/system 分区。
+**模块不内嵌进 AK3**：FinaSU 的 AnyKernel3 校验会拒绝任何包含 `module.prop` 条目的 ZIP，因此内核包只含内核与 AK3 脚本，模块以同页独立 ZIP 提供。
 
 ## WebUI 显示什么
 
@@ -40,6 +40,8 @@ v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT` 提供受控运行开关：默认�
 v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BBR+FQ 仍恢复 `cubic` / `pfifo_fast`；开机恢复按保存的版本执行。
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
+
+v2.2.3：模块与内核改为同页分开发布（不内嵌 AK3，避开 FinaSU 对 `module.prop` 的校验）；说明/WebUI 提示同步；
 
 v2.2.2：文档/WebUI 提示同步“内核与模块单包”；自带 veth-bridge.sh 与 nft 1.0.9 说明修正；
 
@@ -110,7 +112,7 @@ python3 -B module/build.py --out /path/to/new/output
 
 `validate.py` 检查 `module.prop`、Shell 语法、WebUI 入口、本地资源和固定动作约束；可用 Node 时还会执行 `node --check`。不会编译 C 代码或修改手机。
 
-GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Kernel-Center-vX.Y.Z.zip` 和校验文件，作为独立检查 artifact 保留 7 天；**不作为发布资产**。发布走 `r2-package.yml` / `uwu-package.yml`：模块被嵌入内核 AnyKernel3 单包，随内核一起发布；模块版本独立，但不再单独发 ZIP。
+GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Kernel-Center-vX.Y.Z.zip` 和校验文件，作为独立检查 artifact 保留 7 天。发布走统一 `ace6-release.yml`：同一个 Release 页同时放 R2 内核、uwu 内核、Kernel Center ZIP 与 ChargeKit ZIP；模块版本独立但与该页内核配套。
 
 ## 边界
 

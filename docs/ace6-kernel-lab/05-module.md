@@ -39,18 +39,23 @@ FinaSU/SUSFS、NTFS3、SquashFS、USER_NS、Netfilter、HMBIRD、KVM、binfmt_mi
 
 命令也可以在本地按同样顺序运行；不编译 C 代码、不写设备、不加载模块。
 
-## 随内核单包发布（2026-12-30 起）
+## 同页分开发布（2026-12-30 起）
 
-Kernel Center 与 ChargeKit 不再作为独立附件发布，而是由打包工作流打进同一个 AnyKernel3 单包：
+`ace6-release.yml` 把两种内核与配套模块放在同一个 Release 页（tag `ace6-<version>`）：
 
 ```text
 Ace6-R2-daily-root-<version>-AnyKernel3.zip
 Ace6-uwuAOSP-6.6.142-FinaSU-<version>-AnyKernel3.zip
+Ace6-Kernel-Center-vX.Y.Z.zip
+Ace6-ChargeKit-<ck-version>.zip
+SHA256SUMS
+RELEASE-NOTES.md
 ```
 
-- 打包脚本：`baseline/package_r2_bundle.py`（R2）与 `uwu/package_ak3.py`（uwu），共同调用 `ak3_bundle.py`；从 `module/build.py` 与 ChargeKit `build.sh` 取模块 ZIP，解包到 `modules/<id>/` 并追加 `install_bundled_modules` 钩子（开机状态写 `/data/adb/modules_update`，恢复环境写 `/data/adb/modules`；设置权限/上下文并建 `installed`）。
-- 发布前核对：内核门禁（R2 9116/3272/布局/功能/GKI；uwu 4871/0）、单包内 `anykernel.sh` 钩子、模块清单与 `.sha256`。**FinaSU 的 AnyKernel3 校验会拒绝任何名为 `module.prop` 的 ZIP 条目**（`anykernel3.rs`），所以随包 `module.prop` 在 ZIP 内存为 `module.prop.bundled`，安装钩子复制后再还原成 `module.prop`；打包脚本会断言 ZIP 中没有 `module.prop` 条目。
-- `mode=build` 的 `module` artifact 仅供检查，不再是发布资产；旧版独立模块 ZIP（≤v2.2.1）只作历史，不要恢复两附件模式。
+- **内核 AK3 不内嵌模块**：FinaSU 的 AnyKernel3 校验（`userspace/ksud/src/anykernel3.rs`）会拒绝任何包含 `module.prop` 条目的 ZIP，内嵌会被判成模块 ZIP 并报 `module ZIPs are not AnyKernel3 packages`。打包脚本已改为 split 模式（`--split-modules`），ZIP 内不出现任何 `module.prop` 路径。
+- 安装顺序：刷任一内核 AK3 → 重启 → 在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit ZIP → 重启。内核与模块同页发布、版本对应，请成对更新。
+- 发布前核对：内核门禁（R2 9116/3272/布局/功能/GKI；uwu 4871/0）、AK3 内 `anykernel.sh`/`update-binary`/`tools/ak3-core.sh` 完整且无 `module.prop`、模块 ZIP 的 `module.prop`/WebUI、`SHA256SUMS`。
+- `mode=build` 的 `module` artifact 仅供检查，不作为发布资产；旧版独立模块 Release 已清理。
 
 ## 使用边界
 

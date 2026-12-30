@@ -37,6 +37,5 @@
 
 - **锁文件字段**：`validate` 要求 `uapi == 7`、`version_code`、`signer_size`；`finasu-pins` 输出 `ref tag signer 0x…size`，构建脚本依赖四个字段。
 - **uwu 工作流**：FinaSU 版本从锁文件动态读取；不要再在 workflow env 里硬编码 `FINASU_TAG/COMMIT/SIGNER/SIZE`。
-- **模块与内核绑定**：Kernel Center + ChargeKit 随 AK3 单包发布；不再单独发模块 ZIP，也不要在旧工作流里加回来。
+- **模块与内核分开**：统一发布走 `ace6-release.yml`，同页放 R2 内核、uwu 内核、Kernel Center 与 ChargeKit ZIP；**AK3 不内嵌模块**。FinaSU 拒绝含任何 `module.prop` 条目的 AK3（`module ZIPs are not AnyKernel3 packages`），打包用 `--split-modules` 并断言 ZIP 中无 `module.prop`；不要恢复内嵌模式。
 - **兼容补丁**：FinaSU v2.2.3 已移除独立 path hide；`finasu-compat.patch` 已删除，`inputs.sha256` 中对应行也已移除。
-- **内嵌模块命名**：FinaSU 拒绝含任何 `module.prop` 条目的 AK3；`ak3_bundle.py` 把随包模块的 `module.prop` 改成 `module.prop.bundled` 存入，安装钩子复制后 `mv` 回 `module.prop`。改打包脚本时保持这一约束，否则 FinaSU 刷入报 `module ZIPs are not AnyKernel3 packages`。

@@ -102,8 +102,7 @@ def readme(version, image_sha):
 - 功能：Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、TMPFS、netfilter recent/LOG、CIFS/SMB、BBRv3+FQ
 - 新增编入：NFS、ISO9660、UDF、Btrfs、XFS、NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护：`struct net` 的 nft 字段后置并隐藏于 genksyms）+ ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 表达式（未开 flow offload/netdev/ARP/bridge/FIB/SYNPROXY）、IPVLAN（仅 L2/L3；L3S 关闭以避开 `NET_L3_MASTER_DEV`，用 veth+bridge 替代）、VETH/BRIDGE（L3S 替代）、vhost-net、virtio-net、USB/IP（core/vhci/host）、CH341/CP210X/PL2303 USB 串口、USB 串口/ACM/FTDI 内建、Landlock、块 I/O 延迟控制
 - 未编入（ABI 原因）：KSM、ZSWAP、MPTCP、fanotify、CGROUP_PIDS（会改原厂公共结构/数组计数导致 vendor CRC 不匹配）
-- FinaSU 的 AnyKernel3 校验不接受包内出现 `module.prop` 路径；随包模块在 ZIP 内以 `module.prop.bundled` 保存，刷入钩子会还原为 `module.prop` 并安装。
-- **随内核附带模块**：`ace6_kernel_center`（Kernel Center {RUNTIME.get('kc','?')}：含 veth+bridge 容器网络脚本 `scripts/veth-bridge.sh`、自带 nft 1.0.9 用户态 `bin/nft`）与 `ace6_charge_kit`（ChargeKit {RUNTIME.get('ck','?')}）；刷入时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载
+- {('**本包只含内核**（AK3）；模块同页分开发布，不内嵌（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。同页模块：`Ace6-Kernel-Center-' + str(RUNTIME.get('kc','?')) + '.zip`（Kernel Center ' + str(RUNTIME.get('kc','?')) + '：veth-bridge 脚本 + 自带 nft 1.0.9）与 `Ace6-ChargeKit-' + str(RUNTIME.get('ck','?')) + '.zip`（ChargeKit ' + str(RUNTIME.get('ck','?')) + '）；刷完内核重启后在 FinaSU 管理器 → 模块 分别安装，再重启一次。') if RUNTIME.get('split') else ('**随内核附带模块**：`ace6_kernel_center`（Kernel Center ' + str(RUNTIME.get('kc','?')) + '：含 veth+bridge 容器网络脚本 `scripts/veth-bridge.sh`、自带 nft 1.0.9 用户态 `bin/nft`）与 `ace6_charge_kit`（ChargeKit ' + str(RUNTIME.get('ck','?')) + '）；刷入时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载')}
 - **HMBIRD：仅 3 个兼容导出**（供 `sched-walt.ko` 加载），不含 HMBIRD 调度器和风驰策略
 - ABI：vendor 模块 4871 个导入符号 CRC 匹配、0 不匹配、707 模块间、0 缺失
 - 构建：run `{RUNTIME['run']}`；Image SHA-256：`{image_sha}`
@@ -126,10 +125,11 @@ def main():
     ap.add_argument('--version', default='v0.1')
     ap.add_argument('--run', default='')
     ap.add_argument('--module-zip', action='append', default=[], type=Path)
+    ap.add_argument('--split-modules', action='store_true', help='put module ZIPs beside the AK3 instead of embedding')
     args = ap.parse_args()
     image = args.image.read_bytes()
     image_sha = hashlib.sha256(image).hexdigest()
-    RUNTIME.update(run=args.run)
+    RUNTIME.update(run=args.run, split=bool(args.split_modules))
     for mz in args.module_zip:
         with zipfile.ZipFile(mz) as mzf:
             mid = ver = None
@@ -166,9 +166,10 @@ HMBIRD_V2_SCHEDULER=0
 R2_FEATURES=Droidspaces,NTSYNC,NTFS3,SQUASHFS,USER_NS,TMPFS,NETFILTER_RECENT,NETFILTER_LOG
 BUILD_RUN={args.run}
 AK3_TEMPLATE_SHA256={TEMPLATE_SHA}
-BUNDLED_MODULES=ace6_kernel_center,ace6_charge_kit
+BUNDLED_MODULES={'' if RUNTIME.get('split') else 'ace6_kernel_center,ace6_charge_kit'}
+MODULES_SEPARATE={'ace6_kernel_center,ace6_charge_kit' if RUNTIME.get('split') else ''}
 '''
-    if args.module_zip:
+    if args.module_zip and not args.split_modules:
         result = ak3_bundle.build(args.template, image, zip_name, anykernel(args.version, image_sha),
                                   readme_text, build_info_text, args.module_zip, out)
         (out / 'README-刷机须知.txt').write_text(readme_text)
@@ -202,6 +203,17 @@ BUNDLED_MODULES=ace6_kernel_center,ace6_charge_kit
     digest = sha(zip_path)
     (out / (zip_name + '.sha256')).write_text(f'{digest}  {zip_name}\n')
     (out / 'README-刷机须知.txt').write_bytes(readme_bytes)
+    if args.split_modules and args.module_zip:
+        copied = []
+        for mz in args.module_zip:
+            target = out / Path(mz).name
+            target.write_bytes(Path(mz).read_bytes())
+            copied.append(target)
+        sums = [f'{digest}  {zip_name}'] + [f'{sha(p)}  {p.name}' for p in copied]
+        (out / 'SHA256SUMS').write_text('\n'.join(sums) + '\n', encoding='utf-8')
+        print(json.dumps({'zip': str(zip_path), 'sha256': digest, 'image_sha256': image_sha, 'size': zip_path.stat().st_size,
+                          'module_zips': [p.name for p in copied]}, ensure_ascii=False, indent=2))
+        return
     print(json.dumps({'zip': str(zip_path), 'sha256': digest, 'image_sha256': image_sha, 'size': zip_path.stat().st_size}, ensure_ascii=False, indent=2))
 
 

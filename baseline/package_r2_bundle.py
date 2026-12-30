@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package an R2 daily-root build + bundled Kernel Center / ChargeKit modules into one AK3 ZIP."""
+"""Package an R2 daily-root build; split-mode puts Kernel Center / ChargeKit ZIPs beside the AK3 on the same release page."""
 import argparse
 import io
 import json
@@ -24,7 +24,8 @@ def main(args):
     with zipfile.ZipFile(args.template) as tz:
         anykernel = base.transform_anykernel(tz.read('anykernel.sh')).decode('utf-8').replace('FinaSU 2.2.1', 'FinaSU 2.2.2')
         build_info = base.build_info(tz, image).decode('utf-8')
-    build_info = re.sub(r'(?m)^MODULE_PACKAGE=.*$', 'MODULE_PACKAGE=bundled:ace6_kernel_center,ace6_charge_kit', build_info)
+    split = getattr(args, 'split_modules', False)
+    build_info = re.sub(r'(?m)^MODULE_PACKAGE=.*$', 'MODULE_PACKAGE=' + ('separate:ace6_kernel_center,ace6_charge_kit' if split else 'bundled:ace6_kernel_center,ace6_charge_kit'), build_info)
     modules = {}
     for mz in args.module_zip:
         with zipfile.ZipFile(mz) as mzf:
@@ -33,23 +34,51 @@ def main(args):
                     mid = line.split('=', 1)[1].strip()
                 elif line.startswith('version='):
                     modules[mid] = line.split('=', 1)[1].strip()
-    if args.notes_file:
-        notes = Path(args.notes_file).read_text(encoding='utf-8')
+    module_files = {mz.stem: Path(mz) for mz in args.module_zip}
+    kc_name = next((Path(v).name for v in module_files.values() if 'Kernel-Center' in Path(v).name), 'Ace6-Kernel-Center.zip')
+    ck_name = next((Path(v).name for v in module_files.values() if 'ChargeKit' in Path(v).name), 'Ace6-ChargeKit.zip')
+    common_tail = f'''- 仅替换当前活动槽 boot 内核；不改 vendor_boot / vendor_dlkm / dtbo / vbmeta。
+- FinaSU {base._FINASU['tag'][1:]}（{base._FINASU['version_code']} / UAPI {base._FINASU['uapi']}）+ SUSFS 2.4.0 Inline；`Kernel build`：{base.KSU_FULL}。
+- 新增内核功能：NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护）+ ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 表达式（未开 flow offload/netdev/ARP/bridge/FIB/SYNPROXY）、IPVLAN（L2/L3；L3S 关闭，用 veth+bridge 替代）、VETH/BRIDGE、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303、USB 串口/ACM/FTDI 内建、Landlock；KSM/ZSWAP/MPTCP/fanotify/CGROUP_PIDS 因原厂 ABI 未编入。
+- 离线门禁通过不代表真机通过；请先备份并自行验收充电、Wi-Fi、基带、存储。
+'''
+    if split:
+        notes = f'''一加 Ace 6（PLQ110 / ossi / SM8750）· R2 daily-root {args.version}
+
+**测试包，刷前先备份 boot，刷后重启验收。**
+
+- 内核提交：`{args.commit}`；构建运行：`#{args.build_run}`。
+- **本包只含内核**（AK3）；模块不在 AK3 内嵌（FinaSU 的 AnyKernel3 校验拒绝任何含 `module.prop` 的 ZIP，内嵌会被判成模块 ZIP）。
+- 同页模块：`{kc_name}`（Kernel Center {modules.get('ace6_kernel_center','?')}：veth-bridge 脚本 + 自带 nft 1.0.9）与 `{ck_name}`（ChargeKit {modules.get('ace6_charge_kit','?')}）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。
+''' + common_tail
     else:
         notes = f'''一加 Ace 6（PLQ110 / ossi / SM8750）· R2 daily-root {args.version}
 
 **测试包，刷前先备份 boot，刷后重启验收。**
 
 - 内核提交：`{args.commit}`；构建运行：`#{args.build_run}`。
-- 随内核一起刷入模块：`ace6_kernel_center`（Kernel Center {modules.get('ace6_kernel_center','?')}：含 veth+bridge 容器网络脚本 `scripts/veth-bridge.sh`、自带 nft 1.0.9 用户态 `bin/nft`）与 `ace6_charge_kit`（ChargeKit {modules.get('ace6_charge_kit','?')}）。
-  刷入时自动写入 `/data/adb/modules_update`（开机状态下）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
-- 仅替换当前活动槽 boot 内核；不改 vendor_boot / vendor_dlkm / dtbo / vbmeta。
-- FinaSU 的 AnyKernel3 校验不接受包内出现 `module.prop` 路径；随包模块在 ZIP 内以 `module.prop.bundled` 保存，刷入钩子会还原为 `module.prop` 并安装。
-- FinaSU {base._FINASU['tag'][1:]}（{base._FINASU['version_code']} / UAPI {base._FINASU['uapi']}）+ SUSFS 2.4.0 Inline；`Kernel build`：{base.KSU_FULL}。
-- 新增内核功能：NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护）+ ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 表达式（未开 flow offload/netdev/ARP/bridge/FIB/SYNPROXY）、IPVLAN（L2/L3；L3S 关闭，用 veth+bridge 替代）、VETH/BRIDGE、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303、USB 串口/ACM/FTDI 内建、Landlock；KSM/ZSWAP/MPTCP/fanotify/CGROUP_PIDS 因原厂 ABI 未编入。
-- 离线门禁通过不代表真机通过；请先备份并自行验收充电、Wi-Fi、基带、存储。
-'''
+- 随内核一起刷入模块：`ace6_kernel_center`（Kernel Center {modules.get('ace6_kernel_center','?')}）与 `ace6_charge_kit`（ChargeKit {modules.get('ace6_charge_kit','?')}）；刷入时写入 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境）。
+''' + common_tail
+    if args.notes_file:
+        notes = Path(args.notes_file).read_text(encoding='utf-8')
     zip_name = f'Ace6-R2-daily-root-{args.version}-AnyKernel3.zip'
+    if split:
+        result = ak3_bundle.build(args.template, image, zip_name, anykernel, notes, build_info, [], args.out)
+        out = Path(args.out)
+        copied = []
+        for mz in args.module_zip:
+            target = out / Path(mz).name
+            target.write_bytes(Path(mz).read_bytes())
+            copied.append(target)
+        sums = []
+        for f in [out / zip_name] + copied:
+            sums.append(f'{base.digest(f.read_bytes())}  {f.name}')
+        (out / 'SHA256SUMS').write_text('\n'.join(sums) + '\n', encoding='utf-8')
+        result['modules'] = sorted(modules)
+        result['module_zips'] = [p.name for p in copied]
+        (out / 'RELEASE-NOTES.md').write_text(notes, encoding='utf-8')
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
     result = ak3_bundle.build(args.template, image, zip_name, anykernel, notes, build_info, args.module_zip, args.out)
     (Path(args.out) / 'RELEASE-NOTES.md').write_text(notes, encoding='utf-8')
     print(json.dumps(result, ensure_ascii=False, indent=2))
@@ -65,4 +94,5 @@ if __name__ == '__main__':
     ap.add_argument('--build-run', required=True)
     ap.add_argument('--module-zip', action='append', default=[], required=True, type=Path)
     ap.add_argument('--notes-file', type=Path)
+    ap.add_argument('--split-modules', action='store_true', help='put module ZIPs beside the AK3 instead of embedding')
     main(ap.parse_args())

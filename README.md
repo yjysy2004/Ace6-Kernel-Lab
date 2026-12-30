@@ -1,17 +1,20 @@
 # OnePlus Ace 6 · R2 / uwuAOSP 内核工程
 
-PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 单包（内核 + Kernel Center + ChargeKit）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.2.3 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；预发布包尚未真机验收，刷前备份 boot。
+PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 内核包 + 配套 Kernel Center / ChargeKit 模块 ZIP（同页发布、分开安装）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.2.3 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；预发布包尚未真机验收，刷前备份 boot。
 
 **分支**：`main` 已合并 R2 与 uwu 两条线（原 `r2-features` / `uwu-6.6.142` 分支已合并到 `main` 并删除）；两个内核共用同一份 Kernel Center 模块、veth-bridge 脚本、nft 1.0.9 工具和文档。
 
-## 当前预发布（2026-12-30）
+## 当前预发布（2026-12-30，统一页）
 
-- **R2**：`r2-daily-root-v1.0.8`（预发布）只有一个 AK3 单包，内含内核 + Kernel Center v2.2.2 + ChargeKit v1.1.19；FinaSU 升级到 v2.2.3（33475 / UAPI 7 / b044a462）；离线门禁全绿（原厂导出 9116/9116、驱动依赖 3272/3272、布局/功能/GKI 策略）。
-- **uwu**：`uwu-6.6.142-finasu-v0.7`（预发布）同样只有一个 AK3 单包、同一份 Kernel Center v2.2.2 + ChargeKit；FinaSU v2.2.3；vendor 模块导入 4871 匹配 / 0 不匹配。
-- **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态），随各自内核包刷入，不单独出模块包。
+- **统一 Release `ace6-v1.0.9`**（预发布）同一页放两种内核与配套模块：
+  - `Ace6-R2-daily-root-v1.0.9-AnyKernel3.zip`（R2，FinaSU v2.2.3；原厂导出 9116/9116、驱动依赖 3272/3272）
+  - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.0.9-AnyKernel3.zip`（uwu，FinaSU v2.2.3；vendor 导入 4871 匹配 / 0 不匹配）
+  - `Ace6-Kernel-Center-v2.2.3.zip`、`Ace6-ChargeKit-v1.1.19-ace6.30.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
+- **内核 AK3 不内嵌模块**：FinaSU 的 AnyKernel3 校验拒绝任何含 `module.prop` 的 ZIP（会报 `module ZIPs are not AnyKernel3 packages`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
+- **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态）；模块版本 v2.2.3。
 - **FinaSU v2.2.3**（manager 高级安装选项/自动安全模式/NoMount v2.4.1；内核侧 #128 上游修复，不再需要兼容补丁）随内核内建；UAPI 仍为 7、签名证书沿用原 FolkSU 证书（716 字节 / 2d89…8458）。
 - 正式 Latest 仍是 `r2-daily-root-v1.0.2`（未动）；新包为预发布，**尚未真机验收**，刷前备份 boot。
-- 被取代的预发布（R2 v1.0.4/v1.0.5/v1.0.6/v1.0.7、uwu v0.3/v0.4/v0.5/v0.6）与旧的独立 Kernel Center 模块 Release 已清理；`r2-daily-root-beta3` 保留作为 AK3 模板。
+- 被取代的预发布（R2 v1.0.4–v1.0.8、uwu v0.3–v0.7）与旧的独立模块 Release 已清理；`r2-daily-root-beta3` 保留作为 AK3 模板。
 
 ## PLQ110 模块信任与无线检查
 
@@ -27,11 +30,11 @@ PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 单包（内�
 
 刷入后要把 FinaSU 管理器的 SUSFS `SPOOF_UNAME` 设为 `default`/恢复真实值；否则 `uname` 仍会显示旧的伪装串，前面的真实版本和构建时间会被覆盖。内核 `SPOOF_UNAME` 能力本身保留。
 
-[`baseline/package_beta3.py`](baseline/package_beta3.py) 是一次性 Beta3 发布脚本，锁定了旧 Image、旧 `uname` 串和旧 ZIP 摘要，**不能用于新内核打包**。新版本由 `r2-package.yml` / `uwu-package.yml` 统一打包：固定使用 beta3 模板（校验 SHA-256），产物为单一 AK3 单包，不再手工另建锁定模板。
+[`baseline/package_beta3.py`](baseline/package_beta3.py) 是一次性 Beta3 发布脚本，锁定了旧 Image、旧 `uname` 串和旧 ZIP 摘要，**不能用于新内核打包**。新版本由统一工作流 `ace6-release.yml` 打包：同一页放 R2 内核、uwu 内核、Kernel Center ZIP、ChargeKit ZIP；内核包固定使用 beta3 模板（校验 SHA-256），不再手工另建锁定模板。
 
-## Ace6 内核功能中心模块（Kernel Center v2.2.1，随内核单包）
+## Ace6 内核功能中心模块（Kernel Center v2.2.3，与内核同页发布）
 
-[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块，**已打包进内核 AnyKernel3 单包**；R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具），刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后加载；不改系统分区，也不再单独发布模块 ZIP。
+[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块；**与内核在同一个 Release 页发布，但分开安装**：内核 AnyKernel3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何包含 `module.prop` 的 ZIP，内嵌会被判成模块 ZIP）。R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具）；刷完内核重启后，在 FinaSU 管理器 → 模块 安装 `Ace6-Kernel-Center-v2.2.3.zip`（及同页 ChargeKit ZIP），再重启。不改系统分区。
 
 - **可切换开关**：BBR+FQ（V3/V1）、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 主动回收 / 冷热排序；KSM / ZSWAP / MPTCP 开关保留但当前内核未编入（显示未编入/不可用）。
 - **只读说明/无模块开关**：文件系统与存储、nftables + 表达式、IPVLAN(L2/L3)/MACVLAN/VXLAN、vhost/virtio、USB/IP、USB 串口、Landlock 等；guide 58 项 + 模块 README 说明。
@@ -43,7 +46,7 @@ python3 -B module/validate.py
 python3 -B module/build.py --out /path/to/new/output
 ```
 
-Actions 的 `mode=build` 仍会额外上传 `ace6-kernel-center-module-<attempt>` 供检查，但**不再作为发布资产**；发布只用 `r2-package.yml` / `uwu-package.yml` 生成单一 AK3 单包。详见[模块说明](module/ace6_kernel_center/README.md)。
+发布只用 `ace6-release.yml`（R2 + uwu 内核 + KC + ChargeKit 同页）；`mode=build` 上传的模块 artifact 仅供检查。详见[模块说明](module/ace6_kernel_center/README.md)。
 
 ## 选择功能
 
@@ -97,7 +100,7 @@ python3 -B baseline/upstream.py update-finasu --out review
 
 离线检查覆盖普通启动、原厂 Recovery、Aera Recovery、vendor_boot 和 vendor_dlkm。最终还对照原厂 9116 个导出。`check_abi.py` 返回 2 表示扫描到的模块仍有缺口，1 表示更广的原厂接口有差异，0 只表示符号与 CRC 检查通过。两种 Recovery 都要真机测试；不能用单侧结果代替另一侧。没有完整的 system_dlkm 验证，也没有真机放行。
 
-构建报告和诊断镜像分别保留 7 天。`mode=build` 只产出分析镜像/诊断包（**不是刷机包**）；双 REC 和已扫描依赖、全表、BTF 布局、成品功能四项任一失败仍为红灯。可刷的 AK3 单包由 `r2-package.yml` / `uwu-package.yml` 在构建门禁通过后生成并发布为**预发布**（`publish=true`），真机验收前不要当稳定版；两种 REC 均需实测启动、存储、返回系统、Fastbootd 枚举及当前槽动态分区查询。
+构建报告和诊断镜像分别保留 7 天。`mode=build` 只产出分析镜像/诊断包（**不是刷机包**）；双 REC 和已扫描依赖、全表、BTF 布局、成品功能四项任一失败仍为红灯。可刷的内核 AK3 与配套模块 ZIP 由统一工作流 `ace6-release.yml` 在构建门禁通过后生成并发布为**预发布**（`publish=true`），真机验收前不要当稳定版；两种 REC 均需实测启动、存储、返回系统、Fastbootd 枚举及当前槽动态分区查询。
 
 ## R1.2 候选补丁
 

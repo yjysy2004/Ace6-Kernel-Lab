@@ -42,4 +42,4 @@ gh api "repos/$repo/releases/tags/$tag" \
 
 只有需要独立复核 ZIP 内容时才下载。对已经在本地的包，使用 `sha256sum "$ZIP"`、`unzip -t "$ZIP"`、`unzip -p "$ZIP" Image | sha256sum`，分别核对外层、完整性和内核身份。不要用文件名代替验证。
 
-2026-12-30 起改为**单包**：Kernel Center + ChargeKit 随内核一起打进同一个 AnyKernel3 ZIP（由 `r2-package.yml` / `uwu-package.yml` 构建），Release 只附 `Ace6-*-AnyKernel3.zip`、`.sha256` 与说明文件；不再单独发模块 ZIP。详见 [05-module.md](05-module.md)。旧版独立模块 Release 已清理，历史页面仅作回退记录。
+2026-12-30 起统一为**一个 Release 页**：`ace6-release.yml` 同页发布 R2 内核 AK3、uwu 内核 AK3、`Ace6-Kernel-Center-vX.Y.Z.zip`、`Ace6-ChargeKit-*.zip`、`SHA256SUMS` 与 `RELEASE-NOTES.md`。内核 AK3 **不内嵌模块**：FinaSU 的 AnyKernel3 校验会拒绝任何含 `module.prop` 的 ZIP；模块与内核同页、版本对应，刷完内核重启后在 FinaSU 管理器 → 模块分别安装。详见 [05-module.md](05-module.md)。旧版独立模块 Release 已清理，历史页面仅作回退记录。
