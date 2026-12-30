@@ -2,6 +2,14 @@
 
 PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；root 档内建 FinaSU 2.2.2 与完整 SUSFS，非 root 档不启用；不修改厂商分区。
 
+## 当前预发布（2026-12-30）
+
+- **R2**：`r2-daily-root-v1.0.6`（预发布）只有一个 AK3 单包，内含内核 + Kernel Center v2.2.1 + ChargeKit v1.1.19；离线门禁全绿（原厂导出 9116/9116、驱动依赖 3272/3272、布局/功能/GKI 策略）。
+- **uwu**：`uwu-6.6.142-finasu-v0.5`（预发布）同样只有一个 AK3 单包、同一份 Kernel Center v2.2.1 + ChargeKit；vendor 模块导入 4871 匹配 / 0 不匹配。
+- **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态），随各自内核包刷入，不单独出模块包。
+- 正式 Latest 仍是 `r2-daily-root-v1.0.2`（未动）；新包为预发布，**尚未真机验收**，刷前备份 boot。
+- 旧预发布（R2 v1.0.4/v1.0.5、uwu v0.3/v0.4）与旧的独立 Kernel Center 模块 Release 已清理；`r2-daily-root-beta3` 保留作为 AK3 模板。
+
 ## PLQ110 模块信任与无线检查
 
 仅适配 `ge10635625ae9` 固件。`baseline/plq110-stock.pem` 仅含原厂 Image 内的公开 X.509 证书。用 `SYSTEM_TRUSTED_KEYS` 加入该证书，不关闭模块签名、符号保护或 CRC 检查。保留 9116 项内核导出裁剪名单，独立传入原厂 9312 项访问表与 509 项保护表。原始 Image 和排序定长表的 SHA-256 记录在 `baseline/plq110-kmi.json`。固件变更时必须重新核对。
@@ -18,27 +26,32 @@ PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Ima
 
 [`baseline/package_beta3.py`](baseline/package_beta3.py) 是一次性 Beta3 发布脚本，锁定了旧 Image、旧 `uname` 串和旧 ZIP 摘要，**不能用于新内核打包**。后续版本要另建锁定的打包记录。
 
-## Ace6 内核功能中心模块
+## Ace6 内核功能中心模块（Kernel Center v2.2.1，随内核单包）
 
-[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是独立的 KernelSU/FinaSU 模块，不进入 AK3、不修改 `boot` 或系统分区。它提供本地 WebUI，展示当前内核功能清单、真实内核身份和运行状态；只开放两个可逆开关：BBR/FQ 拥塞控制、NTSYNC `/dev/ntsync` 设备节点。FinaSU/SUSFS、NTFS3、SquashFS、USER_NS、Netfilter 等编译期能力只读说明，不能由模块关闭。
+[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块，**已打包进内核 AnyKernel3 单包**；R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具），刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后加载；不改系统分区，也不再单独发布模块 ZIP。
 
-本地校验和打包：
+- **可切换开关**：BBR+FQ（V3/V1）、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 主动回收 / 冷热排序；KSM / ZSWAP / MPTCP 开关保留但当前内核未编入（显示未编入/不可用）。
+- **只读说明/无模块开关**：文件系统与存储、nftables + 表达式、IPVLAN(L2/L3)/MACVLAN/VXLAN、vhost/virtio、USB/IP、USB 串口、Landlock 等；guide 58 项 + 模块 README 说明。
+- **自带工具**：`scripts/veth-bridge.sh`（IPVLAN L3S 替代，veth+bridge 容器网络；`up <容器PID>` / `nat on|off` / `down` / `status`，默认网桥 `br-ace6`）；`bin/nft` + `lib/`（Alpine aarch64 nftables 1.0.9 musl 用户态，见 `NOTICE-nftables.txt`）。
+- 本地校验和打包：
 
 ```sh
 python3 -B module/validate.py
 python3 -B module/build.py --out /path/to/new/output
 ```
 
-Actions 的 `mode=build` 会额外运行 `module` job，上传 `ace6-kernel-center-module-<attempt>`（含 `Ace6-Kernel-Center-vX.Y.Z.zip` 与 `module.sha256`），留存 7 天。以后发布内核时，内核 AnyKernel3 ZIP 和模块 ZIP 是同一 Release 的两个附件；模块版本独立，不要把模块塞进 AK3。详见[模块说明](module/ace6_kernel_center/README.md)和[构建手册模块章节](docs/ace6-kernel-lab/05-module.md)。
+Actions 的 `mode=build` 仍会额外上传 `ace6-kernel-center-module-<attempt>` 供检查，但**不再作为发布资产**；发布只用 `r2-package.yml` / `uwu-package.yml` 生成单一 AK3 单包。详见[模块说明](module/ace6_kernel_center/README.md)。
 
 ## 选择功能
 
 [功能对照和实机验收](<R2-FEATURES.md>)。R1.2 以 `c7d3c71` 单独保留。选择 `build` 后指定 `profile`，或在本地指定同名 `PROFILE`。默认 `daily-root`，仅提供内核支持，不附带应用、rootfs 或固件。每次切换配置使用新的 WORK。
 
+自 2026-12-30 起，所有 profile 在配置阶段都会追加 `baseline/roadmap.config`（NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN/VLAN、nftables 核心+表达式、vhost-net/virtio-net、USB/IP、USB 串口内建、Landlock、块 I/O 延迟控制等）；`daily-root` 已包含 CIFS/SMB 客户端（`full-root` 保留额外 `nas.config` 差异）。
+
 | profile | 编译目标 |
 |---|---|
-| `daily-root` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS、旧 AK3 的 USER_NS/tmpfs/netfilter 配置，加 FinaSU 2.2.2 与 SUSFS Inline 全功能 |
-| `full-root` | daily-root 加 SMB 2.1/3 客户端，禁用 SMB1/2.0 |
+| `daily-root` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS、旧 AK3 的 USER_NS/tmpfs/netfilter 配置、CIFS/SMB，加 FinaSU 2.2.2 与 SUSFS Inline 全功能 |
+| `full-root` | daily-root 加 `nas.config` 的 SMB 差异项 |
 | `daily` / `daily-nas` | 对应的非 root 对照档（不含 FinaSU） |
 | `containers` / `games` / `storage` | 只加基础容器 / NTSYNC / NTFS3 与 SquashFS |
 | `control` | 不启用新功能，用于排查 R2 构建流程 |

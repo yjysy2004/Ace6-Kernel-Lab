@@ -6,10 +6,12 @@ on:
         description: 'kernel build run id (artifact ace6-uwu-finasu-1)'
         type: string
         required: true
+        default: '52704042909'
       version:
         description: 'package version label'
         type: string
         required: true
+        default: 'v0.5'
       publish:
         description: 'create/update GitHub pre-release'
         type: boolean
