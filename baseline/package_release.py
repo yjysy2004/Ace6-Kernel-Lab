@@ -16,7 +16,11 @@ BUILD_RUN = 12
 VERSION = 'v1.0.0'
 BRAND = 'ace6-r2-daily-root-4k'
 STOCK_RELEASE = '6.6.118-android15-8-ge10635625ae9-abogki577807702-4k'
-KSU_FULL = 'v2.2.2-28f435b1@云卷云舒意-ace6-r2-daily-root-4k'
+_HERE = Path(__file__).resolve().parent
+_FINASU = json.loads((_HERE / 'upstream.lock.json').read_text())['finasu']
+_IDENTITY = json.loads((_HERE / 'plq110-identity.json').read_text())
+KSU_FULL = (f"v{_FINASU['tag'][1:]}-{_FINASU['ref'][:8]}@"
+            f"{_IDENTITY['manager_name']}-{_IDENTITY['brand_prefix']}-daily-root-4k")
 IMAGE_NAME = f'Ace6-R2-daily-root-{VERSION}-AnyKernel3.zip'
 MODULE_VERSION = 'v1.1.0'
 MODULE_NAME = f'Ace6-Kernel-Center-{MODULE_VERSION}.zip'
@@ -29,7 +33,7 @@ NOTES = f'''一加 Ace 6（PLQ110 / ossi / SM8750）· R2 daily-root {VERSION}
 
 - 真实内核版本：`{STOCK_RELEASE}`；构建时间对齐原厂 2026-10-23。
 - 管理器 `Kernel build`：`{KSU_FULL}`；私有品牌 `{BRAND}` 保留在 `build-info.txt` 和包名。
-- 内建 FinaSU 2.2.2（33467 / UAPI 7）、SUSFS 2.4.0 Inline、Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS、原厂 GKI 模块证书/访问表/保护表，以及旧功能的 USER_NS/tmpfs/netfilter 配置。
+- 内建 FinaSU {_FINASU['tag'][1:]}（{_FINASU['version_code']} / UAPI {_FINASU['uapi']}）、SUSFS 2.4.0 Inline、Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS、原厂 GKI 模块证书/访问表/保护表，以及旧功能的 USER_NS/tmpfs/netfilter 配置。
 - 第 12 轮离线检查：9116 项原厂导出、3272 项驱动依赖、任务布局、配置和 GKI 策略通过；BTF 重复警告已消除。离线通过不能替代驱动加载和联网实测。
 - 内核 ZIP 只替换当前活动槽 `boot` 内核；模块 ZIP 是另一个文件，刷完重启后在 FinaSU 管理器安装，不塞进 AnyKernel3。
 - SUSFS 的 `SPOOF_UNAME` 请设为 `default`，否则 `uname` 会显示旧伪装串。

@@ -1,6 +1,6 @@
 # OnePlus Ace 6 · R2 可选功能实验分支
 
-PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；root 档内建 FinaSU 2.2.2 与完整 SUSFS，非 root 档不启用；不修改厂商分区。
+PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；root 档内建 FinaSU v2.2.3 与完整 SUSFS，非 root 档不启用；不修改厂商分区。
 
 ## 当前预发布（2026-12-30）
 
@@ -20,7 +20,7 @@ PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Ima
 
 自 2026-12-28 的后续构建起，`baseline/build.sh` 从 [plq110-identity.json](baseline/plq110-identity.json) 读取原厂身份：真实 `uname -r` 为 `6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`，`uname -v` 为 `#1 SMP PREEMPT Fri Oct 23 14:59:05 UTC 2026`。构建用户、主机和 timestamp 也按原厂设置；编译器仍是 Ubuntu clang 18.1.3，所以 `/proc/version` 的编译器字段不会与原厂逐字一致。原厂 boot Image 的 SHA-256 固定在同一个文件，换固件必须先核对。
 
-管理器显示的 `Kernel build` 来自 FinaSU 的 `KSU_VERSION_FULL`。构建时把该 clone 的本地分支名设为 `云卷云舒意-ace6-r2-<profile>-4k`，因此 `daily-root` 显示 `v2.2.2-28f435b1@云卷云舒意-ace6-r2-daily-root-4k`；版本号 `33467` 和 UAPI `7` 不变。该分支只是本地命名，不改锁定提交或上游源码。原 `ace6-r2-daily-root-4k` 品牌继续保留在 `build-info.txt`、包名和文档中，不再出现在真实内核 release 中。
+管理器显示的 `Kernel build` 来自 FinaSU 的 `KSU_VERSION_FULL`。构建时把该 clone 的本地分支名设为 `云卷云舒意-ace6-r2-<profile>-4k`，因此 `daily-root` 显示 `v2.2.3-b044a462@云卷云舒意-ace6-r2-daily-root-4k`；版本号 `33475` 和 UAPI `7` 不变。该分支只是本地命名，不改锁定提交或上游源码。原 `ace6-r2-daily-root-4k` 品牌继续保留在 `build-info.txt`、包名和文档中，不再出现在真实内核 release 中。
 
 刷入后要把 FinaSU 管理器的 SUSFS `SPOOF_UNAME` 设为 `default`/恢复真实值；否则 `uname` 仍会显示旧的伪装串，前面的真实版本和构建时间会被覆盖。内核 `SPOOF_UNAME` 能力本身保留。
 
@@ -50,19 +50,19 @@ Actions 的 `mode=build` 仍会额外上传 `ace6-kernel-center-module-<attempt>
 
 | profile | 编译目标 |
 |---|---|
-| `daily-root` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS、旧 AK3 的 USER_NS/tmpfs/netfilter 配置、CIFS/SMB，加 FinaSU 2.2.2 与 SUSFS Inline 全功能 |
+| `daily-root` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS、旧 AK3 的 USER_NS/tmpfs/netfilter 配置、CIFS/SMB，加 FinaSU 2.2.3 与 SUSFS Inline 全功能 |
 | `full-root` | daily-root 加 `nas.config` 的 SMB 差异项 |
 | `daily` / `daily-nas` | 对应的非 root 对照档（不含 FinaSU） |
 | `containers` / `games` / `storage` | 只加基础容器 / NTSYNC / NTFS3 与 SquashFS |
 | `control` | 不启用新功能，用于排查 R2 构建流程 |
 
-构建检查 `olddefconfig` 与最终 Image 中的 IKCONFIG，另查任务布局。root 档把锁定的 FinaSU v2.2.2 完整 Git 历史克隆到 `$WORK/FinaSU`（不是浅克隆），核对提交后软链为 `drivers/kernelsu`；同时应用仓库内锁定的 SUSFS 2.4.0 内核补丁、`fs/susfs.c` 与头文件。Kbuild 使用 `KSU_REQUIRE_PREINIT=1`，预初始化 runner 依赖 `CONFIG_HEADERS_INSTALL=y`。管理器证书使用已验签官方 APK 的 716 字节 DER 和摘要注入。SUSFS 的全部子功能启用，后端为 SUSFS Inline。预编译通用 LKM、容器外置补丁模块、用户态工具均不会自动装入。
+构建检查 `olddefconfig` 与最终 Image 中的 IKCONFIG，另查任务布局。root 档把锁定的 FinaSU v2.2.3 完整 Git 历史克隆到 `$WORK/FinaSU`（不是浅克隆），核对提交后软链为 `drivers/kernelsu`；同时应用仓库内锁定的 SUSFS 2.4.0 内核补丁、`fs/susfs.c` 与头文件。Kbuild 使用 `KSU_REQUIRE_PREINIT=1`，预初始化 runner 依赖 `CONFIG_HEADERS_INSTALL=y`。管理器证书使用已验签官方 APK 的签名证书 DER（长度与摘要记录在 `baseline/upstream.lock.json`，v2.2.3 仍为 716 字节 / 2d89…8458）注入。SUSFS 的全部子功能启用，后端为 SUSFS Inline。预编译通用 LKM、容器外置补丁模块、用户态工具均不会自动装入。
 
 旧 AK3 相比此前 R2 实际开启的 7 项配置现在已并入默认 `daily`/`daily-root`：`USER_NS`、`TMPFS_POSIX_ACL`、`TMPFS_XATTR`、`NETFILTER_XT_MATCH_RECENT`、`NETFILTER_XT_TARGET_LOG`、`NF_LOG_IPV6`、`NF_LOG_SYSLOG`；原来重复的 `desktop` 及独立 compat 档不再单独列出。旧包的 `MQ_IOSCHED_ADIOS=m` 在源码树没有实现且包内没有模块，不加入。
 
-构建不会自动装入管理器 APK，也不改系统分区；测试者需自行安装已验签官方 `FinaSU_v2.2.2_33467-release.apk`（不在仓库内）。root 档的内建驱动会改变 KSU 专属 SELinux 域的行为并包含隐藏组件，这是上游内建路径，已按 master 的要求启用；详见 [功能对照](<R2-FEATURES.md>)。不要同时加载旧的外置 `kernelsu`、`droidspaces_core` 或旧 SUSFS 模块。若更新 FinaSU，签名变更需重新核查管理器证书摘要与长度；SUSFS 需按 FinaSU 的合同重新校验。
+构建不会自动装入管理器 APK，也不改系统分区；测试者需自行安装已验签官方 `FinaSU_v2.2.3_33475-release.apk`（不在仓库内）。root 档的内建驱动会改变 KSU 专属 SELinux 域的行为并包含隐藏组件，这是上游内建路径，已按 master 的要求启用；详见 [功能对照](<R2-FEATURES.md>)。不要同时加载旧的外置 `kernelsu`、`droidspaces_core` 或旧 SUSFS 模块。若更新 FinaSU，签名变更需重新核查管理器证书摘要与长度；SUSFS 需按 FinaSU 的合同重新校验。
 
-构建还给 FinaSU v2.2.2 应用 `baseline/finasu-compat.patch`：它在 SUSFS 开启时引用了 SUSFS 未提供的 `susfs_is_fuse_dirent_sus_path`。补丁只把 FinaSU 独立路径隐藏中“无 inode 缓存的 FUSE 目录项”按不保留处理，不影响 SUSFS 自身功能；对应上游 issue #128。锁定 SUSFS 仍为 2.4.0，不使用其单参数新接口。
+FinaSU v2.2.3 已在上游修复 issue #128：开启 `CONFIG_KSU_SUSFS_SUS_PATH=y` 时不再编译独立路径隐藏后端（由 SUSFS 负责路径隐藏），因此仓库不再需要 `finasu-compat.patch`，构建也不再应用它。锁定 SUSFS 仍为 2.4.0；FinaSU 的 UAPI 仍为 7、签名证书仍为原 FolkSU 证书（716 字节 DER / 2d89…8458），管理器版本 33475。
 
 ## 查更新与维护版本
 
@@ -77,6 +77,8 @@ python3 -B baseline/upstream.py update-finasu --out review
 | mode | 行为 |
 |---|---|
 | `check` | 只读比较一加 Ace 6 的固定维护分支、ACK android15-6.6、风驰 finasu-ace6 与 FinaSU 最新正式版；不自动换分支。 |
+
+更新上游请按[上游更新手册](docs/ace6-kernel-lab/07-upstream-update.md)操作；脚本已把 FinaSU 版本/证书长度从锁文件读入构建与打包。
 | `update-finasu` | 只生成版本锁候选，检查新正式版、源码 UAPI、APK 摘要与同一签名（需 apksigner）；接口跨代要人工审核。 |
 | `update-fengchi` | 比对补丁 Git blob，必要时在同一候选中更新补丁及 SHA-256。 |
 | `update-oneplus` | 新提交按固定 SHA 下载对应内核源码归档并重算 SHA-256。 |
@@ -84,7 +86,7 @@ python3 -B baseline/upstream.py update-finasu --out review
 
 生成候选不会写仓库、推送、建 PR 或合并。相同版本只出报告。遇到错误应查看日志，不能当作“已是最新版”。每次只选一个来源，下载 `ace6-upstream-review-*`，检查差异并在独立分支用 `git apply --check` 验证再决定是否应用。各补丁都基于生成时的锁文件，不要叠用旧补丁。应用后从新 WORK 试贴并跑四项检查。ACK、NTSYNC 和容器移植必须人工审核，不能自动替换。
 
-`baseline/upstream.lock.json` 记录 [FinaSU](https://github.com/LyraVoid/FinaSU/releases) 的目标版本。R1.2 是无 Root 基线；R2 root 档内建锁定的官方 v2.2.2 / 33467 / UAPI 7 源码。官方 6.6 预编译 LKM 的版本节为空，不能凭文件名或 APK 验签放行；这里不使用该预编译模块。
+`baseline/upstream.lock.json` 记录 [FinaSU](https://github.com/LyraVoid/FinaSU/releases) 的目标版本。R1.2 是无 Root 基线；R2 root 档内建锁定的官方 v2.2.3 / 33475 / UAPI 7 源码（`b044a462`）。官方 6.6 预编译 LKM 的版本节为空，不能凭文件名或 APK 验签放行；这里不使用该预编译模块。
 
 ## 构建和判读
 

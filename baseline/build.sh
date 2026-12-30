@@ -24,7 +24,7 @@ WITH_FINASU=0
 FINASU_BRANCH=
 if [[ " $features " == *' finasu '* ]]; then
   WITH_FINASU=1
-  read -r FINASU_REF FINASU_TAG FINASU_SIGNER <<< "$(python3 "$HERE/upstream.py" finasu-pins)"
+  read -r FINASU_REF FINASU_TAG FINASU_SIGNER FINASU_SIZE <<< "$(python3 "$HERE/upstream.py" finasu-pins)"
   FINASU_BRANCH="${MANAGER_NAME}-${BRAND_PREFIX}-${PROFILE}-4k"
 fi
 export ACE6_BTF_DEDUP="$HERE/btf_dedup.py"
@@ -94,8 +94,6 @@ if [[ ! -d $SRC ]]; then
     [[ $(git -C "$finasu_dir" rev-parse --abbrev-ref HEAD) == "$FINASU_BRANCH" ]] || {
       echo 'FinaSU local branch does not match the requested name.' >&2; exit 65;
     }
-    git -C "$finasu_dir" apply --check "$HERE/finasu-compat.patch"
-    git -C "$finasu_dir" apply --whitespace=nowarn "$HERE/finasu-compat.patch"
     ln -s "$finasu_dir/kernel" "$SRC/drivers/kernelsu"
     for patch in finasu-drivers susfs; do
       git -C "$SRC" apply --check "$HERE/$patch.patch"
@@ -146,8 +144,8 @@ fi
 # The stock Image's 9116 exports drive trimming, not vendor access permissions.
 make_args=(ALL_KMI_SYMBOLS=plq110-access.raw ABI_PROTECTED_EXPORTS_FILE=plq110-protected.raw)
 if [[ $WITH_FINASU == 1 ]]; then
-  # The official v2.2.2 APK's single v2 signer certificate is 716 bytes (0x2cc).
-  make_args+=("KSU_REQUIRE_PREINIT=1" "KSU_EXPECTED_SIZE=0x2cc" "KSU_EXPECTED_HASH=$FINASU_SIGNER")
+  # Signer certificate size comes from upstream.lock.json (cert DER bytes).
+  make_args+=("KSU_REQUIRE_PREINIT=1" "KSU_EXPECTED_SIZE=$FINASU_SIZE" "KSU_EXPECTED_HASH=$FINASU_SIGNER")
 fi
 kmake() { python3 "$HERE/guard.py" nice -n 15 make -C "$SRC" O="$OUT" ARCH=arm64 LLVM=1 "${cc_args[@]}" "${make_args[@]}" -j"$JOBS" "$@"; }
 clang --version | tee "$LOG/toolchain.txt"
