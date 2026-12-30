@@ -41,6 +41,8 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
+v2.1.4：功能列表徽标按已读取的 config 动态计算（已编入/未编入/模块化/部分编入，未读到配置时沿用内置说明）；抽出 `beginAction()` 复用 BBR/NTSYNC/DAMON 的禁用与占用流程；`snapshot` 的已加载模块列表改为计数 + 前 80 项；`mounts` 过滤 PID 1 与系统挂载点。
+
 v2.1.3：归因面板合并为一次 `attribution` 调用（原先 5 次）；删除 `usage` 里与 `modules` 重复的模块引用行；清理过时“配对核验”和“ZRAM 已内建”文案。
 
 v2.1.2：`bpf` 报告扩展：BTF 头（魔数/版本/大小）、`/sys/kernel/btf` 模块 BTF 数量与样例、活动 LSM、`unprivileged_bpf_disabled`/`bpf_stats_enabled` sysctl、bpffs pinned 条目。

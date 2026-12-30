@@ -67,7 +67,8 @@ snapshot() {
     printf 'ACTIVE_LSM=%s\n' "$(cat /sys/kernel/security/lsm 2>/dev/null)"
     printf 'BTF_BYTES=%s\n' "$(stat -c %s /sys/kernel/btf/vmlinux 2>/dev/null)"
     printf 'FILESYSTEMS=%s\n' "$(awk '{printf "%s ", $NF}' /proc/filesystems 2>/dev/null)"
-    printf 'LOADED=%s\n' "$(awk '{printf "%s ", $1}' /proc/modules 2>/dev/null)"
+    printf 'LOADED_COUNT=%s\n' "$(awk 'END {print NR}' /proc/modules 2>/dev/null)"
+    printf 'LOADED=%s\n' "$(awk 'NR <= 80 {printf "%s ", $1}' /proc/modules 2>/dev/null)"
     printf 'TCP_AVAILABLE=%s\n' "$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
     if [ -r /proc/config.gz ] && zcat /proc/config.gz 2>/dev/null; then
         printf '\nIKCFG_DONE=yes\n'
@@ -98,7 +99,7 @@ who() {
         if command -v fuser >/dev/null 2>&1; then
             ids=$(timeout 1 fuser "$dev" 2>/dev/null | tr -s ' \t' ' ')
         else
-            ids=$(ls -l /proc/[0-9]*/fd/* 2>/dev/null | awk -v t="$dev" '$NF==t {split($9,a,"/"); if (a[3] != "") print a[3]}' | sort -un | head -n 8 | tr '\n' ' ')
+            ids=$(ls -l /proc/[0-9]*/fd/* 2>/dev/null | awk -v t="$dev" '$NF==t {split($9,a,"/"); if (a[3] != "") print a[3]}' | sort -u | head -n 8 | tr '\n' ' ')
         fi
         seen=''; line=''
         for pid in $ids; do
@@ -184,6 +185,8 @@ mounts_report() {
             else if (fs == "fuse" && !(mp ~ /^\/(storage\/emulated|mnt\/(user|runtime|pass_through|expand)|data|apex|system|vendor|product)\//)) ok=1;
             if (!ok) next;
             split(FILENAME, p, "/");
+            if (p[3] == "1") next;
+            if (mp ~ /^\/(vendor|vendor_dlkm|odm|system|system_ext|product|apex|data|firmware|bt_firmware|linkerconfig|second_stage_resources|debug_ramdisk|metadata|efs|persist|mnt\/vendor)(\/|$)/) next;
             print p[3] "|" mp "|" fs "|" src;
         }
     ' /proc/[0-9]*/mountinfo 2>/dev/null | awk -F'|' '!seen[$2 "|" $3]++' | head -n 20 | while IFS='|' read -r pid mp fs src; do
@@ -191,7 +194,8 @@ mounts_report() {
         echo "PID $pid(${comm:-?}) 挂载 $mp · $fs · 源 ${src:-未知}"
     done
     echo '---'
-    echo '独立挂载命名空间单独列出；挂载归因只列 ntfs3/cifs/squashfs/外置存储/非系统 FUSE 等，按挂载点+类型去重，最多 20 条。'
+    if ! ls -l /proc/[0-9]*/ns/mnt >/dev/null 2>&1; then :; fi
+    echo '独立挂载命名空间单独列出；挂载归因只列非 PID 1 进程看到的 ntfs3/cifs/squashfs/外置存储/非系统 FUSE 等（排除系统挂载点），按挂载点+类型去重，最多 20 条。'
     printf 'REPORT_END=yes\n'
 }
 
