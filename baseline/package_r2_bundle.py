@@ -43,7 +43,7 @@ def main(args):
 - 离线门禁通过不代表真机通过；请先备份并自行验收充电、Wi-Fi、基带、存储。
 '''
     if split:
-        notes = f'''一加 Ace 6（PLQ110 / ossi / SM8750）· R2 daily-root {args.version}
+        notes = f'''一加 Ace 6（PLQ110 / ossi / SM8750）· Stock 6.6.118（原 R2 daily-root）{args.version}
 
 **测试包，刷前先备份 boot，刷后重启验收。**
 
@@ -52,7 +52,7 @@ def main(args):
 - 同页模块：`{kc_name}`（Kernel Center {modules.get('ace6_kernel_center','?')}：veth-bridge 脚本 + 自带 nft 1.0.9）与 `{ck_name}`（ChargeKit {modules.get('ace6_charge_kit','?')}）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。
 ''' + common_tail
     else:
-        notes = f'''一加 Ace 6（PLQ110 / ossi / SM8750）· R2 daily-root {args.version}
+        notes = f'''一加 Ace 6（PLQ110 / ossi / SM8750）· Stock 6.6.118（原 R2 daily-root）{args.version}
 
 **测试包，刷前先备份 boot，刷后重启验收。**
 
@@ -61,7 +61,7 @@ def main(args):
 ''' + common_tail
     if args.notes_file:
         notes = Path(args.notes_file).read_text(encoding='utf-8')
-    zip_name = f'Ace6-R2-daily-root-{args.version}-AnyKernel3.zip'
+    zip_name = f'Ace6-Stock-6.6.118-FinaSU-{args.version}-AnyKernel3.zip'
     if split:
         result = ak3_bundle.build(args.template, image, zip_name, anykernel, notes, build_info, [], args.out)
         out = Path(args.out)

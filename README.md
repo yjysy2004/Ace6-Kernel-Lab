@@ -1,14 +1,14 @@
 # OnePlus Ace 6 · R2 / uwuAOSP 内核工程
 
-PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 内核包 + 配套 Kernel Center / ChargeKit 模块 ZIP（同页发布、分开安装）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.2.3 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；预发布包尚未真机验收，刷前备份 boot。
+PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOSP 6.6.142）的可刷 AnyKernel3 内核包 + 配套 Kernel Center / ChargeKit 模块 ZIP（同页发布、分开安装）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.2.3 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；预发布包尚未真机验收，刷前备份 boot。
 
 **分支**：`main` 已合并 R2 与 uwu 两条线（原 `r2-features` / `uwu-6.6.142` 分支已合并到 `main` 并删除）；两个内核共用同一份 Kernel Center 模块、veth-bridge 脚本、nft 1.0.9 工具和文档。
 
 ## 当前预发布（2026-12-30，统一页）
 
-- **统一 Release `ace6-v1.0.9`**（预发布）同一页放两种内核与配套模块：
-  - `Ace6-R2-daily-root-v1.0.9-AnyKernel3.zip`（R2，FinaSU v2.2.3；原厂导出 9116/9116、驱动依赖 3272/3272）
-  - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.0.9-AnyKernel3.zip`（uwu，FinaSU v2.2.3；vendor 导入 4871 匹配 / 0 不匹配）
+- **统一 Release `ace6-v1.0.9`**（预发布）同一页放两种内核与配套模块。**命名对齐**：原厂 6.6.118 线（内部常叫 R2 / R2 daily-root）改名为 `Stock-6.6.118`，uwuAOSP 线保持 `uwuAOSP-6.6.142`；文件名不再用 R2，避免混淆：
+  - `Ace6-Stock-6.6.118-FinaSU-v1.0.9-AnyKernel3.zip`（原厂 6.6.118 基线，原 R2 daily-root；FinaSU v2.2.3；原厂导出 9116/9116、驱动依赖 3272/3272）
+  - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.0.9-AnyKernel3.zip`（uwuAOSP 基线，FinaSU v2.2.3；vendor 导入 4871 匹配 / 0 不匹配）
   - `Ace6-Kernel-Center-v2.2.5.zip`、`Ace6-ChargeKit-v1.1.19-ace6.30.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
 - **内核 AK3 不内嵌模块**：FinaSU 的 AnyKernel3 校验拒绝任何含 `module.prop` 的 ZIP（会报 `module ZIPs are not AnyKernel3 packages`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
 - **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态）；模块版本 v2.2.5。

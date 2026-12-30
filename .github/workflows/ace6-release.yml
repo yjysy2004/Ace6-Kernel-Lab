@@ -102,7 +102,7 @@ jobs:
             --split-modules --module-zip "$KC" --module-zip "$CK"
           (cd "$RUNNER_TEMP/rel/r2out" && sha256sum -c SHA256SUMS)
           (cd "$RUNNER_TEMP/rel/uwuout" && sha256sum -c SHA256SUMS)
-          for z in "$RUNNER_TEMP/rel/r2out/"Ace6-R2-*-AnyKernel3.zip "$RUNNER_TEMP/rel/uwuout/"Ace6-uwuAOSP-*-AnyKernel3.zip; do
+          for z in "$RUNNER_TEMP/rel/r2out/"Ace6-Stock-*-AnyKernel3.zip "$RUNNER_TEMP/rel/uwuout/"Ace6-uwuAOSP-*-AnyKernel3.zip; do
             test "$(unzip -l "$z" | grep -cE '(^|/)module\.prop')" = 0
           done
       - name: Assemble unified release page assets
@@ -113,18 +113,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/rel/final"
-          cp "$RUNNER_TEMP/rel/r2out/"Ace6-R2-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
+          cp "$RUNNER_TEMP/rel/r2out/"Ace6-Stock-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/uwuout/"Ace6-uwuAOSP-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/r2out/"Ace6-Kernel-Center-*.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/r2out/"Ace6-ChargeKit-*.zip "$RUNNER_TEMP/rel/final/"
           KC_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-Kernel-Center-*.zip)
           CK_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-*.zip)
           {
-            echo "# Ace 6 · 内核发布 ${VER}（R2 + uwuAOSP + Kernel Center / ChargeKit）"
+            echo "# Ace 6 · 内核发布 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 + Kernel Center / ChargeKit）"
             echo
             echo "**测试包，刷前先备份 boot，刷后重启验收。** 本页同时放两种内核与配套模块，版本对应；内核 AK3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。"
             echo
-            echo "- R2 内核：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
+            echo "- Stock 6.6.118 内核（原 R2 daily-root）：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU v2.2.3）。"
             echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
             echo "- Kernel Center v2.2.5 修复：status 输出加入 CAKE 字段后 WebUI 仍按旧末行 NTSYNC_SETTING= 校验，导致未读取到/点不动；改为独立 STATUS_END=yes 结束标记。并移除 KSM/ZSWAP/MPTCP 无效开关/状态（只在说明标注未编入）；securityfs 不可读时回退 CONFIG_LSM 并标注活动列表未读取，Landlock/BPF 分开显示，MGLRU 显示已启用/未启用，DAMON/NTSYNC/KVM/Landlock 指南徽标按实际 config 更新。"
@@ -133,7 +133,7 @@ jobs:
             echo
             echo "---"
             echo
-            echo "## R2 说明"
+            echo "## Stock 6.6.118 说明（原 R2 daily-root）"
             echo
             cat "$RUNNER_TEMP/rel/r2out/RELEASE-NOTES.md"
             echo
@@ -166,5 +166,5 @@ jobs:
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --notes-file RELEASE-NOTES.md
           else
             gh release create "$TAG" *.zip SHA256SUMS RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY" --prerelease \
-              --title "Ace 6 · 内核 ${VER}（R2 + uwuAOSP + Kernel Center / ChargeKit）" --notes-file RELEASE-NOTES.md
+              --title "Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 + Kernel Center / ChargeKit）" --notes-file RELEASE-NOTES.md
           fi
