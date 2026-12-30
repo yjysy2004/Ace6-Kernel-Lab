@@ -30,7 +30,7 @@
 6. 重新构建并过门禁：
    - R2：`gh workflow run r1.yml -f mode=build -f profile=daily-root`（看 9116/9116、3272/3272、layout、features、GKI policy）。
    - uwu：`gh workflow run uwu-build.yml -f config=ktm-baseline -f toolchain=ubuntu-22.1.8 -f hmbird=false -f r2feat=true`（看 4871 匹配 / 0 不匹配）。
-7. 用合并工作流打包发布（模块随内核单包）：`r2-package.yml` / `uwu-package.yml`（`publish=true`）。模块版本在 `module/ace6_kernel_center/module.prop`；如模块有改动记得先 `node module/test-console.js`、`python3 -B module/validate.py`、`python3 -B module/build.py`。
+7. 用统一工作流打包发布：`ace6-release.yml`（输入 `r2_run_id`、`uwu_run_id`、`version`、`publish=true`），同一 Release 页输出 R2 内核、uwu 内核、Kernel Center ZIP、ChargeKit ZIP、`SHA256SUMS` 与说明；内核 AK3 不内嵌模块（FinaSU 拒绝含 `module.prop` 的 ZIP）。模块版本在 `module/ace6_kernel_center/module.prop`；如模块有改动记得先 `node module/test-console.js`、`python3 -B module/validate.py`、`python3 -B module/build.py`。
 8. 新包发布后清理被取代的预发布（`gh release delete <tag> --yes --cleanup-tag`），并更新 README 的“当前预发布”列表。
 
 ## 常见坑
