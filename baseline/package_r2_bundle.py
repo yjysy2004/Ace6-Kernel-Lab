@@ -35,6 +35,7 @@ def main(args):
 - 随内核一起刷入模块：`ace6_kernel_center`（Kernel Center）与 `ace6_charge_kit`（ChargeKit）。
   刷入时自动写入 `/data/adb/modules_update`（开机状态下）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
 - 仅替换当前活动槽 boot 内核；不改 vendor_boot / vendor_dlkm / dtbo / vbmeta。
+- 新增内核功能：NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN、VXLAN、nftables（ABI 布局保护）、IPVLAN（L2/L3）、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303、USB 串口/ACM/FTDI 内建、Landlock、PIDs cgroup；KSM/ZSWAP/MPTCP/fanotify 因原厂 ABI 未编入。
 - 离线门禁通过不代表真机通过；请先备份并自行验收充电、Wi-Fi、基带、存储。
 '''
     zip_name = f'Ace6-R2-daily-root-{args.version}-AnyKernel3.zip'
