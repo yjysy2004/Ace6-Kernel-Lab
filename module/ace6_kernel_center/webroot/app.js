@@ -108,10 +108,11 @@
     setText('evidence', 'BPF LSM：' + (!lsm ? '运行状态未知' : lsm.split(',').includes('bpf') ? '已激活' : '未列入活动列表') +
       '\n活动 LSM：' + (lsm || '未知') + '\nBTF：' + (Number(data.BTF_BYTES) > 0 ? data.BTF_BYTES + ' 字节可见' : '未知') +
       '\n可用 TCP 算法：' + (data.TCP_AVAILABLE || '未知'));
-    setText('drivers', '已注册文件系统：' + (data.FILESYSTEMS || '未知') + '。已加载模块：' + (data.LOADED || '未读到记录'));
+    setText('drivers', '已注册文件系统：' + (data.FILESYSTEMS || '未知') + '。已加载模块 ' + (data.LOADED_COUNT || '?') + ' 个（仅列前 80）：' + (data.LOADED || '未读到记录'));
     limit = 80;
     searchConfig();
     renderFeatures();
+    renderGuide();
   }
 
   function $(id) {
@@ -307,6 +308,42 @@
     });
   }
 
+  var guideCfg = {
+    '风驰 HMBIRD': ['HMBIRD_SCHED'],
+    'MGLRU': ['LRU_GEN'], 'ZRAM': ['ZRAM'], 'PSI': ['PSI'],
+    'KSM': ['KSM'], 'ZSWAP': ['ZSWAP'],
+    'OSNoise': ['OSNOISE_TRACER'], 'Timerlat': ['TIMERLAT_TRACER'],
+    'FQ-CoDel': ['NET_SCH_FQ_CODEL'],
+    'WireGuard / TUN': ['WIREGUARD', 'TUN'],
+    'Netfilter recent / LOG': ['NETFILTER_XT_MATCH_RECENT', 'NETFILTER_XT_TARGET_LOG'],
+    'F2FS 压缩': ['F2FS_FS_COMPRESSION'],
+    'NTFS3 / exFAT': ['NTFS3_FS', 'EXFAT_FS'],
+    'SquashFS / EROFS': ['SQUASHFS', 'EROFS_FS'],
+    'OverlayFS': ['OVERLAY_FS'],
+    'EXT4 / F2FS / UFS': ['EXT4_FS', 'F2FS_FS', 'SCSI_UFSHCD'],
+    'BINFMT_MISC': ['BINFMT_MISC'], 'USB Gadget': ['USB_GADGET'],
+    'KVM': ['KVM'], 'KVM / Gunyah': ['KVM'],
+    'SELinux': ['SECURITY_SELINUX'],
+    'BPF LSM / BTF': ['BPF_LSM', 'DEBUG_INFO_BTF']
+  };
+
+  function guideBadge(item) {
+    var keys = guideCfg[item[0]];
+    if (!keys || (item[2] !== 'compiled' && item[2] !== 'absent')) return item[1];
+    var vals = keys.map(function (k) { return config[k]; });
+    if (vals.every(function (v) { return v === undefined; })) return item[1];
+    var y = vals.some(function (v) { return v === 'y'; });
+    var m = vals.some(function (v) { return v === 'm'; });
+    var allY = vals.every(function (v) { return v === 'y'; });
+    var allN = vals.every(function (v) { return v === 'n'; });
+    if (allY) return '已编入';
+    if (allN) return '未编入';
+    if (y && m) return '已编入 + 模块';
+    if (y) return '部分编入';
+    if (m) return '模块化';
+    return item[1];
+  }
+
   function renderGuide() {
     var container = $('guideList');
     if (!container) return;
@@ -330,8 +367,9 @@
         var title = document.createElement('strong');
         title.textContent = item[0];
         var badge = document.createElement('span');
-        badge.className = 'badge ' + (item[2] || '');
-        badge.textContent = item[1];
+        var text = guideBadge(item);
+        badge.className = 'badge ' + (item[2] || '') + ((text === '未编入') ? ' absent' : '');
+        badge.textContent = text;
         var description = document.createElement('p');
         description.textContent = item[3];
         head.appendChild(title);
@@ -420,12 +458,16 @@
     }
   }
 
-  function applyBBR(enabled, version) {
-    if (busy || unavailable) return log('当前不可操作');
+  function beginAction() {
     busy = true;
     $('bbrToggle').disabled = true;
     $('ntsyncToggle').disabled = true;
     setMemoryDisabled(true);
+  }
+
+  function applyBBR(enabled, version) {
+    if (busy || unavailable) return log('当前不可操作');
+    beginAction();
     var actual = null;
     try {
       var command = CONTROL + ' bbr ' + (enabled ? 'on ' + version : 'off');
@@ -468,10 +510,7 @@
       $('ntsyncToggle').checked = prior;
       log(label + ' 已取消'); return;
     }
-    busy = true;
-    $('bbrToggle').disabled = true;
-    $('ntsyncToggle').disabled = true;
-    setMemoryDisabled(true);
+    beginAction();
     var actual = null;
     try {
       var command = CONTROL + ' ntsync ' + (enabled ? 'on' : 'off');
@@ -505,10 +544,7 @@
       log(label + ' 已取消');
       return;
     }
-    busy = true;
-    ['bbrToggle', 'ntsyncToggle', 'reclaimToggle', 'lruSortToggle'].forEach(function (id) {
-      $(id).disabled = true;
-    });
+    beginAction();
     var actual = null;
     try {
       var command = CONTROL + ' ' + meta.command + ' ' + (enabled ? 'on' : 'off');
