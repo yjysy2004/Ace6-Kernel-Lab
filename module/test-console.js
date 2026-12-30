@@ -7,10 +7,11 @@ global.document={getElementById:id=>dom[id], createElement:elem, addEventListene
 const actions=[];
 let calls=0, tick, allow=false, success=false;
 let liveVersion='bbr3', selectedVersion='bbr3';
-const memorySetting={DAMON_RECLAIM:'',DAMON_LRU_SORT:''};
-const memoryRuntime={DAMON_RECLAIM:'off',DAMON_LRU_SORT:'off'};
+const memoryKeys=['DAMON_RECLAIM','DAMON_LRU_SORT','KSM','ZSWAP','MPTCP'];
+const memorySetting=Object.fromEntries(memoryKeys.map(k=>[k,'']));
+const memoryRuntime=Object.fromEntries(memoryKeys.map(k=>[k,'off']));
 function memoryFields(){
-  return ['DAMON_RECLAIM','DAMON_LRU_SORT'].map(key =>
+  return memoryKeys.map(key =>
     key+'_NOW='+memoryRuntime[key]+'\n'+key+'_SETTING='+memorySetting[key]+'\n').join('');
 }
 global.setInterval=f=>{tick=f;return 1;}; global.clearInterval=()=>tick=null;
@@ -23,10 +24,10 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   }
   const vsel=cmd.match(/ bbr_version (bbr3|bbr)$/);
   if (vsel) { if (!allow) return ''; selectedVersion=vsel[1]; return 'BBR_VERSION='+vsel[1]; }
-  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort) (on|off)$/);
+  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|ksm|zswap|mptcp) (on|off)$/);
   if (memory) {
     if (!allow) return '';
-    const key=memory[1] === 'damon_reclaim' ? 'DAMON_RECLAIM' : 'DAMON_LRU_SORT';
+    const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',ksm:'KSM',zswap:'ZSWAP',mptcp:'MPTCP'}[memory[1]];
     memorySetting[key]=memoryRuntime[key]=memory[2];
     return key+'='+memory[2];
   }
@@ -42,7 +43,7 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
 }}};
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
-assert(dom.guideCount.textContent.includes('42 项'));
+assert(dom.guideCount.textContent.includes('43 项'));
 assert.equal(dom.bbrVersion.value,'bbr3');
 assert.equal(dom.guideList.children.length, 8);
 assert(dom.guideList.children.every(g => g.children.length === 2 && g.children[0].textContent && (!g.open)));
@@ -73,6 +74,11 @@ dom.reclaimToggle.disabled=false; dom.reclaimToggle.checked=true; dom.reclaimTog
 assert(dom.history.textContent.includes('已回读确认')); assert.equal(dom.reclaimNow.textContent,'运行中');
 dom.lruSortToggle.disabled=false; dom.lruSortToggle.checked=true; dom.lruSortToggle.change({target:{checked:true}});
 assert.equal(dom.lruSortNow.textContent,'运行中');
+for (const [kind,toggle,now] of [['ksm','ksmToggle','ksmNow'],['zswap','zswapToggle','zswapNow'],['mptcp','mptcpToggle','mptcpNow']]) {
+  dom[toggle].disabled=false; dom[toggle].checked=true; dom[toggle].change({target:{checked:true}});
+  assert.equal(dom[now].textContent,'运行中');
+  assert(dom.history.textContent.includes(kind+' on 已回读确认'));
+}
 dom.bbrToggle.checked=true; dom.bbrToggle.disabled=false; allow=true; success=true;
 // toggling off must write BBR=off path; mock is intentionally narrow, so only verify UI state after actual status
 assert(dom.bbrToggle.checked);

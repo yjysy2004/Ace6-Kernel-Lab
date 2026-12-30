@@ -15,7 +15,15 @@
     USER_NS: '用户命名空间', PID_NS: '容器 PID 隔离', IPC_NS: '容器 IPC 隔离', VETH: '虚拟网卡',
     TMPFS_POSIX_ACL: 'tmpfs ACL', TMPFS_XATTR: 'tmpfs 扩展属性', NETFILTER_XT_MATCH_RECENT: 'Netfilter recent',
     NETFILTER_XT_TARGET_LOG: 'Netfilter LOG', ZRAM: 'ZRAM', LRU_GEN: 'MGLRU', KVM: 'KVM',
-    BINFMT_MISC: 'binfmt_misc', USB_GADGET: 'USB Gadget', HMBIRD_SCHED: 'HMBIRD 调度'
+    BINFMT_MISC: 'binfmt_misc', USB_GADGET: 'USB Gadget', HMBIRD_SCHED: 'HMBIRD 调度',
+    KSM: 'KSM', ZSWAP: 'ZSWAP', MPTCP: 'MPTCP', BLK_CGROUP_IOLATENCY: '块 I/O 延迟控制',
+    NFS_FS: 'NFS 客户端', ISO9660_FS: 'ISO9660', UDF_FS: 'UDF', BTRFS_FS: 'Btrfs', XFS_FS: 'XFS',
+    BLK_DEV_NBD: '网络块设备 NBD', FANOTIFY: 'fanotify', NET_SCH_CAKE: 'CAKE 队列',
+    MACVLAN: 'MACVLAN', IPVLAN: 'IPVLAN', VXLAN: 'VXLAN', NF_TABLES: 'nftables',
+    CGROUP_PIDS: 'PIDs cgroup', VHOST_NET: 'vhost-net', VIRTIO_NET: 'virtio-net',
+    USBIP_CORE: 'USB/IP', USB_SERIAL_CH341: 'CH341 串口', USB_SERIAL_CP210X: 'CP210X 串口',
+    USB_SERIAL_PL2303: 'PL2303 串口', USB_SERIAL: 'USB 串口', USB_ACM: 'USB ACM', USB_SERIAL_FTDI_SIO: 'FTDI 串口',
+    SECURITY_LANDLOCK: 'Landlock LSM'
   };
   var guideGroups = [
     ['游戏与调度', [
@@ -47,6 +55,7 @@
     ['网络与连接', [
       ['BBR + FQ', '可切换 · V3/V1 互斥', 'runtime', '默认 BBRv3 + FQ；可在 BBRv3 与 BBRv1 间切换（同一时间只启用一个），关闭写回 cubic / pfifo_fast。已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
       ['FQ-CoDel', '已内建', 'compiled', '公平队列加 CoDel 排队管理，用于降低拥塞延迟；不在模块中提供一键切换，是否启用看系统或手动 tc 配置。'],
+      ['MPTCP', '可切换', 'runtime', '多路径 TCP，把一条连接分散到多条路径；手机通常没有多路径网络场景，开关在「可切换选项」中，默认跟随内核（开启）。'],
       ['WireGuard / TUN', '已内建', 'compiled', '内核 WireGuard 和 TUN 设备，只有创建隧道或虚拟网卡时才参与；Android 官方客户端通常走用户态实现。'],
       ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。']
     ]],
@@ -390,7 +399,10 @@
   var savedReclaim = false, savedLruSort = false;
   var memorySwitches = {
     reclaim: {id: 'reclaimToggle', command: 'damon_reclaim', key: 'DAMON_RECLAIM', label: 'DAMON 主动回收', on: '开启 DAMON 主动回收', off: '关闭 DAMON 主动回收'},
-    lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'}
+    lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'},
+    ksm: {id: 'ksmToggle', command: 'ksm', key: 'KSM', label: 'KSM 页面合并', on: '开启 KSM 页面合并', off: '关闭 KSM 页面合并'},
+    zswap: {id: 'zswapToggle', command: 'zswap', key: 'ZSWAP', label: 'ZSWAP 压缩缓存', on: '开启 ZSWAP 压缩缓存', off: '关闭 ZSWAP 压缩缓存'},
+    mptcp: {id: 'mptcpToggle', command: 'mptcp', key: 'MPTCP', label: 'MPTCP 多路径', on: '开启 MPTCP 多路径', off: '关闭 MPTCP 多路径'}
   };
   function memoryState(value) {
     if (value === 'on') return '运行中';
@@ -416,6 +428,9 @@
     setText('mglruNow', state.MGLRU || '未读取到');
     setText('reclaimNow', memoryState(state.DAMON_RECLAIM_NOW));
     setText('lruSortNow', memoryState(state.DAMON_LRU_SORT_NOW));
+    setText('ksmNow', memoryState(state.KSM_NOW));
+    setText('zswapNow', memoryState(state.ZSWAP_NOW));
+    setText('mptcpNow', memoryState(state.MPTCP_NOW));
     var version = state.TCP_CONGESTION === 'bbr3' ? 'bbr3' : state.TCP_CONGESTION === 'bbr' ? 'bbr' : (state.BBR_VERSION === 'bbr' ? 'bbr' : 'bbr3');
     var avail = state.TCP_AVAILABLE || '';
     if (avail) {
@@ -426,8 +441,15 @@
     var actualBBR = (state.TCP_CONGESTION === 'bbr3' || state.TCP_CONGESTION === 'bbr') && state.DEFAULT_QDISC === 'fq';
     $('bbrToggle').checked = savedBBR = actualBBR;
     $('ntsyncToggle').checked = savedNtsync = state.NTSYNC_SETTING === 'on';
-    $('reclaimToggle').checked = savedReclaim = state.DAMON_RECLAIM_SETTING === 'on';
-    $('lruSortToggle').checked = savedLruSort = state.DAMON_LRU_SORT_SETTING === 'on';
+    Object.keys(memorySwitches).forEach(function (kind) {
+      var meta = memorySwitches[kind];
+      var node = $(meta.id);
+      if (!node) return;
+      var setting = state[meta.key + '_SETTING'];
+      var now = state[meta.key + '_NOW'];
+      var on = setting === 'on' || (setting !== 'off' && now === 'on');
+      node.checked = meta.saved = on;
+    });
   }
 
   function refresh(known) {
@@ -537,7 +559,7 @@
     var meta = memorySwitches[kind];
     if (!meta) return;
     if (busy || unavailable || $(meta.id).disabled) return log('当前不可操作');
-    var prior = kind === 'reclaim' ? savedReclaim : savedLruSort;
+    var prior = meta.saved;
     var label = meta.command + (enabled ? ' on' : ' off');
     if (!window.confirm((enabled ? meta.on : meta.off) + '，并保存开机设置？')) {
       $(meta.id).checked = prior;
@@ -627,6 +649,11 @@
     });
     $('lruSortToggle').addEventListener('change', function (event) {
       toggleMemory('lruSort', event.target.checked);
+    });
+    ['ksm', 'zswap', 'mptcp'].forEach(function (kind) {
+      $(memorySwitches[kind].id).addEventListener('change', function (event) {
+        toggleMemory(kind, event.target.checked);
+      });
     });
   }
 

@@ -5,8 +5,12 @@ import hashlib
 import json
 import shutil
 import subprocess
+import sys
 import zipfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import ak3_bundle
 
 TEMPLATE_SHA = 'a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667'
 
@@ -115,6 +119,7 @@ def main():
     ap.add_argument('--out', required=True, type=Path)
     ap.add_argument('--version', default='v0.1')
     ap.add_argument('--run', default='')
+    ap.add_argument('--module-zip', action='append', default=[], type=Path)
     args = ap.parse_args()
     image = args.image.read_bytes()
     image_sha = hashlib.sha256(image).hexdigest()
@@ -126,12 +131,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     zip_name = f'Ace6-uwuAOSP-6.6.142-FinaSU-{args.version}-AnyKernel3.zip'
     zip_path = out / zip_name
-    readme_bytes = readme(args.version, image_sha).encode()
-    replacements = {
-        'Image': image,
-        'image.sha256': (image_sha + '  Image\n').encode(),
-        'anykernel.sh': anykernel(args.version, image_sha).encode(),
-        'build-info.txt': f'''UTS_RELEASE=6.6.142-android15-8-4k-uwu
+    readme_text = readme(args.version, image_sha)
+    build_info_text = f'''UTS_RELEASE=6.6.142-android15-8-4k-uwu
 KERNEL_IMAGE_SHA256={image_sha}
 KERNEL_REPO=https://github.com/s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu.git
 KERNEL_COMMIT=88c86f873ff6e13cc7cac96898db9e9ceefff4d5
@@ -149,7 +150,20 @@ HMBIRD_V2_SCHEDULER=0
 R2_FEATURES=Droidspaces,NTSYNC,NTFS3,SQUASHFS,USER_NS,TMPFS,NETFILTER_RECENT,NETFILTER_LOG
 BUILD_RUN={args.run}
 AK3_TEMPLATE_SHA256={TEMPLATE_SHA}
-'''.encode(),
+BUNDLED_MODULES=ace6_kernel_center,ace6_charge_kit
+'''
+    if args.module_zip:
+        result = ak3_bundle.build(args.template, image, zip_name, anykernel(args.version, image_sha),
+                                  readme_text, build_info_text, args.module_zip, out)
+        (out / 'README-刷机须知.txt').write_text(readme_text)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        return
+    readme_bytes = readme_text.encode()
+    replacements = {
+        'Image': image,
+        'image.sha256': (image_sha + '  Image\n').encode(),
+        'anykernel.sh': anykernel(args.version, image_sha).encode(),
+        'build-info.txt': build_info_text.encode(),
         'README-刷机须知.txt': readme_bytes,
     }
     with zipfile.ZipFile(args.template) as zin, zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED) as zout:
@@ -162,7 +176,6 @@ AK3_TEMPLATE_SHA256={TEMPLATE_SHA}
             zout.writestr(info, data)
         if replacements:
             raise SystemExit(f'missing template entries: {list(replacements)}')
-    # verify package
     with zipfile.ZipFile(zip_path) as z:
         assert z.testzip() is None
         assert z.read('Image') == image

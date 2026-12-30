@@ -45,6 +45,35 @@ feature_bool() {
     echo "$label=$value"
 }
 
+value_onoff() {
+    v=$(cat "$1" 2>/dev/null | tr -d ' \r\n')
+    case "$v" in
+        1|Y|y|on) echo on ;;
+        0|N|n|off) echo off ;;
+        '') echo missing ;;
+        *) echo "$v" ;;
+    esac
+}
+
+switch_bool() {
+    label=$1
+    file=$2
+    onval=$3
+    offval=$4
+    value=$5
+    case "$value" in on|off) ;; *) echo "INVALID_${label}_VALUE"; return 2 ;; esac
+    [ -e "$file" ] || { echo "${label}_UNAVAILABLE"; return 1; }
+    if [ "$value" = on ]; then want=$onval; else want=$offval; fi
+    printf '%s\n' "$want" > "$file" 2>/dev/null || { echo "${label}_FAILED"; return 1; }
+    got=$(cat "$file" 2>/dev/null | tr -d ' \r\n')
+    if [ "$got" = "$onval" ]; then cur=on
+    elif [ "$got" = "$offval" ]; then cur=off
+    else cur=$got; fi
+    [ "$cur" = "$value" ] || { echo "${label}_FAILED"; return 1; }
+    set_conf "$label" "$value"
+    echo "${label}=${value}"
+}
+
 damon_reclaim() {
     feature_bool DAMON_RECLAIM /sys/module/damon_reclaim/parameters/enabled "$1"
 }
@@ -321,6 +350,12 @@ status() {
     printf 'BBR_SETTING=%s\n' "$(get_conf BBR)"
     printf 'BBR_VERSION=%s\n' "$(get_conf BBR_VERSION)"
     printf 'NTSYNC_SETTING=%s\n' "$(get_conf NTSYNC)"
+    printf 'KSM_NOW=%s\n' "$(value_onoff /sys/kernel/mm/ksm/run)"
+    printf 'ZSWAP_NOW=%s\n' "$(value_onoff /sys/module/zswap/parameters/enabled)"
+    printf 'MPTCP_NOW=%s\n' "$(value_onoff /proc/sys/net/mptcp/enabled)"
+    printf 'KSM_SETTING=%s\n' "$(get_conf KSM)"
+    printf 'ZSWAP_SETTING=%s\n' "$(get_conf ZSWAP)"
+    printf 'MPTCP_SETTING=%s\n' "$(get_conf MPTCP)"
 }
 
 bbr() {
@@ -441,8 +476,11 @@ case "$1" in
         set_conf BBR_VERSION "$target"
         echo "BBR_VERSION=$target"
         ;;
+    ksm) switch_bool KSM /sys/kernel/mm/ksm/run 1 0 "$2" ;;
+    zswap) switch_bool ZSWAP /sys/module/zswap/parameters/enabled Y N "$2" ;;
+    mptcp) switch_bool MPTCP /proc/sys/net/mptcp/enabled 1 0 "$2" ;;
     ntsync) ntsync "$2" ;;
     damon_reclaim) damon_reclaim "$2" ;;
     damon_lru_sort) damon_lru_sort "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ksm|zswap|mptcp|ntsync|damon_reclaim|damon_lru_sort on|off'; exit 2 ;;
 esac
