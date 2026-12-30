@@ -101,6 +101,7 @@ if [[ ! -d $SRC ]]; then
       git -C "$SRC" apply --check "$HERE/$patch.patch"
       git -C "$SRC" apply --whitespace=nowarn "$HERE/$patch.patch"
     done
+    python3 "$HERE/fix_fanotify_susfs.py" "$SRC/fs/notify/fdinfo.c"
     install -m 0644 "$HERE/susfs/fs/susfs.c" "$SRC/fs/susfs.c"
     install -m 0644 "$HERE/susfs/include/linux/susfs.h" "$SRC/include/linux/susfs.h"
     install -m 0644 "$HERE/susfs/include/linux/susfs_def.h" "$SRC/include/linux/susfs_def.h"
