@@ -41,6 +41,8 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
+v2.1.2：`bpf` 报告扩展：BTF 头（魔数/版本/大小）、`/sys/kernel/btf` 模块 BTF 数量与样例、活动 LSM、`unprivileged_bpf_disabled`/`bpf_stats_enabled` sysctl、bpffs pinned 条目。
+
 v2.1.1：新增 `perapp` 读时快照：按 uid 汇总 per-app memcg 的 swap/anon（如 `/dev/memcg/apps` 或 `/sys/fs/cgroup/apps` 存在）和 TCP/UDP 套接字数量，并用 `/data/system/packages.list` 映射包名；路径不存在时明确提示。
 
 v2.1.0：新增使用归因（who 扩展设备节点 + 进程名、modules 模块依赖与引用、mounts 独立挂载命名空间与非系统挂载归因、bpf pinned 条目）；新增“归因”面板与对应控制台命令。只做可观测的归因，全局功能（BBR/PSI/MGLRU/ZRAM 等）无法归因到单个应用。
