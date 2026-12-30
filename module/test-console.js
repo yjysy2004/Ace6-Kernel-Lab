@@ -34,17 +34,18 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|who|modules|mounts|bpf|perapp|attribution|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
   assert(match);
   const action=match[1]; actions.push(action);
-  let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_SECURITY_LANDLOCK=y\nCONFIG_DAMON_RECLAIM=y\nCONFIG_DAMON_LRU_SORT=y\nCONFIG_KVM=n\nCONFIG_LSM="landlock,lockdown,yama,bpf"\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC=fq\nMGLRU=0x0001\n'+memoryFields()+'NTSYNC_SETTING=\n'}[action];
+  let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_SECURITY_LANDLOCK=y\nCONFIG_DAMON_RECLAIM=y\nCONFIG_DAMON_LRU_SORT=y\nCONFIG_KVM=n\nCONFIG_LSM="landlock,lockdown,yama,bpf"\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC=fq\nMGLRU=0x0001\n'+memoryFields()+'NTSYNC_SETTING=\nBBR_SETTING=\nSTATUS_END=yes\n'}[action];
   if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
   if (['usage','who','modules','mounts','bpf','perapp','attribution','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
   if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
-  if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\nMGLRU=0x0001\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\n';
+  if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\nMGLRU=0x0001\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\nSTATUS_END=yes\n';
   return Buffer.from(data).toString('base64');
 }}};
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
 assert(dom.guideCount.textContent.includes('58 项'));
 assert.equal(dom.bbrVersion.value,'bbr3');
+assert.equal(dom.kernelRelease.textContent,'未读取到');
 assert.equal(dom.guideList.children.length, 8);
 assert(dom.guideList.children.every(g => g.children.length === 2 && g.children[0].textContent && (!g.open)));
 assert(dom.guideList.children.some(g => g.children[1].children.some(row => row.children[0].children.length === 2 && row.children[0].children[0].children[0].textContent && row.children[0].children[1].textContent)));
@@ -67,6 +68,7 @@ send('watch'); const lastTick=tick; document.hidden=true;document.visibilitychan
 const stopped=calls;lastTick();send('watch');document.hidden=false;document.visibilitychange();assert(!tick);assert.equal(calls,stopped);
 dom.bbrToggle.disabled=false; send('bbr on'); assert(dom.history.textContent.includes('已取消'));assert.equal(calls,stopped);
 assert.equal(dom.bbrVersion.value,'bbr3');
+assert.equal(dom.kernelRelease.textContent,'未读取到');
 allow=true; dom.bbrToggle.disabled=false; send('bbr on'); assert(dom.history.textContent.includes('回读不一致'));
 success=true; const prior=calls; send('bbr on'); assert.equal(calls,prior+2); assert(dom.history.textContent.includes('已回读确认'));
 assert(dom.history.textContent.includes('bbr3'));

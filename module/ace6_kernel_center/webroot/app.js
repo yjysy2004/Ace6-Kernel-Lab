@@ -177,7 +177,7 @@
     if (!frame) throw new Error('未收到数据');
     var bytes = Uint8Array.from(atob(frame), function (c) { return c.charCodeAt(0); });
     var text = new TextDecoder().decode(bytes);
-    var end = {status:'NTSYNC_SETTING=', metrics:'SAMPLE_END=yes', snapshot:'SNAPSHOT_END=yes', bridge:'BRIDGE_END=1'}[action] || 'REPORT_END=yes';
+    var end = {status:'STATUS_END=yes', metrics:'SAMPLE_END=yes', snapshot:'SNAPSHOT_END=yes', bridge:'BRIDGE_END=1'}[action] || 'REPORT_END=yes';
     if (!text.trimEnd().split('\n').pop().startsWith(end)) throw new Error('响应不完整');
     return text;
   }

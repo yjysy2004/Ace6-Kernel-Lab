@@ -327,6 +327,7 @@ status() {
         *) printf 'CAKE_NOW=off\n' ;;
     esac
     printf 'CAKE_SETTING=%s\n' "$(get_conf CAKE)"
+    printf 'STATUS_END=yes\n'
 }
 
 bbr() {
