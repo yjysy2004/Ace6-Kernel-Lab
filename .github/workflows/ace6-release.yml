@@ -127,7 +127,7 @@ jobs:
             echo "- Stock 6.6.118 内核（原 R2 daily-root）：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU v2.2.3）。"
             echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
-            echo "- Kernel Center v2.2.6：BBR 与 CAKE 不再互斥——CAKE 可单独开启（保持 cubic），也可在 BBR+FQ 开启后叠加并把 fq 替换为 cake；CAKE 开启时切换 BBR 不覆盖 cake；关 CAKE 按 BBR 状态恢复 fq/pfifo_fast。v2.2.5 的状态读取修复（STATUS_END=yes）与 v2.2.4 的无效开关/状态清理、LSM/MGLRU/指南徽标修复均包含。"
+            echo "- Kernel Center v2.2.7：修复 FinaSU 安装后 bin/nft、nft.bin、ld-musl 与 veth-bridge.sh 权限为 644 不可执行（customize.sh 与 service.sh 补 chmod 755）。包含 v2.2.6 的 BBR+CAKE/CAKE 单独开启（CAKE 替换 fq，BBR 不变）与 v2.2.5/v2.2.4 状态修复。"
             echo "- 安装顺序：先刷任一内核 AK3 → 重启 → 安装两个模块 ZIP → 重启；校验 \`SHA256SUMS\`。"
             echo "- Stock 6.6.118（原 R2 daily-root）离线门禁：原厂导出 9116/9116、驱动依赖 3272/3272；uwuAOSP：vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided。离线通过不代表真机通过。"
             echo
