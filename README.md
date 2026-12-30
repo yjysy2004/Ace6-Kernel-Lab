@@ -4,11 +4,12 @@ PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Ima
 
 ## 当前预发布（2026-12-30）
 
-- **R2**：`r2-daily-root-v1.0.6`（预发布）只有一个 AK3 单包，内含内核 + Kernel Center v2.2.1 + ChargeKit v1.1.19；离线门禁全绿（原厂导出 9116/9116、驱动依赖 3272/3272、布局/功能/GKI 策略）。
-- **uwu**：`uwu-6.6.142-finasu-v0.5`（预发布）同样只有一个 AK3 单包、同一份 Kernel Center v2.2.1 + ChargeKit；vendor 模块导入 4871 匹配 / 0 不匹配。
+- **R2**：`r2-daily-root-v1.0.7`（预发布）只有一个 AK3 单包，内含内核 + Kernel Center v2.2.2 + ChargeKit v1.1.19；FinaSU 升级到 v2.2.3（33475 / UAPI 7 / b044a462）；离线门禁全绿（原厂导出 9116/9116、驱动依赖 3272/3272、布局/功能/GKI 策略）。
+- **uwu**：`uwu-6.6.142-finasu-v0.6`（预发布）同样只有一个 AK3 单包、同一份 Kernel Center v2.2.2 + ChargeKit；FinaSU v2.2.3；vendor 模块导入 4871 匹配 / 0 不匹配。
 - **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态），随各自内核包刷入，不单独出模块包。
+- **FinaSU v2.2.3**（manager 高级安装选项/自动安全模式/NoMount v2.4.1；内核侧 #128 上游修复，不再需要兼容补丁）随内核内建；UAPI 仍为 7、签名证书沿用原 FolkSU 证书（716 字节 / 2d89…8458）。
 - 正式 Latest 仍是 `r2-daily-root-v1.0.2`（未动）；新包为预发布，**尚未真机验收**，刷前备份 boot。
-- 旧预发布（R2 v1.0.4/v1.0.5、uwu v0.3/v0.4）与旧的独立 Kernel Center 模块 Release 已清理；`r2-daily-root-beta3` 保留作为 AK3 模板。
+- 被取代的预发布（R2 v1.0.4/v1.0.5/v1.0.6、uwu v0.3/v0.4/v0.5）与旧的独立 Kernel Center 模块 Release 已清理；`r2-daily-root-beta3` 保留作为 AK3 模板。
 
 ## PLQ110 模块信任与无线检查
 
