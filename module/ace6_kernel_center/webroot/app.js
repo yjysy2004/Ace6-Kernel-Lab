@@ -55,7 +55,7 @@
     ['网络与连接', [
       ['BBR + FQ', '可切换 · V3/V1 互斥', 'runtime', '默认 BBRv3 + FQ；可在 BBRv3 与 BBRv1 间切换（同一时间只启用一个），关闭写回 cubic / pfifo_fast。已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
       ['FQ-CoDel', '已内建', 'compiled', '公平队列加 CoDel 排队管理，用于降低拥塞延迟；不在模块中提供一键切换，是否启用看系统或手动 tc 配置。'],
-      ['MPTCP', '可切换', 'runtime', '多路径 TCP，把一条连接分散到多条路径；手机通常没有多路径网络场景，开关在「可切换选项」中，默认跟随内核（开启）。'],
+      ['MPTCP', '未编入', 'absent', '多路径 TCP，把一条连接分散到多条路径。当前构建为保持原厂模块 ABI 未编入（会改 struct sock）；若以后编入，可在「可切换选项」开关。'],
       ['WireGuard / TUN', '已内建', 'compiled', '内核 WireGuard 和 TUN 设备，只有创建隧道或虚拟网卡时才参与；Android 官方客户端通常走用户态实现。'],
       ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。']
     ]],
@@ -332,6 +332,7 @@
     'EXT4 / F2FS / UFS': ['EXT4_FS', 'F2FS_FS', 'SCSI_UFSHCD'],
     'BINFMT_MISC': ['BINFMT_MISC'], 'USB Gadget': ['USB_GADGET'],
     'KVM': ['KVM'], 'KVM / Gunyah': ['KVM'],
+    'MPTCP': ['MPTCP'],
     'SELinux': ['SECURITY_SELINUX'],
     'BPF LSM / BTF': ['BPF_LSM', 'DEBUG_INFO_BTF']
   };

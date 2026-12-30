@@ -41,7 +41,7 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
-v2.2.0：新增 KSM / ZSWAP / MPTCP 三个运行时开关（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
+v2.2.0：新增 KSM / ZSWAP / MPTCP 三个运行时开关（受内核 ABI 限制，这三个未编入当前构建，开关会显示不可用/未编入；其余新增功能已编入）；新增 KSM / ZSWAP / MPTCP 三个运行时开关（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
 
 v2.1.4：功能列表徽标按已读取的 config 动态计算（已编入/未编入/模块化/部分编入，未读到配置时沿用内置说明）；抽出 `beginAction()` 复用 BBR/NTSYNC/DAMON 的禁用与占用流程；`snapshot` 的已加载模块列表改为计数 + 前 80 项；`mounts` 过滤 PID 1 与系统挂载点。
 
@@ -121,3 +121,9 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 - 内核配置、CI 门禁、`R2-FEATURES.md` 与本模块的状态/文案要一起修改；
 - 涉及 OPLUS 充电节点、voter 或 DTBO 时，也要同步检查独立的 `Ace6-ChargeKit` 模块；
 - 大量构建、ABI/布局检查、回归和打包交给 GitHub Actions，本地结果不替代仓库门禁。
+
+
+## 发布方式（2026-12-30 起）
+
+- Kernel Center 不再单独发布 ZIP；随内核 AK3 一起打包，刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
+- 独立发布工作流已移除；历史 Release 保留作回退记录。
