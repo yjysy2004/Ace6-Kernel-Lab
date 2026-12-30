@@ -41,6 +41,8 @@ install_bundled_modules() {
             [ -f "$target/$mid/scripts/control.sh" ] && chmod 755 "$target/$mid/scripts/control.sh" 2>/dev/null
             [ -f "$target/$mid/bin/obk" ] && chmod 755 "$target/$mid/bin/obk" 2>/dev/null
             [ -d "$target/$mid/webroot" ] && chmod 644 "$target/$mid"/webroot/* 2>/dev/null
+            if command -v chcon >/dev/null 2>&1; then chcon -R u:object_r:system_file:s0 "$target/$mid" 2>/dev/null || true; fi
+            if command -v restorecon >/dev/null 2>&1; then restorecon -R "$target/$mid" >/dev/null 2>&1 || true; fi
             : > "$target/$mid/installed" 2>/dev/null
             ui_print "[i] 随包模块已安装: $mid -> $target/$mid"
         else
@@ -124,7 +126,7 @@ def build(template_path, image, zip_name, anykernel, readme, buildinfo, module_z
         'sha256': digest(zip_path.read_bytes()),
         'image_sha256': image_sha,
         'size': zip_path.stat().st_size,
-        'modules': sorted({n.split('/')[1] for n in names if n.startswith('modules/') and len(n.split('/')) > 2}),
+        'modules': sorted({n.split('/')[1] for n in names if n.startswith('modules/') and n.endswith('/module.prop')}),
     }
     (out / (zip_name + '.sha256')).write_text(f"{result['sha256']}  {zip_name}\n")
     return result
