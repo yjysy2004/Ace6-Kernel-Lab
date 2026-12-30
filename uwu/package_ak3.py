@@ -85,7 +85,7 @@ flash_boot
 
 ui_print " "
 ui_print "[OK] 刷入完成。重启后内核应为 6.6.142-android15-8-4k-uwu"
-ui_print "[OK] FinaSU 管理器应显示 Built-In / 33467 / UAPI 7"
+ui_print "[OK] FinaSU 管理器应显示 Built-In / {_LOCK['version_code']} / UAPI {_LOCK['uapi']}"
 ui_print "[OK] HMBIRD 仅为兼容导出，不含完整风驰调度；sched-walt 可能加载但不代表风驰可用"
 ui_print "[OK] 请先备份 boot，并准备回滚；刷后自检 Wi-Fi/基带/充电/存储"
 ui_print " "

@@ -10,8 +10,6 @@ env:
   UWU_REPO: s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu
   UWU_COMMIT: 88c86f873ff6e13cc7cac96898db9e9ceefff4d5
   FINASU_REPO: LyraVoid/FinaSU
-  FINASU_TAG: v2.2.2
-  FINASU_COMMIT: 28f435b1557d367438de92de08548660332f9ad0
   SRC_CACHE_VERSION: v2
 jobs:
   prepare:
@@ -60,12 +58,20 @@ jobs:
           path: ${{ runner.temp }}/uwu-src
           key: ${{ steps.uwu-cache.outputs.cache-primary-key }}
 
+      - name: Resolve FinaSU pins from upstream.lock.json
+        run: |
+          set -euo pipefail
+          read -r FINASU_COMMIT FINASU_TAG _SIGNER _SIZE <<< "$(python3 -B baseline/upstream.py finasu-pins)"
+          test -n "$FINASU_COMMIT"; test -n "$FINASU_TAG"
+          { echo "FINASU_TAG=$FINASU_TAG"; echo "FINASU_COMMIT=$FINASU_COMMIT"; } >> "$GITHUB_ENV"
+          echo "FinaSU $FINASU_TAG $FINASU_COMMIT"
+
       - name: Restore FinaSU source cache
         id: finasu-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/FinaSU
-          key: finasu-src-${{ env.SRC_CACHE_VERSION }}-${{ env.FINASU_COMMIT }}
+          key: finasu-src-${{ env.SRC_CACHE_VERSION }}-${{ hashFiles('baseline/upstream.lock.json') }}
           restore-keys: |
             finasu-src-${{ env.SRC_CACHE_VERSION }}-
 
