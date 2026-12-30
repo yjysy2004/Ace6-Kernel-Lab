@@ -48,6 +48,11 @@
       <p class="hint">当前挂载空间与累计计数。输入 pid 加进程号查看句柄。持有句柄不保证操作成功。</p>
       <pre id="useReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
+    <details class="card" id="attributionPanel">
+      <summary>归因 · 设备持有者 / 模块依赖 / 挂载 / BPF</summary>
+      <p class="hint">只读 /proc 与 sysfs，展开时采样一次。“持有”是此刻快照，不保证历史或操作成功；全局共享功能（BBR、PSI、MGLRU、ZRAM 等）无法归因到单个应用。</p>
+      <pre id="attributionReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+    </details>
     <section class="card">
       <h2>当前状态</h2>
       <div class="status-grid">

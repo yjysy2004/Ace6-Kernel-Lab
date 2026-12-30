@@ -30,12 +30,12 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
     memorySetting[key]=memoryRuntime[key]=memory[2];
     return key+'='+memory[2];
   }
-  const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|who|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
+  const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|who|modules|mounts|bpf|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
   assert(match);
   const action=match[1]; actions.push(action);
   let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC=fq\n'+memoryFields()+'NTSYNC_SETTING=\n'}[action];
   if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
-  if (['usage','who','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
+  if (['usage','who','modules','mounts','bpf','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
   if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
   if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\n';
   return Buffer.from(data).toString('base64');
@@ -50,11 +50,14 @@ assert(dom.guideList.children.some(g => g.children[1].children.some(row => row.c
 assert.deepEqual(actions,['status']); assert.equal(calls,1); assert(!tick);
 function openPanel(id){dom[id].open=true;dom[id].toggle();dom[id].open=false;dom[id].toggle();}
 openPanel('usagePanel'); assert.deepEqual(actions,['status','usage']);
-openPanel('bridgePanel'); assert.equal(actions.join(','),'status,usage,bridge');
-openPanel('configPanel'); dom.refreshButton.click(); assert.equal(actions.join(','),'status,usage,bridge,snapshot,status');
+openPanel('attributionPanel'); assert.deepEqual(actions,['status','usage','who','modules','mounts','bpf']);
+assert(dom.attributionReport.textContent.includes('fixture'));
+openPanel('bridgePanel'); assert.equal(actions.join(','),'status,usage,who,modules,mounts,bpf,bridge');
+openPanel('configPanel'); dom.refreshButton.click(); assert.equal(actions.join(','),'status,usage,who,modules,mounts,bpf,bridge,snapshot,status');
 console.log(dom.configCount.textContent);
 assert(dom.bridgeReport.textContent.includes(process.env.LIVE_READ ? '未确认' : '可运行任务 5'));
 send('who'); send('pid 1234'); assert(dom.useReport.textContent.includes('fixture'));
+send('modules'); send('mounts'); send('bpf'); assert(dom.useReport.textContent.includes('fixture'));
 const cached=calls; send('config BPF_LSM'); assert.equal(calls,cached); assert(dom.history.textContent.includes('CONFIG_BPF_LSM = y'));
 send('mem'); send('status'); const before=calls;
 send('bbr on; id'); send('config x$(id)'); send('pid 1; id'); send('pid -1'); send('pid 0'); assert.equal(calls,before);
