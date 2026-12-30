@@ -356,6 +356,12 @@ status() {
     printf 'KSM_SETTING=%s\n' "$(get_conf KSM)"
     printf 'ZSWAP_SETTING=%s\n' "$(get_conf ZSWAP)"
     printf 'MPTCP_SETTING=%s\n' "$(get_conf MPTCP)"
+    case "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null | tr -d ' \r\n')" in
+        cake) printf 'CAKE_NOW=on\n' ;;
+        '') printf 'CAKE_NOW=missing\n' ;;
+        *) printf 'CAKE_NOW=off\n' ;;
+    esac
+    printf 'CAKE_SETTING=%s\n' "$(get_conf CAKE)"
 }
 
 bbr() {
@@ -386,6 +392,7 @@ bbr() {
                 echo 'FQ_FAILED'; exit 1; }
             set_conf BBR on
             set_conf BBR_VERSION "$target"
+            set_conf CAKE off
             echo 'BBR=on'
             ;;
         off)
@@ -394,9 +401,33 @@ bbr() {
             echo pfifo_fast > /proc/sys/net/core/default_qdisc || {
                 echo 'QDISC_FAILED'; exit 1; }
             set_conf BBR off
+            set_conf CAKE off
             echo 'BBR=off'
             ;;
         *) echo 'INVALID_BBR_VALUE'; exit 2 ;;
+    esac
+}
+
+cake() {
+    qdisc=/proc/sys/net/core/default_qdisc
+    [ -w "$qdisc" ] || { echo 'CAKE_UNAVAILABLE'; exit 1; }
+    case "$1" in
+        on)
+            echo cake > "$qdisc" 2>/dev/null || { echo 'CAKE_FAILED'; exit 1; }
+            got=$(cat "$qdisc" 2>/dev/null | tr -d ' \r\n')
+            [ "$got" = "cake" ] || { echo 'CAKE_FAILED'; exit 1; }
+            set_conf CAKE on
+            echo 'CAKE=on'
+            ;;
+        off)
+            if [ "$(get_conf BBR)" = "on" ]; then want=fq; else want=pfifo_fast; fi
+            echo "$want" > "$qdisc" 2>/dev/null || { echo 'CAKE_FAILED'; exit 1; }
+            got=$(cat "$qdisc" 2>/dev/null | tr -d ' \r\n')
+            [ "$got" = "$want" ] || { echo 'CAKE_FAILED'; exit 1; }
+            set_conf CAKE off
+            echo 'CAKE=off'
+            ;;
+        *) echo 'INVALID_CAKE_VALUE'; exit 2 ;;
     esac
 }
 
@@ -479,8 +510,9 @@ case "$1" in
     ksm) switch_bool KSM /sys/kernel/mm/ksm/run 1 0 "$2" ;;
     zswap) switch_bool ZSWAP /sys/module/zswap/parameters/enabled Y N "$2" ;;
     mptcp) switch_bool MPTCP /proc/sys/net/mptcp/enabled 1 0 "$2" ;;
+    cake) cake "$2" ;;
     ntsync) ntsync "$2" ;;
     damon_reclaim) damon_reclaim "$2" ;;
     damon_lru_sort) damon_lru_sort "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ksm|zswap|mptcp|ntsync|damon_reclaim|damon_lru_sort on|off'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ksm|zswap|mptcp|cake|ntsync|damon_reclaim|damon_lru_sort on|off'; exit 2 ;;
 esac

@@ -41,7 +41,7 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
-v2.2.0：新增 KSM / ZSWAP / MPTCP 三个运行时开关（受内核 ABI 限制，这三个未编入当前构建，开关会显示不可用/未编入；除 fanotify 外的其余新增功能已编入（nftables、IPVLAN L2/L3 通过 ABI 布局保护保留））；新增 KSM / ZSWAP / MPTCP 三个运行时开关（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
+v2.2.0：新增 CAKE 默认队列开关；KSM/ZSWAP/MPTCP 开关保留但因 ABI 未编入（显示不可用）；nftables 与 IPVLAN（L2/L3）通过 ABI 布局保护编入；FANOTIFY/CGROUP_PIDS 未编入；功能说明扩充到 57 项；不再单独发模块包（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
 
 v2.1.4：功能列表徽标按已读取的 config 动态计算（已编入/未编入/模块化/部分编入，未读到配置时沿用内置说明）；抽出 `beginAction()` 复用 BBR/NTSYNC/DAMON 的禁用与占用流程；`snapshot` 的已加载模块列表改为计数 + 前 80 项；`mounts` 过滤 PID 1 与系统挂载点。
 
@@ -127,3 +127,10 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 
 - Kernel Center 不再单独发布 ZIP；随内核 AK3 一起打包，刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
 - 独立发布工作流已移除；历史 Release 保留作回退记录。
+
+
+## 开关与功能说明（v2.2.0）
+
+- **有模块开关**：BBR+FQ、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 回收/排序；KSM/ZSWAP/MPTCP 开关已保留但当前内核未编入（不可用）。
+- **编入但无模块开关**（由 mount / ip / nft / tc / usbip / 插入设备使用）：NFS、CIFS/SMB、Btrfs、XFS、ISO9660、UDF、NBD、io.latency、MACVLAN、IPVLAN（仅 L2/L3）、VXLAN、vhost-net、virtio-net、USB/IP、USB 串口（FTDI/CH341/CP210X/PL2303）、USB ACM、nftables 核心 + inet/ipv4/ipv6、Landlock。
+- **未编入（ABI）**：KSM、ZSWAP、MPTCP、FANOTIFY、CGROUP_PIDS；IPVLAN L3S 关闭；nftables 附加表达式、flow offload、netdev 族、FIB、SYNPROXY 后续补开。

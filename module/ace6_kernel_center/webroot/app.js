@@ -23,7 +23,7 @@
     CGROUP_PIDS: 'PIDs cgroup', VHOST_NET: 'vhost-net', VIRTIO_NET: 'virtio-net',
     USBIP_CORE: 'USB/IP', USB_SERIAL_CH341: 'CH341 串口', USB_SERIAL_CP210X: 'CP210X 串口',
     USB_SERIAL_PL2303: 'PL2303 串口', USB_SERIAL: 'USB 串口', USB_ACM: 'USB ACM', USB_SERIAL_FTDI_SIO: 'FTDI 串口',
-    SECURITY_LANDLOCK: 'Landlock LSM'
+    SECURITY_LANDLOCK: 'Landlock LSM', NF_TABLES_INET: 'nftables inet', NF_TABLES_IPV4: 'nftables ipv4', NF_TABLES_IPV6: 'nftables ipv6', BRIDGE: 'Bridge', USBIP_VHCI_HCD: 'USB/IP vhci', USBIP_HOST: 'USB/IP host'
   };
   var guideGroups = [
     ['游戏与调度', [
@@ -41,8 +41,8 @@
       ['DAMON_PADDR', 'R2 构建编入', 'compiled', '物理地址访问监测基础，为主动回收和冷热排序提供数据；默认不启动采样。是否编入以实际 config 为准。'],
       ['DAMON_RECLAIM', '可切换 · 默认关闭', 'manager', '按内存压力水位和 CPU 时间预算主动回收冷页，可与 MGLRU 对照；默认关闭，控制台可开启并保存开机设置。'],
       ['DAMON_LRU_SORT', '可切换 · 默认关闭', 'manager', '按冷热访问给 LRU 排序，优先保护频繁访问的页；默认关闭，开启前先做对照测试。'],
-      ['KSM', 'R2 构建未编入 · 独立实验', 'absent', '合并内容相同的匿名页。R2 日用构建未编入：启用 KSM 会改变 mm_struct 布局并导致原厂模块 CRC 不一致；uwu 以实际 config 为准。'],
-      ['ZSWAP', 'R2 构建未编入 · 独立实验', 'absent', '交换路径前端的压缩缓存。R2 日用构建未编入：启用 ZSWAP 会给 mem_cgroup 增加字段并改变原厂导出 CRC；现有 ZRAM、ZRAM writeback 和厂商 hybridswap 保持原样。']
+      ['KSM', '未编入 · ABI 限制', 'absent', '合并内容相同的匿名页。R2 与 uwu 均未编入：启用 KSM 会给 struct mm_struct 加 3 个字段，导致原厂 991 个 vendor 模块的大量符号 CRC 不匹配；模块里的 KSM 开关会显示未编入/不可用。'],
+      ['ZSWAP', '未编入 · ABI 限制', 'absent', '交换路径前端的压缩缓存。R2 与 uwu 均未编入：启用 ZSWAP 会给 struct mem_cgroup 加 zswap_max 字段并改变原厂导出 CRC；现有 ZRAM、ZRAM writeback 和厂商 hybridswap 保持原样。']
     ]],
     ['性能诊断', [
       ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
@@ -55,7 +55,13 @@
     ['网络与连接', [
       ['BBR + FQ', '可切换 · V3/V1 互斥', 'runtime', '默认 BBRv3 + FQ；可在 BBRv3 与 BBRv1 间切换（同一时间只启用一个），关闭写回 cubic / pfifo_fast。已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
       ['FQ-CoDel', '已内建', 'compiled', '公平队列加 CoDel 排队管理，用于降低拥塞延迟；不在模块中提供一键切换，是否启用看系统或手动 tc 配置。'],
-      ['MPTCP', '未编入', 'absent', '多路径 TCP，把一条连接分散到多条路径。当前构建为保持原厂模块 ABI 未编入（会改 struct sock）；若以后编入，可在「可切换选项」开关。'],
+      ['CAKE 队列', '已编入 · 可切换', 'compiled', '可把默认队列设为 cake（对之后新建的网络接口生效），开关在「可切换选项」；与 BBR+FQ 互斥（同一默认队列槽位），关闭恢复 fq/pfifo_fast。也可手动用 tc qdisc 配置。'],
+      ['nftables', '已编入 · 核心', 'compiled', 'nf_tables 核心 + inet/ipv4/ipv6 表；通过 ABI 布局保护编入（struct net 的 nft 字段后置并在 genksyms 视角隐藏），nftrace 沿用原厂 sk_buff.nf_trace。常见表达式（ct/nat/log/limit/reject/compat 等）下一轮补开；无模块开关，用 nft 命令配置。'],
+      ['IPVLAN', '已编入 · 仅 L2/L3', 'compiled', '虚拟网卡驱动（类似 MACVLAN），保留 L2/L3 模式；L3S 模式关闭（会拉入 NET_L3_MASTER_DEV，改变 net_device/netns_ipv4 布局）。需要宿主机 conntrack/NAT 时改用 veth + bridge。无模块开关，用 ip link 创建。'],
+      ['MACVLAN / VXLAN', '已编入', 'compiled', 'MACVLAN 虚拟网卡与 VXLAN 隧道；用 ip link 创建，无模块开关。'],
+      ['vhost-net / virtio-net', '已编入', 'compiled', '虚拟化网络后端/前端支持；供虚拟机或容器工具使用，无模块开关。'],
+      ['USB/IP', '已编入', 'compiled', 'USB/IP core/vhci/host 已编入；用 usbip 工具导出/连接 USB 设备，无模块开关。'],
+      ['MPTCP', '未编入 · ABI 限制', 'absent', '多路径 TCP，把一条连接分散到多条路径。当前构建为保持原厂模块 ABI 未编入（会改 struct proto）；若以后编入，可在「可切换选项」开关。'],
       ['WireGuard / TUN', '已内建', 'compiled', '内核 WireGuard 和 TUN 设备，只有创建隧道或虚拟网卡时才参与；Android 官方客户端通常走用户态实现。'],
       ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。']
     ]],
@@ -64,11 +70,17 @@
       ['NTFS3 / exFAT', '已内建', 'compiled', '移动硬盘和 U 盘读写支持；实际挂载由 Root 工具或文件管理器完成。'],
       ['SquashFS / EROFS', '已内建', 'compiled', '只读压缩文件系统，适合镜像、容器或只读内容；不启动后台服务。'],
       ['OverlayFS', '已内建', 'compiled', '容器和分层挂载使用的联合文件系统；缺少统一的安全运行时关闭接口，模块不提供强制开关。'],
-      ['EXT4 / F2FS / UFS', '已内建', 'compiled', '内置存储基础文件系统和 UFS 驱动；当前 UFS 队列为 mq-deadline，重置或切换不在本批计划内。']
+      ['EXT4 / F2FS / UFS', '已内建', 'compiled', '内置存储基础文件系统和 UFS 驱动；当前 UFS 队列为 mq-deadline，重置或切换不在本批计划内。'],
+      ['NFS / CIFS', '已编入', 'compiled', 'NFS 客户端（v2/v3，未开 v4）与 CIFS/SMB 客户端；用 mount 挂载，无模块开关。'],
+      ['Btrfs / XFS', '已编入', 'compiled', '额外本地/外置文件系统支持；用 mount 挂载，无模块开关。'],
+      ['ISO9660 / UDF', '已编入', 'compiled', '光盘镜像与 UDF 介质读取；用 mount 挂载，无模块开关。'],
+      ['NBD 网络块设备', '已编入', 'compiled', '网络块设备支持；用 nbd-client 接入，无模块开关。'],
+      ['块 I/O 延迟控制', '已编入', 'compiled', 'cgroup v2 的 io.latency 控制器支持；通过 cgroup 文件按设备设置，无模块开关。']
     ]],
     ['容器、虚拟化与兼容', [
       ['Droidspaces', '已支持', 'runtime', 'Android 上的 Linux 容器，需要 Droidspaces 模块和 rootfs；控制台只检查安装目录，不负责启动或停止容器。'],
-      ['命名空间 / VETH / Bridge', '已内建', 'compiled', 'PID、用户、网络等隔离和虚拟网络，容器运行时按需使用；本模块不全局关闭。'],
+      ['命名空间 / VETH / Bridge', '已内建', 'compiled', 'PID、用户、网络等隔离和虚拟网络，容器运行时按需使用；本模块不全局关闭。需要宿主机 conntrack/NAT 时用 veth + bridge 替代 IPVLAN L3S。'],
+      ['PIDs cgroup', '未编入 · ABI 限制', 'absent', '限制 cgroup 内进程数量。当前未编入：开启会给 CGROUP_SUBSYS_COUNT 加一个控制器，使 struct css_set / struct cgroup 内数组变长，导致 vendor 模块 CRC 大面积不匹配。'],
       ['BINFMT_MISC', '已内建', 'compiled', '注册跨架构解释器，让 ARM64 内核运行其他架构程序；仍需用户态 QEMU、Box64 等解释器。'],
       ['NTSYNC 设备节点', '可切换 · 默认关闭', 'manager', '为 Wine / Proton 的 NTSYNC 后端创建或删除 /dev/ntsync。驱动仍在内核中，SELinux 仍可能阻止应用访问。'],
       ['KVM', '按构建 · 需 /dev/kvm', 'absent', '内核含 CONFIG_KVM 时也只代表编译支持；没有可用 /dev/kvm 时不能判断 QEMU 硬件加速已就绪。']
@@ -77,13 +89,15 @@
       ['USB Gadget', '已内建', 'compiled', '手机作为 USB 摄像头、键鼠、镜像盘、MIDI、音频或 USB 网络设备；还需要 Android USB 服务或 gadget 配置启用对应功能。'],
       ['USB 主机视频 / 音频', '已内建', 'compiled', '连接外接 UVC 摄像头、USB 声卡或解码器；这与手机作为 USB 设备是两个方向。'],
       ['游戏手柄 HID', '已内建', 'compiled', 'PlayStation、Xbox、Switch、Steam 手柄支持；实际按键映射和震动取决于型号及 Android 输入栈。'],
-      ['说明：未编入项', '不在本批', 'absent', 'USB 串口、USB/IP、CH341、CP210X、PL2303 等没有加入本批日用构建，保持原样。']
+      ['USB 串口 / CH341 / CP210X / PL2303', '已编入', 'compiled', 'USB 串口核心、FTDI、CH341、CP210X、PL2303 与 USB ACM 均内建；插入对应设备即用，无模块开关。']
     ]],
     ['安全、Root 与系统', [
       ['FinaSU / SUSFS', '外部管理', 'manager', 'Root、模块、SUSFS 等由 FinaSU 管理器管理；本模块不重复接管，也不提供关闭 SUSFS 的按钮。'],
       ['SELinux', '保持启用', 'compiled', 'Android 强制访问控制，不提供关闭开关；应用访问设备节点仍受策略限制。'],
       ['BPF LSM / BTF', '已内建', 'compiled', '内核 BPF 安全钩子与类型信息；是否实际启用取决于程序加载和运行时状态。'],
-      ['FS-verity / 存储加密', '保持启用', 'compiled', '文件真实性与存储加密相关支持，保留现有安全链，不通过本模块关闭。']
+      ['FS-verity / 存储加密', '保持启用', 'compiled', '文件真实性与存储加密相关支持，保留现有安全链，不通过本模块关闭。'],
+      ['Landlock LSM', '已编入 · 需 LSM 激活', 'compiled', 'Landlock 沙箱 LSM 已编入；是否在 LSM 栈中取决于启动参数/默认 LSM（可查 /sys/kernel/security/lsm），无模块开关。'],
+      ['fanotify', '未编入 · ABI 限制', 'absent', '文件系统事件通知与权限拦截接口。当前未编入：会撑大 fsnotify_group 私有 union 并给 ucounts 枚举加项，破坏原厂模块 ABI；普通用户一般用 inotify。']
     ]]
   ];
 
@@ -333,6 +347,15 @@
     'BINFMT_MISC': ['BINFMT_MISC'], 'USB Gadget': ['USB_GADGET'],
     'KVM': ['KVM'], 'KVM / Gunyah': ['KVM'],
     'MPTCP': ['MPTCP'],
+    'CAKE 队列': ['NET_SCH_CAKE'],
+    'nftables': ['NF_TABLES', 'NF_TABLES_INET', 'NF_TABLES_IPV4', 'NF_TABLES_IPV6'],
+    'IPVLAN': ['IPVLAN'], 'MACVLAN / VXLAN': ['MACVLAN', 'VXLAN'],
+    'vhost-net / virtio-net': ['VHOST_NET', 'VIRTIO_NET'], 'USB/IP': ['USBIP_CORE', 'USBIP_VHCI_HCD', 'USBIP_HOST'],
+    'NFS / CIFS': ['NFS_FS', 'CIFS'], 'Btrfs / XFS': ['BTRFS_FS', 'XFS_FS'],
+    'ISO9660 / UDF': ['ISO9660_FS', 'UDF_FS'], 'NBD 网络块设备': ['BLK_DEV_NBD'],
+    '块 I/O 延迟控制': ['BLK_CGROUP_IOLATENCY'], 'PIDs cgroup': ['CGROUP_PIDS'],
+    'USB 串口 / CH341 / CP210X / PL2303': ['USB_SERIAL', 'USB_SERIAL_CH341', 'USB_SERIAL_CP210X', 'USB_SERIAL_PL2303', 'USB_ACM'],
+    'Landlock LSM': ['SECURITY_LANDLOCK'], 'fanotify': ['FANOTIFY'],
     'SELinux': ['SECURITY_SELINUX'],
     'BPF LSM / BTF': ['BPF_LSM', 'DEBUG_INFO_BTF']
   };
@@ -403,7 +426,8 @@
     lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'},
     ksm: {id: 'ksmToggle', command: 'ksm', key: 'KSM', label: 'KSM 页面合并', on: '开启 KSM 页面合并', off: '关闭 KSM 页面合并'},
     zswap: {id: 'zswapToggle', command: 'zswap', key: 'ZSWAP', label: 'ZSWAP 压缩缓存', on: '开启 ZSWAP 压缩缓存', off: '关闭 ZSWAP 压缩缓存'},
-    mptcp: {id: 'mptcpToggle', command: 'mptcp', key: 'MPTCP', label: 'MPTCP 多路径', on: '开启 MPTCP 多路径', off: '关闭 MPTCP 多路径'}
+    mptcp: {id: 'mptcpToggle', command: 'mptcp', key: 'MPTCP', label: 'MPTCP 多路径', on: '开启 MPTCP 多路径', off: '关闭 MPTCP 多路径'},
+    cake: {id: 'cakeToggle', command: 'cake', key: 'CAKE', label: 'CAKE 默认队列', on: '把默认队列设为 cake（与 BBR+FQ 互斥）', off: '恢复默认队列 fq/pfifo_fast'}
   };
   function memoryState(value) {
     if (value === 'on') return '运行中';
@@ -432,6 +456,7 @@
     setText('ksmNow', memoryState(state.KSM_NOW));
     setText('zswapNow', memoryState(state.ZSWAP_NOW));
     setText('mptcpNow', memoryState(state.MPTCP_NOW));
+    setText('cakeNow', memoryState(state.CAKE_NOW));
     var version = state.TCP_CONGESTION === 'bbr3' ? 'bbr3' : state.TCP_CONGESTION === 'bbr' ? 'bbr' : (state.BBR_VERSION === 'bbr' ? 'bbr' : 'bbr3');
     var avail = state.TCP_AVAILABLE || '';
     if (avail) {
@@ -467,12 +492,14 @@
       applyStatus(state);
       $('ntsyncToggle').disabled = state.NTSYNC_SETTING !== 'on' && state.NTSYNC_DRIVER !== 'yes';
       var noBBR = config.TCP_CONG_BBR === 'n' && config.TCP_CONG_BBR3 === 'n';
-      $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (noBBR || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC);
+      $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (noBBR || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC || state.CAKE_NOW === 'on');
       Object.keys(memorySwitches).forEach(function (kind) {
         var meta = memorySwitches[kind];
         var now = state[meta.key + '_NOW'];
         $(meta.id).disabled = !(now === 'on' || now === 'off' || state[meta.key + '_SETTING'] === 'on');
       });
+      // CAKE 与 BBR+FQ 共用默认队列槽位：BBR 开着时先关 BBR 再开 CAKE
+      if (state.CAKE_SETTING !== 'on') $('cakeToggle').disabled = $('cakeToggle').disabled || state.BBR_SETTING === 'on' || config.NET_SCH_CAKE === 'n';
     } catch (error) {
       applyStatus({});
       $('bbrToggle').disabled = $('ntsyncToggle').disabled = true;
@@ -651,7 +678,7 @@
     $('lruSortToggle').addEventListener('change', function (event) {
       toggleMemory('lruSort', event.target.checked);
     });
-    ['ksm', 'zswap', 'mptcp'].forEach(function (kind) {
+    ['ksm', 'zswap', 'mptcp', 'cake'].forEach(function (kind) {
       $(memorySwitches[kind].id).addEventListener('change', function (event) {
         toggleMemory(kind, event.target.checked);
       });
