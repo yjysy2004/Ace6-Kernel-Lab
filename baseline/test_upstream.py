@@ -12,7 +12,7 @@ class ReviewTests(unittest.TestCase):
     def setUp(self):
         self.lock = json.loads((u.HERE/u.LOCK).read_text())
         u.validate(self.lock)
-        self.new = dict(ref='a'*40, tag='v99.0.0', uapi=7,
+        self.new = dict(ref='a'*40, tag='v99.0.0', uapi=7, version_code=99999,
                         apk='FinaSU_v99.0.0_99999-release.apk', sha256='a'*64)
 
     def applicable(self, text):
@@ -36,8 +36,10 @@ class ReviewTests(unittest.TestCase):
                 u.candidate(self.lock, 'fengchi', dict(ref='b'*40, blob='c'*40))
 
     def test_finasu(self):
-        with patch.object(u, 'verify_apk') as verify:
-            self.applicable(u.candidate(self.lock, 'finasu', self.new))
+        with patch.object(u, 'verify_apk', return_value=900) as verify:
+            text = u.candidate(self.lock, 'finasu', self.new)
+            self.applicable(text)
+            self.assertIn('"signer_size": 900', text)
             verify.assert_called_once_with(self.new, self.lock['finasu']['signer_sha256'])
 
     def test_finasu_rejects_rollback_retag_and_uapi_jump(self):

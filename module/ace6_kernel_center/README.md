@@ -13,12 +13,12 @@
 
 ## 安装和维护
 
-1. 先刷入对应的 Ace 6 内核并重启，确认 FinaSU 管理器显示 **Built-In**。
-2. 打开 FinaSU 管理器 → 模块 → 安装从 Release 下载的 `Ace6-Kernel-Center-vX.Y.Z.zip`。
-3. 重启一次，打开模块卡片上的 **WebUI**。建议保留 WebUI 快捷方式。
-4. 更新模块 ZIP 即可；卸载时 `uninstall.sh` 会清理本模块配置文件。内核本身不需要重刷。
+1. 直接刷入对应的 Ace 6 内核 AnyKernel3 单包并重启；Kernel Center 与 ChargeKit 会随包自动安装（开机状态写入 `/data/adb/modules_update`，恢复环境写入 `/data/adb/modules`），重启后由 FinaSU/KernelSU 加载。
+2. 打开模块卡片上的 **WebUI**。建议保留 WebUI 快捷方式。
+3. 更新内核时随内核单包一起更新；卸载时 `uninstall.sh` 会清理本模块配置（`/data/adb/ace6_kernel_center.conf`、`/dev/ntsync` 标记）。
+4. 旧版独立模块 ZIP（≤v2.2.1）只作历史，不再发布；不要重复安装外置模块 ZIP。
 
-模块 ZIP 和 `Ace6-...-AnyKernel3.zip` 是两个独立文件。AnyKernel3 仍只写当前活动槽的 `boot`，不要把模块 ZIP 塞进内核包。
+模块已随内核单包提供，不再作为单独 ZIP 安装；AK3 仍只替换当前活动槽 `boot`，不写 vendor/system 分区。
 
 ## WebUI 显示什么
 
@@ -40,6 +40,8 @@ v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT` 提供受控运行开关：默认�
 v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BBR+FQ 仍恢复 `cubic` / `pfifo_fast`；开机恢复按保存的版本执行。
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
+
+v2.2.2：文档/WebUI 提示同步“内核与模块单包”；自带 veth-bridge.sh 与 nft 1.0.9 说明修正；
 
 v2.2.1：新增 veth+bridge 容器网络现成脚本（IPVLAN L3S 替代）；nftables 常用表达式说明更新；模块自带 nft 1.0.9 用户态（bin/nft + lib/ musl 库）；
 

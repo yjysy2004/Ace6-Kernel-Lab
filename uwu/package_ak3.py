@@ -13,6 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import ak3_bundle
 
 TEMPLATE_SHA = 'a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667'
+_LOCK = json.loads((Path(__file__).resolve().parent.parent / 'baseline' / 'upstream.lock.json').read_text())['finasu']
+_FS = lambda key: _LOCK[key]
 
 
 def sha(path):
@@ -22,7 +24,7 @@ def sha(path):
 def anykernel(version, image_sha):
     return f'''#!/bin/bash
 # Ace 6 (PLQ110 / ktm / OP6113L1 / SM8750) — uwuAOSP 6.6.142 FinaSU compat build
-# Kernel: uwu 6.6.142 + FinaSU 2.2.2 + SUSFS 2.4.0 Inline + R2 features + BBRv3 default
+# Kernel: uwu 6.6.142 + FinaSU {_LOCK['tag'][1:]} + SUSFS 2.4.0 Inline + R2 features + BBRv3 default
 # HMBIRD v2: compatibility exports for sched-walt.ko only; HMBIRD scheduler is NOT included.
 # Boot-only: replaces the current slot boot kernel, preserves ramdisk and all other partitions.
 
@@ -96,11 +98,11 @@ def readme(version, image_sha):
 **测试包，非正式版。** 只替换当前活动槽 boot 内核，保留原 ramdisk；不写 vendor_boot / vendor_dlkm / system_dlkm / dtbo / vbmeta。
 
 - 内核：uwuAOSP 6.6.142（`6.6.142-android15-8-4k-uwu`）
-- Root：FinaSU 2.2.2（33467 / UAPI 7）+ SUSFS 2.4.0 Inline
+- Root：FinaSU {_LOCK['tag'][1:]}（{_LOCK['version_code']} / UAPI {_LOCK['uapi']}）+ SUSFS 2.4.0 Inline
 - 功能：Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、TMPFS、netfilter recent/LOG、CIFS/SMB、BBRv3+FQ
 - 新增编入：NFS、ISO9660、UDF、Btrfs、XFS、NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护：`struct net` 的 nft 字段后置并隐藏于 genksyms）+ ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 表达式（未开 flow offload/netdev/ARP/bridge/FIB/SYNPROXY）、IPVLAN（仅 L2/L3；L3S 关闭以避开 `NET_L3_MASTER_DEV`，用 veth+bridge 替代）、VETH/BRIDGE（L3S 替代）、vhost-net、virtio-net、USB/IP（core/vhci/host）、CH341/CP210X/PL2303 USB 串口、USB 串口/ACM/FTDI 内建、Landlock、块 I/O 延迟控制
 - 未编入（ABI 原因）：KSM、ZSWAP、MPTCP、fanotify、CGROUP_PIDS（会改原厂公共结构/数组计数导致 vendor CRC 不匹配）
-- **随内核附带模块**：`ace6_kernel_center`（Kernel Center v2.2.1：含 veth+bridge 容器网络脚本 `scripts/veth-bridge.sh`、自带 nft 1.0.9 用户态 `bin/nft`）与 `ace6_charge_kit`（ChargeKit）；刷入时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载
+- **随内核附带模块**：`ace6_kernel_center`（Kernel Center {RUNTIME.get('kc','?')}：含 veth+bridge 容器网络脚本 `scripts/veth-bridge.sh`、自带 nft 1.0.9 用户态 `bin/nft`）与 `ace6_charge_kit`（ChargeKit {RUNTIME.get('ck','?')}）；刷入时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载
 - **HMBIRD：仅 3 个兼容导出**（供 `sched-walt.ko` 加载），不含 HMBIRD 调度器和风驰策略
 - ABI：vendor 模块 4871 个导入符号 CRC 匹配、0 不匹配、707 模块间、0 缺失
 - 构建：run `{RUNTIME['run']}`；Image SHA-256：`{image_sha}`
@@ -111,7 +113,7 @@ def readme(version, image_sha):
 3. HMBIRD 调度器未包含，不要把它当成完整风驰内核；
 4. 刷后先检查 Wi-Fi、基带、充电、存储和 FinaSU 管理器。
 
-**FinaSU**：刷完内核后，用官方 `FinaSU_v2.2.2_33467-release.apk` 覆盖安装；不要同时加载旧 BakaSU/ReSukiSU 外置模块。
+**FinaSU**：刷完内核后，用官方 `FinaSU_v{_LOCK['tag'][1:]}_{_LOCK['version_code']}-release.apk` 覆盖安装；不要同时加载旧 BakaSU/ReSukiSU 外置模块。
 '''
 
 
@@ -127,6 +129,14 @@ def main():
     image = args.image.read_bytes()
     image_sha = hashlib.sha256(image).hexdigest()
     RUNTIME.update(run=args.run)
+    for mz in args.module_zip:
+        with zipfile.ZipFile(mz) as mzf:
+            mid = ver = None
+            for line in mzf.read('module.prop').decode('utf-8', 'replace').splitlines():
+                if line.startswith('id='): mid = line.split('=', 1)[1].strip()
+                elif line.startswith('version='): ver = line.split('=', 1)[1].strip()
+            if mid == 'ace6_kernel_center': RUNTIME['kc'] = ver
+            elif mid == 'ace6_charge_kit': RUNTIME['ck'] = ver
     tsha = sha(args.template)
     if tsha != TEMPLATE_SHA:
         raise SystemExit(f'template digest mismatch: {tsha}')
@@ -139,10 +149,12 @@ def main():
 KERNEL_IMAGE_SHA256={image_sha}
 KERNEL_REPO=https://github.com/s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu.git
 KERNEL_COMMIT=88c86f873ff6e13cc7cac96898db9e9ceefff4d5
-FINASU_TAG=v2.2.2
-FINASU_REF=28f435b1557d367438de92de08548660332f9ad0
-KSU_VERSION=33467
-KSU_UAPI=7
+FINASU_TAG={_LOCK['tag']}
+FINASU_REF={_LOCK['ref']}
+KSU_VERSION={_LOCK['version_code']}
+KSU_UAPI={_LOCK['uapi']}
+FINASU_SIGNER={_LOCK['signer_sha256']}
+FINASU_CERT_SIZE={_LOCK['signer_size']}
 SUSFS_VERSION=v2.4.0
 BBR3=1
 BBR3_DEFAULT=1
@@ -192,6 +204,6 @@ BUNDLED_MODULES=ace6_kernel_center,ace6_charge_kit
     print(json.dumps({'zip': str(zip_path), 'sha256': digest, 'image_sha256': image_sha, 'size': zip_path.stat().st_size}, ensure_ascii=False, indent=2))
 
 
-RUNTIME = {'run': ''}
+RUNTIME = {'run': '', 'kc': '?', 'ck': '?'}
 if __name__ == '__main__':
     main()

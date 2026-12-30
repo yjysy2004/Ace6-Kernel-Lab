@@ -80,6 +80,6 @@ CI 可能在某项检查失败后仍上传诊断 Image。`flash_approved=false`�
 
 **先用非 Root 档定位增量。** `daily` 对照 `daily-root`；`full-root` 再加 SMB 客户端。不要把旧 `desktop-root`、`daily-root-compat` 当作当前选项。第 7 轮补回 [7 项配置](../../baseline/legacy.config)，检查数只从 81 到 87，因为 `USER_NS` 之前已检查为关闭。旧包 `MQ_IOSCHED_ADIOS=m` 缺实现、模块和加载证据，不算现成功能。
 
-**版本号相同也要核对接口。** 第 5 轮 FinaSU v2.2.2 链接缺 `susfs_is_fuse_dirent_sus_path`。采用[限定范围的兼容补丁](../../baseline/finasu-compat.patch)，只在无 inode 缓存的 FUSE 目录项路径回退。升级先核对上游函数签名和补丁是否仍需要，不要把旧补丁机械叠上。完整 Git 历史还会影响版本计算；本轮为 33467 / UAPI 7。
+**版本号相同也要核对接口。** v2.2.2 曾因独立 path hide 引用缺失的 `susfs_is_fuse_dirent_sus_path` 而需要过临时兼容补丁；FinaSU v2.2.3 已在上游修复（`CONFIG_KSU_SUSFS_SUS_PATH=y` 时不再编译独立 path hide），仓库已删除该补丁且构建不再应用。升级时先看[上游更新手册](07-upstream-update.md)，不要机械叠旧补丁。完整 Git 历史会影响版本计算；当前为 33475 / UAPI 7。
 
 **BTF 先比对，再去重。** 早于 Root 集成的第 1 轮就有警告。第 6 轮的 `seq_file`、`file`、`inode`、`task_struct`、`cgroup`、`vm_area_struct`、`path` 各有 3 份；递归比对 14 组副本一致。在 `pahole` 后、最终链接及 `resolve_btfids` 前使用 [libbpf 去重](../../baseline/btf_dedup.py)，不是过滤日志。第 8、9 轮类型数 144947 → 142314。若仍有同名冲突就停下，不能直接拿第一个 ID，也不要改已链接镜像。

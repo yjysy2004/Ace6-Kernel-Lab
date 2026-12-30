@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,10 @@ def validate(lock):
     oid(lock['finasu']['sha256'], 64)
     expect(blob((HERE/PATCH).read_bytes()) == lock['fengchi']['blob'], 'Fengchi patch changed')
     expect(lock['finasu']['uapi'] == 7, 'Review the new FinaSU UAPI first')
+    expect(isinstance(lock['finasu'].get('version_code'), int) and lock['finasu']['version_code'] > 0,
+           'Missing FinaSU version_code')
+    expect(isinstance(lock['finasu'].get('signer_size'), int) and lock['finasu']['signer_size'] > 0,
+           'Missing FinaSU signer_size')
 
 
 def api(repo, path):
@@ -77,7 +82,8 @@ def finasu():
     header = api(FS, 'contents/uapi/supercall.h?ref='+ref)
     uapi, = re.findall(rb'\bKERNEL_SU_UAPI_VERSION\s*=\s*(\d+)\s*;', base64.b64decode(header['content']))
     apk, = [a for a in rel['assets'] if re.fullmatch('FinaSU_'+re.escape(tag)+r'_\d+-release\.apk', a['name'])]
-    return dict(ref=ref, tag=tag, uapi=int(uapi), apk=apk['name'],
+    version_code = int(re.fullmatch(r'FinaSU_.*_(\d+)-release\.apk', apk['name'])[1])
+    return dict(ref=ref, tag=tag, uapi=int(uapi), version_code=version_code, apk=apk['name'],
                 sha256=oid(apk['digest'].removeprefix('sha256:'), 64))
 
 
@@ -95,6 +101,44 @@ def latest(src):
     return dict(ref=ref, blob=oid(obj['sha']))
 
 
+def apk_signer_cert(path):
+    """Return the first APK Signature Scheme v2 signer certificate DER."""
+    data = Path(path).read_bytes()
+    eocd = data.rfind(b'PK\x05\x06')
+    expect(eocd > 0, 'EOCD not found')
+    cd_off = struct.unpack_from('<I', data, eocd + 16)[0]
+    expect(data[cd_off - 16:cd_off] == b'APK Sig Block 42', 'APK signing block missing')
+    size2 = struct.unpack_from('<Q', data, cd_off - 24)[0]
+    start = cd_off - size2 - 8
+    expect(struct.unpack_from('<Q', data, start)[0] == size2, 'APK signing block size mismatch')
+    pairs = data[start + 8:cd_off - 24]
+    pos, v2 = 0, None
+    while pos < len(pairs):
+        plen = struct.unpack_from('<Q', pairs, pos)[0]
+        pos += 8
+        pid = struct.unpack_from('<I', pairs, pos)[0]
+        pos += 4
+        val = pairs[pos:pos + plen - 4]
+        pos += plen - 4
+        if pid == 0x7109871a:
+            v2 = val
+    expect(v2 is not None, 'APK v2 signature scheme missing')
+
+    def lp(buf, off):
+        length = struct.unpack_from('<I', buf, off)[0]
+        return buf[off + 4:off + 4 + length], off + 4 + length
+
+    signers, _ = lp(v2, 0)
+    signer, _ = lp(signers, 0)
+    signed, off = lp(signer, 0)
+    _signatures, off = lp(signer, off)
+    _public_key, off = lp(signer, off)
+    _digests, off2 = lp(signed, 0)
+    certs, _ = lp(signed, off2)
+    cert, _ = lp(certs, 0)
+    return cert
+
+
 def verify_apk(new, signer):
     tool = shutil.which('apksigner')
     if not tool:
@@ -107,6 +151,9 @@ def verify_apk(new, signer):
         result = subprocess.check_output([tool, 'verify', '--print-certs', str(apk)], text=True, timeout=90)
         signers = re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([a-f0-9]{64})$', result, re.M)
         expect(signers == [signer], 'Signer changed: manual review required')
+        cert = apk_signer_cert(apk)
+        expect(hashlib.sha256(cert).hexdigest() == signer, 'APK signer cert mismatch')
+        return len(cert)
 
 
 def diff(filename, new_text):
@@ -124,7 +171,7 @@ def candidate(lock, src, new):
     if src == 'finasu':
         expect(version(new['tag']) > version(old['tag']), 'Not a newer release or tag moved')
         expect(new['uapi'] == old['uapi'], 'UAPI changed; review required')
-        verify_apk(new, old['signer_sha256'])
+        updated['finasu']['signer_size'] = verify_apk(new, old['signer_sha256'])
     elif src == 'oneplus':
         with tempfile.TemporaryDirectory() as temp:
             archive = Path(temp)/'kernel.tar.gz'
@@ -156,7 +203,7 @@ def main():
         return 0
     if args.mode == 'finasu-pins':
         f = lock['finasu']
-        print(f['ref'], f['tag'], f['signer_sha256'])
+        print(f['ref'], f['tag'], f['signer_sha256'], hex(f['signer_size']))
         return 0
     target = args.mode.removeprefix('update-')
     if target != 'check':
