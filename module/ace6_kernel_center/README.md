@@ -22,7 +22,7 @@
 
 ## WebUI 显示什么
 
-v1.3.0：`usage` 采样当前挂载空间、交换、ZRAM 读/写失败计数、网络和 USB。`who` 只查询可见 NTSYNC、KVM、TUN 节点（依赖 fuser/timeout）；`pid 1234` 查指定进程前 256 个句柄和命名空间，不读取文件内容。瞬时持有、挂载和计数不是业务成功证明。`bridge` 读取调度和 VM 累计值。会话记录不持久化。
+`usage` 采样挂载类型计数、ZRAM 交换/IO、wlan、USB gadget、MGLRU 掩码与默认 TCP/队列；`who` 查 `/dev/ntsync`、`/dev/kvm`、`/dev/net/tun`、`/dev/fuse`、`/dev/dri/card0`、`/dev/dri/renderD128` 的持有者（PID+进程名）；`modules` 列引用数与被依赖关系；`mounts` 列独立挂载命名空间与非系统挂载归因；`bpf` 读 BTF 头/模块 BTF/LSM/sysctl 与 bpffs pinned 条目；`perapp` 按 uid 读 memcg swap/anon 与 TCP/UDP 套接字；`attribution` 一次返回以上全部；`pid 1234` 查指定进程前 256 个句柄和命名空间，不读取文件内容。瞬时持有、挂载和计数不是业务成功证明；全局共享功能（BBR/PSI/MGLRU/ZRAM 等）无法归因到单个应用。`bridge` 读取调度和 VM 累计值。会话记录不持久化。
 
 模块不再生成 reader，也不再依赖内核里的 `/proc/ace6_health` pin；`bridge` 全部走通用 `/proc`，模块与内核可以独立更新。没有增加写接口或改变 SELinux。
 
@@ -40,6 +40,8 @@ v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT` 提供受控运行开关：默认�
 v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BBR+FQ 仍恢复 `cubic` / `pfifo_fast`；开机恢复按保存的版本执行。
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
+
+v2.1.3：归因面板合并为一次 `attribution` 调用（原先 5 次）；删除 `usage` 里与 `modules` 重复的模块引用行；清理过时“配对核验”和“ZRAM 已内建”文案。
 
 v2.1.2：`bpf` 报告扩展：BTF 头（魔数/版本/大小）、`/sys/kernel/btf` 模块 BTF 数量与样例、活动 LSM、`unprivileged_bpf_disabled`/`bpf_stats_enabled` sysctl、bpffs pinned 条目。
 

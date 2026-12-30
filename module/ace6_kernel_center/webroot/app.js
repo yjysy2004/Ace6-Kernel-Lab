@@ -27,7 +27,7 @@
     ]],
     ['内存与回收', [
       ['MGLRU', '已内建', 'compiled', '多代 LRU，按页面访问历史分级回收，减少扫描和重载；系统自动使用，本模块只读。'],
-      ['ZRAM', '已内建', 'compiled', 'RAM 内压缩交换，减轻内存压力；保持现有配置，本模块不重置或切换。'],
+      ['ZRAM', '已支持', 'compiled', 'RAM 内压缩交换（模块或内建，以实际 config 为准）；保持现有配置，本模块不重置或切换。'],
       ['PSI', '已内建', 'compiled', 'CPU、内存和 I/O 压力等待统计，用来观察是否卡在资源等待，不等同于故障。'],
       ['DAMON 热度采样', '按需', 'runtime', '基于 VADDR 和 sysfs 的内存访问热度观察；限定进程、时间和采样频率，不是常驻服务。'],
       ['DAMON_PADDR', 'R2 构建编入', 'compiled', '物理地址访问监测基础，为主动回收和冷热排序提供数据；默认不启动采样。是否编入以实际 config 为准。'],
@@ -40,8 +40,8 @@
       ['Perfetto / FrameTimeline', '系统用户态', 'runtime', '系统已有 /system/bin/perfetto 与内核 Ftrace 事件。需手动限时采集；帧时间还需要 SurfaceFlinger 的 FrameTimeline，内核不负责启动。'],
       ['OSNoise', 'R2 构建未编入 · 独立实验', 'absent', '观察 IRQ、软中断、线程和硬件噪声。R2 日用构建未编入：启用 OSNOISE_TRACER 会改变 trace 导出符号 CRC；UWU 以实际 config 为准，采集时必须限时。'],
       ['Timerlat', 'R2 构建未编入 · 独立实验', 'absent', '每 CPU 高精度定时器延迟测量。依赖 OSNOISE_TRACER，同样会影响 trace 符号 CRC；R2 日用构建未编入，独立实验启用时会创建实时测量线程，只能限时使用。'],
-      ['Bridge 内核计数', '通用 /proc', 'runtime', '读取 /proc/stat 与 /proc/vmstat 的累计值：可运行、上下文切换、换入/换出、主缺页、OOM、回收页数。不再依赖 R2 专属 /proc/ace6_health 或读取器哈希配对。'],
-      ['watch / status', '手动按需', 'runtime', 'watch 每 3 秒采样一次、最多 20 次，切后台立即停止；status 刷新只读取基础状态，不触发健康配对。'],
+      ['Bridge 内核计数', '通用 /proc', 'runtime', '读取 /proc/stat 与 /proc/vmstat 的累计值：可运行、上下文切换、换入/换出、主缺页、OOM、回收页数。通用 /proc 计数，无内核专属接口。'],
+      ['watch / status', '手动按需', 'runtime', 'watch 每 3 秒采样一次、最多 20 次，切后台立即停止；status 刷新只读取基础状态，不触发额外检查。'],
       ['KVM / Gunyah', '按构建 · 需 /dev/kvm', 'absent', 'KVM 配置因内核构建而异；即使编入，没有 /dev/kvm 也不能当作硬件加速可用；Gunyah 兼容性另项研究。']
     ]],
     ['网络与连接', [
@@ -139,7 +139,7 @@
 
   // fastCmd may return only the final line. Frame read-only replies on one line.
   function readState(action) {
-    if (!['status', 'snapshot', 'metrics', 'usage', 'bridge', 'who', 'modules', 'mounts', 'bpf', 'perapp'].includes(action) && !/^pid [1-9][0-9]{0,6}$/.test(action)) throw new Error('未知查询');
+    if (!['status', 'snapshot', 'metrics', 'usage', 'bridge', 'who', 'modules', 'mounts', 'bpf', 'perapp', 'attribution'].includes(action) && !/^pid [1-9][0-9]{0,6}$/.test(action)) throw new Error('未知查询');
     var frame = run(CONTROL + ' ' + action + " | base64 | tr -d '\\r\\n'").trim();
     if (!frame) throw new Error('未收到数据');
     var bytes = Uint8Array.from(atob(frame), function (c) { return c.charCodeAt(0); });
@@ -178,12 +178,9 @@
   }
 
   function attribution() {
-    var parts = [];
-    ['who', 'modules', 'mounts', 'bpf', 'perapp'].forEach(function (action) {
-      try { parts.push('【' + action + '】\n' + readState(action).trimEnd()); }
-      catch (err) { parts.push('【' + action + '】\n不可用：' + err.message); }
-    });
-    var text = parts.join('\n\n');
+    var text;
+    try { text = readState('attribution').trimEnd(); }
+    catch (err) { text = '归因不可用：' + err.message; }
     setText('attributionReport', text);
     return text;
   }
@@ -237,8 +234,8 @@
   function dispatch(input) {
     var cmd = input.trim().toLowerCase();
     try {
-      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · modules 模块依赖 · mounts 挂载归因 · bpf BPF/BTF 条目 · perapp 应用占用\npid 1234 进程句柄 · bridge 内核计数 · status 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on [v3|v1] / off · ntsync on/off 需确认');
-      if (['usage','who','bridge','modules','mounts','bpf','perapp'].includes(cmd) || /^pid [1-9][0-9]{0,6}$/.test(cmd)) return log(cmd + '\n' + evidence(cmd));
+      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · modules 模块依赖 · mounts 挂载归因 · bpf BPF/BTF 条目 · perapp 应用占用 · attribution 全部归因\npid 1234 进程句柄 · bridge 内核计数 · status 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on [v3|v1] / off · ntsync on/off 需确认');
+      if (['usage','who','bridge','modules','mounts','bpf','perapp','attribution'].includes(cmd) || /^pid [1-9][0-9]{0,6}$/.test(cmd)) return log(cmd + '\n' + evidence(cmd));
       if (cmd === 'clear') { historyLines = []; $('history').textContent = ''; return; }
       if (cmd === 'stop') return stop();
       if (cmd === 'watch') {
