@@ -315,6 +315,13 @@ jobs:
           echo 'obj-y += hmbird_compat.o' >> "$SRC/kernel/drivers/Makefile"
           grep -n 'ktm_hmbird' "$SRC/kernel/drivers/hmbird_compat.c"
 
+      - name: Apply ABI layout guards (NF_TABLES / IPVLAN)
+        run: |
+          set -euo pipefail
+          python3 -B "$PWD/baseline/fix_abi_layout.py" "$SRC/kernel"
+          grep -n -A12 'ABI guard (ace6)' "$SRC/kernel/include/net/net_namespace.h"
+          grep -n -A5 'config IPVLAN_L3S' "$SRC/kernel/drivers/net/Kconfig"
+
       - name: Configure kernel (FinaSU + SUSFS)
         run: |
           set -euo pipefail
