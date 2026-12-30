@@ -31,7 +31,7 @@ def main(args):
 - 真实内核版本：`{base.STOCK_RELEASE}`；构建时间对齐原厂 2026-10-23。
 - 管理器 `Kernel build`：`{base.KSU_FULL}`。
 - 内核提交：`{args.commit}`；构建运行：`#{args.build_run}`。
-- 最新改动：FinaSU 升级到 v2.2.2（33467 / UAPI 7 / 提交 28f435b）；R2 daily-root 功能保持不变。
+- 最新改动：FinaSU 版本与提交见 baseline/upstream.lock.json；R2 daily-root 功能保持不变。
 - 模块：`{base.MODULE_NAME}`（独立 FinaSU 模块，不塞进 AnyKernel3）。
 - 构建运行中的离线门禁：9116 项原厂导出、3272 项驱动依赖、任务布局、
   配置检查和 GKI 策略均通过；离线通过不能替代驱动加载和真机验收。

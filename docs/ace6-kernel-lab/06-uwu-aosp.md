@@ -22,7 +22,7 @@ R2 daily-root、内核源码和 Release 不因本文档改变。
 | 内核版本 | Linux 6.6.118 | **Linux 6.6.142** |
 | 目标系统 | 一加原厂方向（ColorOS/OxygenOS） | **uwuAOSP** |
 | 源码基线 | OnePlusOSS common + ACK + 风驰补丁 | nullcode1337 内核/设备树快照 |
-| Root | **FinaSU 2.2.2**（33467/UAPI 7） | **ReSukiSU v4.2.0-rc3**（`239e1e8`）；后续替换为 FinaSU |
+| Root | **FinaSU 2.2.3**（33475/UAPI 7） | **ReSukiSU v4.2.0-rc3**（`239e1e8`）；后续替换为 FinaSU |
 | KSU hook | FinaSU / SUSFS Inline 方案 | `KSU_TRACEPOINT_HOOK=y`；后续改为 FinaSU/SUSFS |
 | KSU 多管理器 | 按 FinaSU 方案 | `KSU_MULTI_MANAGER_SUPPORT=y` |
 | SUSFS | **2.4.0 Inline 全功能启用** | `CONFIG_KSU_SUSFS` 未设置 |

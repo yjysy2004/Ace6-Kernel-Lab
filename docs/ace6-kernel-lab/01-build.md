@@ -68,7 +68,7 @@ CI 可能在某项检查失败后仍上传诊断 Image。`flash_approved=false`�
 | `manager_name` | `云卷云舒意` | FinaSU 本地分支前缀，进入 `KSU_VERSION_FULL` |
 | `brand_prefix` | `ace6-r2` | 与原 `ace6-r2-daily-root-4k` 品牌拼接，保留当前名字 |
 
-`build.sh` 在核对 FinaSU commit 后执行 `git checkout -B "云卷云舒意-ace6-r2-${PROFILE}-4k"`，所以 Kbuild 的 `KSU_VERSION_FULL` 为 `v2.2.2-28f435b1@云卷云舒意-ace6-r2-daily-root-4k`。老 AK3 的 `v1.8.3-562c7719@三叶` 也是同一机制。不要改 FinaSU 源码来改显示名，也不要改锁定 commit；分支只存在于该次 `$WORK/FinaSU`。
+`build.sh` 在核对 FinaSU commit 后执行 `git checkout -B "云卷云舒意-ace6-r2-${PROFILE}-4k"`，所以 Kbuild 的 `KSU_VERSION_FULL` 为 `v2.2.3-b044a462@云卷云舒意-ace6-r2-daily-root-4k`。老 AK3 的 `v1.8.3-562c7719@三叶` 也是同一机制。不要改 FinaSU 源码来改显示名，也不要改锁定 commit；分支只存在于该次 `$WORK/FinaSU`。
 
 构建状态的哈希现在包含 `build.sh`、`plq110-identity.json` 和 FinaSU 分支名；改这些也必须换新的 `WORK`。`features.py` 要求内嵌配置里的 `LOCALVERSION` 是上述原厂值，`LOCALVERSION_AUTO` 关闭。`/proc/version` 的编译器字段仍是 Ubuntu clang 18.1.3，原厂是 Android clang 18.0.0；这里只对齐版本串、构建时间和用户/主机，不伪称整行逐字一致。
 

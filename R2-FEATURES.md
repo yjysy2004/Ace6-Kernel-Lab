@@ -5,7 +5,7 @@
 
 推荐测 `daily-root`：它补足容器和 Windows 兼容层所需的内核能力，新增文件系统与网络功能，并内建 FinaSU 2.2.3 与完整 SUSFS，同时包含旧 AK3 的 USER_NS、tmpfs 权限元数据和 netfilter 日志/recent 配置。CIFS/SMB 客户端现已并入 `daily-root`；`full-root` 保留额外 `nas.config` 差异用于对照，`daily`/`daily-nas` 作为非 root 对照档保留。
 
-2026-12-28 起的后续构建把真实内核版本和构建时间对齐原厂 PLQ110 boot（`6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`、`Fri Oct 23 14:59:05 UTC 2026`）。FinaSU 管理器 `Kernel build` 显示 `v2.2.2-28f435b1@云卷云舒意-ace6-r2-daily-root-4k`，原品牌 `ace6-r2-daily-root-4k` 保留在 `build-info.txt`、包名和文档。具体配置与限制见仓库 [README 的版本身份说明](README.md#版本身份与管理器显示)。
+2026-12-28 起的后续构建把真实内核版本和构建时间对齐原厂 PLQ110 boot（`6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`、`Fri Oct 23 14:59:05 UTC 2026`）。FinaSU 管理器 `Kernel build` 显示 `v2.2.3-b044a462@云卷云舒意-ace6-r2-daily-root-4k`，原品牌 `ace6-r2-daily-root-4k` 保留在 `build-info.txt`、包名和文档。具体配置与限制见仓库 [README 的版本身份说明](README.md#版本身份与管理器显示)。
 
 旧 AK3 实际开启而此前 `daily-root` 没有的 7 项已直接并入默认 `daily`/`daily-root`：`USER_NS`、`TMPFS_POSIX_ACL`、`TMPFS_XATTR`、`NETFILTER_XT_MATCH_RECENT`、`NETFILTER_XT_TARGET_LOG`、`NF_LOG_IPV6`、`NF_LOG_SYSLOG`。原先重复的 `desktop` 档及独立 compat 档取消。旧 AK3 的 `MQ_IOSCHED_ADIOS=m` 在树里没有源码、旧 AK3 包内也没有模块，不能作为可用功能补回。
 
