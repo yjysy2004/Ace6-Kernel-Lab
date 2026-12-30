@@ -7,4 +7,4 @@
   - ZRAM 徽标从“已内建”改为“已支持（模块或内建，以实际 config 为准）”；
   - 功能列表提示补充“是否编入以当前内核能力实际 config 为准”。
 - 补齐 README 的 WebUI 显示说明（who/modules/mounts/bpf/perapp/attribution）。
-- 仓库发布模拟通过后再转正式。
+- 仓库发布模拟通过（run `52671816565`）后发正式。
