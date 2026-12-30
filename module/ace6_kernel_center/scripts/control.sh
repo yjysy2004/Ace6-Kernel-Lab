@@ -92,16 +92,88 @@ usage_report() {
     printf 'REPORT_END=yes\n'
 }
 
-holders() {
-    for dev in ntsync kvm tun; do
-        if [ ! -c "/dev/$dev" ]; then echo "$dev：节点不可见"; continue; fi
-        if ! command -v fuser >/dev/null || ! command -v timeout >/dev/null; then
-            echo "$dev：缺少查询工具，请用 pid 进程号"; continue
+who() {
+    for dev in /dev/ntsync /dev/kvm /dev/net/tun /dev/fuse /dev/dri/card0 /dev/dri/renderD128; do
+        if [ ! -c "$dev" ]; then echo "$dev：节点不可见"; continue; fi
+        ids=''
+        if command -v fuser >/dev/null 2>&1; then
+            ids=$(timeout 1 fuser "$dev" 2>/dev/null | tr -s ' \t' ' ')
+        else
+            ids=$(ls -l /proc/[0-9]*/fd/* 2>/dev/null | awk -v t="$dev" '$NF==t {split($9,a,"/"); if (a[3] != "") print a[3]}' | sort -un | head -n 8 | tr '\n' ' ')
         fi
-        ids=$(timeout 1 fuser "/dev/$dev" 2>/dev/null) || ids=''
-        printf '%s：' "$dev"
-        printf '%s\n' "$ids" | awk '{for(i=1;i<=NF && n<24;i++) if($i~/^[0-9]+$/){printf " PID %s",$i;n++}} END {print n ? "" : "未观察到或权限不足"}'
+        seen=''; line=''
+        for pid in $ids; do
+            case "$seen" in *" $pid "*) continue ;; esac
+            seen="$seen $pid "
+            comm=$(cat "/proc/$pid/comm" 2>/dev/null | tr -d '\n')
+            line="$line PID $pid(${comm:-?})"
+        done
+        if [ -n "$line" ]; then printf '%s：%s\n' "$dev" "${line# }"; else printf '%s：未观察到或权限不足\n' "$dev"; fi
     done
+    printf 'REPORT_END=yes\n'
+}
+
+modules_report() {
+    awk '
+        NR > 1 {
+            ref=$3; deps=$4
+            if (ref > 0 || (deps != "" && deps != "-")) printf "%s|%s|%s\n", $1, ref, deps
+        }
+    ' /proc/modules 2>/dev/null | sort -t'|' -k2,2nr | head -n 24 | awk -F'|' '{
+        if ($2 == "") $2 = "0";
+        line = $1 " · 引用 " $2;
+        if ($3 != "" && $3 != "-") line = line " · 被 " $3;
+        print line;
+    }'
+    echo '---'
+    echo '已加载且被引用/依赖的内核模块，按引用数排序（最多 24 条）；空表示没有这类模块。'
+    printf 'REPORT_END=yes\n'
+}
+
+mounts_report() {
+    ls -l /proc/[0-9]*/ns/mnt 2>/dev/null | awk -v p1="$(readlink /proc/1/ns/mnt 2>/dev/null)" '$NF!="" && $NF!=p1 {split($9,a,"/"); print a[3] "|" $NF}' | awk -F'|' '!seen[$2]++ && $1 != "" {print $1}' | head -n 10 | while read -r pid; do
+        comm=$(cat "/proc/$pid/comm" 2>/dev/null | tr -d '\n')
+        echo "独立挂载命名空间：PID $pid(${comm:-?})"
+    done
+    awk '
+        {
+            split($0, a, " - "); n=split(a[1], l, " "); m=split(a[2], r, " ");
+            if (n < 5 || m < 2) next;
+            mp=l[5]; fs=r[1]; src=r[2];
+            if (mp == "" || fs == "") next;
+            ok=0;
+            if (fs ~ /^(ntfs3|cifs|squashfs|fuseblk|exfat|vfat|iso9660|udf|btrfs)$/) ok=1;
+            else if (fs == "fuse" && !(mp ~ /^\/(storage\/emulated|mnt\/(user|runtime|pass_through|expand)|data|apex|system|vendor|product)\//)) ok=1;
+            if (!ok) next;
+            split(FILENAME, p, "/");
+            print p[3] "|" mp "|" fs "|" src;
+        }
+    ' /proc/[0-9]*/mountinfo 2>/dev/null | awk -F'|' '!seen[$2 "|" $3]++' | head -n 20 | while IFS='|' read -r pid mp fs src; do
+        comm=$(cat "/proc/$pid/comm" 2>/dev/null | tr -d '\n')
+        echo "PID $pid(${comm:-?}) 挂载 $mp · $fs · 源 ${src:-未知}"
+    done
+    echo '---'
+    echo '独立挂载命名空间单独列出；挂载归因只列 ntfs3/cifs/squashfs/外置存储/非系统 FUSE 等，按挂载点+类型去重，最多 20 条。'
+    printf 'REPORT_END=yes\n'
+}
+
+bpf_report() {
+    if [ -d /sys/fs/bpf ]; then
+        n=0
+        for p in /sys/fs/bpf/*; do
+            [ -e "$p" ] || continue
+            printf 'pinned：%s\n' "${p#/sys/fs/bpf/}"
+            n=$((n+1)); [ "$n" -ge 20 ] && break
+        done
+        [ "$n" -eq 0 ] && echo 'bpffs 已挂载，但没有 pinned 程序/映射（或顶层为空）'
+    else
+        echo 'bpffs 未挂载（/sys/fs/bpf 不存在）'
+    fi
+    if command -v bpftool >/dev/null 2>&1; then
+        echo 'bpftool 可用；本模块只读 pinned 条目，不调用 bpftool。'
+    else
+        echo '无 bpftool；未 pinned 的 BPF 程序无法列出，pinned 条目也不保证仍在用。'
+    fi
     printf 'REPORT_END=yes\n'
 }
 
@@ -246,7 +318,10 @@ bridge_proc() {
 
 case "$1" in
     usage) usage_report ;;
-    who) holders ;;
+    who) who ;;
+    modules|modholders) modules_report ;;
+    mounts) mounts_report ;;
+    bpf) bpf_report ;;
     pid) pid_report "$2" ;;
     bridge) bridge_proc ;;
     metrics) metrics ;;
@@ -271,5 +346,5 @@ case "$1" in
     ntsync) ntsync "$2" ;;
     damon_reclaim) damon_reclaim "$2" ;;
     damon_lru_sort) damon_lru_sort "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off|who|modules|mounts|bpf'; exit 2 ;;
 esac

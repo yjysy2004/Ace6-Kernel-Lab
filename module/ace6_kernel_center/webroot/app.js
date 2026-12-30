@@ -139,7 +139,7 @@
 
   // fastCmd may return only the final line. Frame read-only replies on one line.
   function readState(action) {
-    if (!['status', 'snapshot', 'metrics', 'usage', 'bridge', 'who'].includes(action) && !/^pid [1-9][0-9]{0,6}$/.test(action)) throw new Error('未知查询');
+    if (!['status', 'snapshot', 'metrics', 'usage', 'bridge', 'who', 'modules', 'mounts', 'bpf'].includes(action) && !/^pid [1-9][0-9]{0,6}$/.test(action)) throw new Error('未知查询');
     var frame = run(CONTROL + ' ' + action + " | base64 | tr -d '\\r\\n'").trim();
     if (!frame) throw new Error('未收到数据');
     var bytes = Uint8Array.from(atob(frame), function (c) { return c.charCodeAt(0); });
@@ -175,6 +175,17 @@
       previous = m;
       if (timer && --remaining <= 0) stop();
     } catch (err) { log(err.message); stop(); }
+  }
+
+  function attribution() {
+    var parts = [];
+    ['who', 'modules', 'mounts', 'bpf'].forEach(function (action) {
+      try { parts.push('【' + action + '】\n' + readState(action).trimEnd()); }
+      catch (err) { parts.push('【' + action + '】\n不可用：' + err.message); }
+    });
+    var text = parts.join('\n\n');
+    setText('attributionReport', text);
+    return text;
   }
 
   function evidence(action) {
@@ -226,8 +237,8 @@
   function dispatch(input) {
     var cmd = input.trim().toLowerCase();
     try {
-      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · pid 1234 进程句柄 · bridge 内核计数\nstatus 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on [v3|v1] / off · ntsync on/off 需确认');
-      if (['usage','who','bridge'].includes(cmd) || /^pid [1-9][0-9]{0,6}$/.test(cmd)) return log(cmd + '\n' + evidence(cmd));
+      if (cmd === 'help') return log('usage 使用情况 · who 设备持有者 · modules 模块依赖 · mounts 挂载归因 · bpf pinned 条目\npid 1234 进程句柄 · bridge 内核计数 · status 状态 · mem 内存 · config BPF_LSM 查配置\nwatch 每 3 秒采样，最多 20 次 · stop 停止 · clear 清屏\nbbr on [v3|v1] / off · ntsync on/off 需确认');
+      if (['usage','who','bridge','modules','mounts','bpf'].includes(cmd) || /^pid [1-9][0-9]{0,6}$/.test(cmd)) return log(cmd + '\n' + evidence(cmd));
       if (cmd === 'clear') { historyLines = []; $('history').textContent = ''; return; }
       if (cmd === 'stop') return stop();
       if (cmd === 'watch') {
@@ -525,6 +536,7 @@
   function boot() {
     renderGuide();
     onOpen('bridgePanel', function () { evidence('bridge'); });
+    onOpen('attributionPanel', attribution);
     onOpen('usagePanel', function () { evidence('usage'); });
     onOpen('configPanel', loadCapabilities);
     $('consoleForm').addEventListener('submit', function (e) {
