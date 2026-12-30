@@ -39,3 +39,20 @@
 - **uwu 工作流**：FinaSU 版本从锁文件动态读取；不要再在 workflow env 里硬编码 `FINASU_TAG/COMMIT/SIGNER/SIZE`。
 - **模块与内核分开**：统一发布走 `ace6-release.yml`，同页放 R2 内核、uwu 内核、Kernel Center 与 ChargeKit ZIP；**AK3 不内嵌模块**。FinaSU 拒绝含任何 `module.prop` 条目的 AK3（`module ZIPs are not AnyKernel3 packages`），打包用 `--split-modules` 并断言 ZIP 中无 `module.prop`；不要恢复内嵌模式。
 - **兼容补丁**：FinaSU v2.2.3 已移除独立 path hide；`finasu-compat.patch` 已删除，`inputs.sha256` 中对应行也已移除。
+
+
+## 参考模块上游（只读，不内嵌代码）
+
+网络调优参考了 VANTA TCP 与 VinNet；它们只作思路/参数参考，仓库不复制其代码，因此单独用 `baseline/refs.lock.json` 跟踪，不混入 `upstream.lock.json`：
+
+```sh
+python3 -B baseline/refs.py check
+python3 -B baseline/refs.py pins
+python3 -B baseline/refs.py update-tcp-optimiser --out review   # 只生成候选锁
+python3 -B baseline/refs.py update-vinnet --out review
+```
+
+- VANTA TCP：`fatalcoder524/TCP_Optimiser_Module`（v2.5，无 LICENSE，仅参考思路/参数，不复制脚本）。
+- VinNet：`Vinzz1234567890/VinNet`（v1.2.8，Apache-2.0；上传的 VinNetPlus 是 CANGUE 的第三方适配版，以上游为准）。
+- 更新后先看 release notes 与 compare 差异，再按[网络调优评估](08-network-tuning.md)判断是否要改 `control.sh` 的 `netprio` 端口/规则或 `weaknet` 的 sysctl 值；脚本不会自动改代码或应用补丁。
+- `r1.yml` 的 `check` 任务会同时跑 `baseline/refs.py check` 与 `upstream.py check`，报告一起进 step summary。

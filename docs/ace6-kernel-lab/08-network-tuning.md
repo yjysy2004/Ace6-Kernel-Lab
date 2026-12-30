@@ -33,3 +33,16 @@
 - 按应用 UID 标记 DSCP（读 packages.list，WebUI 勾选游戏/语音 App），比端口/协议更精准；需 UI 与 UID 变化处理。
 - 接口级 `tc qdisc` 与 watchdog：只对可控接口（如新建 veth/容器网卡）做；不默认碰 wlan0/rmnet。
 - 框架侧设置（Wi-Fi 低延迟、避免坏 Wi-Fi、扫描节流）做成单独开关并注明 ROM 依赖，不与内核模块混在一起。
+
+
+## 上游跟踪（v2.3.0 起）
+
+- `baseline/refs.lock.json` 锁定两个参考模块的 release tag、commit、分支与当时分支头：
+  - `tcp-optimiser`：`fatalcoder524/TCP_Optimiser_Module` `v2.5` / `f707d2bd` / main `775ad1e7`（无 LICENSE，仅参考思路/参数，不复制代码）。
+  - `vinnet`：`Vinzz1234567890/VinNet` `v1.2.8` / `3feca876` / Release `e601e51d`（Apache-2.0；VinNetPlus 是 CANGUE 第三方适配版）。
+- 检查：`python3 -B baseline/refs.py check`（只读；release 或分支变化会给出 compare 链接）。
+- 更新：`python3 -B baseline/refs.py update-<id> --out review` 生成 `baseline/refs.lock.json` 候选补丁；审核上游差异后再决定是否：
+  - 在 `module/.../scripts/control.sh` 的 `netprio` 调整端口/协议/DSCP 规则；
+  - 在 `weaknet` 调整 sysctl 清单/目标值（保持“保存原值可还原”）；
+  - 更新本文件与 `module/RELEASE-NOTES-*`，重建 KC 并重发统一 Release 页。
+- 自动检查：Actions `r1.yml` 的 `check` 模式跑 `upstream.py check` + `refs.py check`，产物 `ace6-upstream-review-*`。

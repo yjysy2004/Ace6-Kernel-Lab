@@ -75,20 +75,24 @@ FinaSU v2.2.3 已在上游修复 issue #128：开启 `CONFIG_KSU_SUSFS_SUS_PATH=
 Actions 选择本分支的 `r1.yml`，默认 `check`。旧版 main 未合并时请指定分支，避免误跑旧流程。也可在仓库根目录用 Python 3.11+、Git、gh 和 curl：
 
 ```sh
-python3 -B baseline/upstream.py check
+python3 -B baseline/upstream.py check      # 内核/FinaSU 上游
+python3 -B baseline/refs.py check          # 网络参考模块上游（只读）
 mkdir -p review
 python3 -B baseline/upstream.py update-finasu --out review
+python3 -B baseline/refs.py update-vinnet --out review   # 参考模块更新（只生成候选锁）
 ```
 
 | mode | 行为 |
 |---|---|
-| `check` | 只读比较一加 Ace 6 的固定维护分支、ACK android15-6.6、风驰 finasu-ace6 与 FinaSU 最新正式版；不自动换分支。 |
-
-更新上游请按[上游更新手册](docs/ace6-kernel-lab/07-upstream-update.md)操作；脚本已把 FinaSU 版本/证书长度从锁文件读入构建与打包。
-| `update-finasu` | 只生成版本锁候选，检查新正式版、源码 UAPI、APK 摘要与同一签名（需 apksigner）；接口跨代要人工审核。 |
-| `update-fengchi` | 比对补丁 Git blob，必要时在同一候选中更新补丁及 SHA-256。 |
-| `update-oneplus` | 新提交按固定 SHA 下载对应内核源码归档并重算 SHA-256。 |
+| `upstream.py check` | 只读比较一加 Ace 6 的固定维护分支、ACK android15-6.6、风驰 finasu-ace6 与 FinaSU 最新正式版；不自动换分支。 |
+| `upstream.py update-finasu` | 只生成版本锁候选，检查新正式版、源码 UAPI、APK 摘要与同一签名（需 apksigner）；接口跨代要人工审核。 |
+| `upstream.py update-fengchi` | 比对补丁 Git blob，必要时在同一候选中更新补丁及 SHA-256。 |
+| `upstream.py update-oneplus` | 新提交按固定 SHA 下载对应内核源码归档并重算 SHA-256。 |
+| `refs.py check` | 只读比较参考模块（VANTA TCP / VinNet）的 release 与分支；只跟踪思路/参数，不合入代码。 |
+| `refs.py update-<id>` | 生成参考模块的锁候选补丁（`--out`）；审核上游差异后再决定是否改 Kernel Center 参数。 |
 | `build` | 仅编译已提交的锁定输入与选定功能。不会先拉最新分支或自动应用候选。 |
+
+更新上游请按[上游更新手册](docs/ace6-kernel-lab/07-upstream-update.md)与[网络调优评估](docs/ace6-kernel-lab/08-network-tuning.md)操作；脚本已把 FinaSU 版本/证书长度从锁文件读入构建与打包。
 
 生成候选不会写仓库、推送、建 PR 或合并。相同版本只出报告。遇到错误应查看日志，不能当作“已是最新版”。每次只选一个来源，下载 `ace6-upstream-review-*`，检查差异并在独立分支用 `git apply --check` 验证再决定是否应用。各补丁都基于生成时的锁文件，不要叠用旧补丁。应用后从新 WORK 试贴并跑四项检查。ACK、NTSYNC 和容器移植必须人工审核，不能自动替换。
 

@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "references": [
+    {
+      "id": "tcp-optimiser",
+      "name": "VANTA TCP / TCP_Optimiser_Module",
+      "repo": "fatalcoder524/TCP_Optimiser_Module",
+      "url": "https://github.com/fatalcoder524/TCP_Optimiser_Module",
+      "kind": "reference-only",
+      "license": "no LICENSE file (ideas/parameters only; no code copied)",
+      "tag": "v2.5",
+      "ref": "f707d2bd32eda14b7a3242234e4a0d84b8c50c4e",
+      "branch": "main",
+      "branch_head": "775ad1e7d17925d2fb39844c0c063d978b16a9dc",
+      "notes": "Uploaded tcp_optimiser.zip (author CANGUE) matches upstream v2.5; reviewed for interface-based cc/qdisc, qdisc watchdog, PLB params. Not copied: wlan0 root qdisc replace, initcwnd/initrwnd route changes, 16MB buffers, ECN, aggressive keepalive/rto, obsolete tcp_fack/tcp_thin_*.",
+      "used": "interface profiles / qdisc watchdog idea / local tc / PLB tcp_plb_enabled=1",
+      "not_used": "root qdisc replace, initcwnd/initrwnd, 16MB buffers, tcp_ecn, keepalive 300/15/5, rto_max 8-15s, tcp_fack/tcp_thin_*"
+    },
+    {
+      "id": "vinnet",
+      "name": "VinNet",
+      "repo": "Vinzz1234567890/VinNet",
+      "url": "https://github.com/Vinzz1234567890/VinNet",
+      "kind": "reference-only",
+      "license": "Apache-2.0",
+      "tag": "v1.2.8",
+      "ref": "3feca876e41dcb37a6073d436c869570b98b4db8",
+      "branch": "Release",
+      "branch_head": "e601e51da52b81035e96c8f8b7e3271998e37a78",
+      "notes": "Uploaded VinNetPlus v1.2.9-Adapt is a third-party Chinese adaptation by CANGUE; upstream source is Vinzz1234567890/VinNet (Apache-2.0). Reviewed read-back-per-apply, tcp_slow_start_after_idle, tcp_mtu_probing/fastopen ideas. Framework tweaks (wifi_force_low_latency_mode, avoid_bad_wifi, scan throttle, dualboost, NR lock, download boost) are out of kernel scope.",
+      "used": "write-then-read-back discipline, tcp_slow_start_after_idle=0, mtu probing/fastopen ideas",
+      "not_used": "framework settings, dual-network boost, NR lock, download boost, native collector"
+    }
+  ]
+}

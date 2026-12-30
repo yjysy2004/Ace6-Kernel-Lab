@@ -37,6 +37,7 @@ jobs:
           python3 -B baseline/test_upstream.py -v
           mkdir "$RUNNER_TEMP/review"
           python3 -B baseline/upstream.py "${MODE:-check}" --out "$RUNNER_TEMP/review" | tee "$RUNNER_TEMP/review/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          python3 -B baseline/refs.py check | tee -a "$RUNNER_TEMP/review/summary.md" >> "$GITHUB_STEP_SUMMARY"
       - name: Keep review report and optional patch
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
