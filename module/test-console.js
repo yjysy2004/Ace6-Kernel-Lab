@@ -6,6 +6,7 @@ for (const [,id] of fs.readFileSync(base+'webroot/index.html','utf8').matchAll(/
 global.document={getElementById:id=>dom[id], createElement:elem, addEventListener(k,f){this[k]=f;}};
 const actions=[];
 let calls=0, tick, allow=false, success=false;
+let liveVersion='bbr3', selectedVersion='bbr3';
 const memorySetting={DAMON_RECLAIM:'',DAMON_LRU_SORT:''};
 const memoryRuntime={DAMON_RECLAIM:'off',DAMON_LRU_SORT:'off'};
 function memoryFields(){
@@ -15,7 +16,13 @@ function memoryFields(){
 global.setInterval=f=>{tick=f;return 1;}; global.clearInterval=()=>tick=null;
 global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   calls++;
-  if (allow && / bbr on(?: (?:bbr3|bbr))?$/.test(cmd)) return 'BBR=on';
+  if (allow && / bbr on(?: (?:bbr3|bbr))?$/.test(cmd)) {
+    const m=cmd.match(/ bbr on (bbr3|bbr)$/);
+    if (m) liveVersion=m[1];
+    return 'BBR=on';
+  }
+  const vsel=cmd.match(/ bbr_version (bbr3|bbr)$/);
+  if (vsel) { if (!allow) return ''; selectedVersion=vsel[1]; return 'BBR_VERSION='+vsel[1]; }
   const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort) (on|off)$/);
   if (memory) {
     if (!allow) return '';
@@ -30,7 +37,7 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
   if (['usage','who','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
   if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
-  if (success && action==='status') data='TCP_CONGESTION=bbr3\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION=bbr3\nNTSYNC_SETTING=\n';
+  if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\n';
   return Buffer.from(data).toString('base64');
 }}};
 require(base+'webroot/app.js');
@@ -66,4 +73,14 @@ assert.equal(dom.lruSortNow.textContent,'运行中');
 dom.bbrToggle.checked=true; dom.bbrToggle.disabled=false; allow=true; success=true;
 // toggling off must write BBR=off path; mock is intentionally narrow, so only verify UI state after actual status
 assert(dom.bbrToggle.checked);
+// BBRv1 switch: command must carry the version and readback must accept bbr
+dom.bbrVersion.value='bbr';
+dom.bbrVersion.change({target:{value:'bbr'}});
+assert(dom.history.textContent.includes('bbr on bbr 已回读确认'));
+assert.equal(dom.bbrVersion.value,'bbr');
+// off-mode selection persists through bbr_version and stays on bbr1
+dom.bbrToggle.checked=false; dom.bbrVersion.value='bbr3';
+dom.bbrVersion.value='bbr'; dom.bbrVersion.change({target:{value:'bbr'}});
+assert(dom.history.textContent.includes('已选择 bbr'));
+assert.equal(dom.bbrVersion.value,'bbr');
 console.log('console tests passed');

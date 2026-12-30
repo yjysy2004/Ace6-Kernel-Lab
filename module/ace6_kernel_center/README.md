@@ -41,6 +41,8 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
+v2.0.1：修复 BBRv1 切换失败：`control.sh bbr on <bbr3|bbr>` 之前丢掉版本参数，总是写回保存的 bbr3；现在正确传版本。BBR 关闭时选择 BBRv1 会通过 `bbr_version` 保存，不再被重置成 bbr3。
+
 v1.5.5：BBR+FQ 开关改为**跟随当前实际内核状态**（内核默认 `bbr3`+`fq` 时会显示开启）；关闭后保存 `BBR=off`，重启仍保持 `cubic`/`pfifo_fast`，不会再被内核默认顶回。
 
 ## 可以切换的选项
