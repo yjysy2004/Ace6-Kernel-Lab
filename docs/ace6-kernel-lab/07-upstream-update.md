@@ -39,3 +39,4 @@
 - **uwu 工作流**：FinaSU 版本从锁文件动态读取；不要再在 workflow env 里硬编码 `FINASU_TAG/COMMIT/SIGNER/SIZE`。
 - **模块与内核绑定**：Kernel Center + ChargeKit 随 AK3 单包发布；不再单独发模块 ZIP，也不要在旧工作流里加回来。
 - **兼容补丁**：FinaSU v2.2.3 已移除独立 path hide；`finasu-compat.patch` 已删除，`inputs.sha256` 中对应行也已移除。
+- **内嵌模块命名**：FinaSU 拒绝含任何 `module.prop` 条目的 AK3；`ak3_bundle.py` 把随包模块的 `module.prop` 改成 `module.prop.bundled` 存入，安装钩子复制后 `mv` 回 `module.prop`。改打包脚本时保持这一约束，否则 FinaSU 刷入报 `module ZIPs are not AnyKernel3 packages`。

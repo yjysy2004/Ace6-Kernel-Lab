@@ -5,6 +5,10 @@ Module ZIPs are extracted under modules/<module-id>/; the appended
 install_bundled_modules hook copies them to /data/adb/modules_update when
 flashed while Android is running (KernelSU/FinaSU manager) or to
 /data/adb/modules in recovery.
+
+FinaSU/KernelSU rejects AnyKernel3 zips that contain any module.prop entry, so
+the bundled module.prop is stored as module.prop.bundled and restored by the
+install hook after copying.
 """
 import argparse
 import hashlib
@@ -32,10 +36,12 @@ install_bundled_modules() {
     fi
     for md in "$AKHOME"/modules/*; do
         [ -d "$md" ] || continue
-        [ -f "$md/module.prop" ] || continue
+        [ -f "$md/module.prop.bundled" ] || continue
         mid=$(basename "$md")
         rm -rf "$target/$mid" 2>/dev/null
         if cp -a "$md" "$target/$mid" 2>/dev/null; then
+            mv -f "$target/$mid/module.prop.bundled" "$target/$mid/module.prop" 2>/dev/null
+            chmod 644 "$target/$mid/module.prop" 2>/dev/null
             rm -f "$target/$mid/disable" "$target/$mid/remove" 2>/dev/null
             find "$target/$mid" -type f \( -name '*.sh' -o -path '*/bin/*' -o -name 'ld-musl-*' \) -exec chmod 755 {} + 2>/dev/null
             [ -f "$target/$mid/scripts/control.sh" ] && chmod 755 "$target/$mid/scripts/control.sh" 2>/dev/null
@@ -97,7 +103,8 @@ def build(template_path, image, zip_name, anykernel, readme, buildinfo, module_z
                 if name.startswith('META-INF/') or name == 'module.prop.bak':
                     continue
                 mode = (info.external_attr >> 16) & 0o777
-                module_entries.append((f'modules/{mid}/{name}', z.read(info), mode or 0o644))
+                bundled_name = name[:-len('module.prop')] + 'module.prop.bundled' if name.endswith('module.prop') else name
+                module_entries.append((f'modules/{mid}/{bundled_name}', z.read(info), mode or 0o644))
     if not module_entries:
         raise SystemExit('no module files to bundle')
     with zipfile.ZipFile(template) as zin, zipfile.ZipFile(zip_path, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as zout:
@@ -121,12 +128,13 @@ def build(template_path, image, zip_name, anykernel, readme, buildinfo, module_z
         names = z.namelist()
         assert 'install_bundled_modules' in z.read('anykernel.sh').decode('utf-8')
         assert any(n.startswith('modules/') for n in names)
+        assert not any(n == 'module.prop' or n.endswith('/module.prop') for n in names), 'FinaSU rejects zips containing module.prop'
     result = {
         'zip': str(zip_path),
         'sha256': digest(zip_path.read_bytes()),
         'image_sha256': image_sha,
         'size': zip_path.stat().st_size,
-        'modules': sorted({n.split('/')[1] for n in names if n.startswith('modules/') and n.endswith('/module.prop')}),
+        'modules': sorted({n.split('/')[1] for n in names if n.startswith('modules/') and n.endswith('/module.prop.bundled')}),
     }
     (out / (zip_name + '.sha256')).write_text(f"{result['sha256']}  {zip_name}\n")
     return result

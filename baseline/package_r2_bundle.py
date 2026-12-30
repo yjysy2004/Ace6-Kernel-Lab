@@ -44,6 +44,7 @@ def main(args):
 - 随内核一起刷入模块：`ace6_kernel_center`（Kernel Center {modules.get('ace6_kernel_center','?')}：含 veth+bridge 容器网络脚本 `scripts/veth-bridge.sh`、自带 nft 1.0.9 用户态 `bin/nft`）与 `ace6_charge_kit`（ChargeKit {modules.get('ace6_charge_kit','?')}）。
   刷入时自动写入 `/data/adb/modules_update`（开机状态下）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
 - 仅替换当前活动槽 boot 内核；不改 vendor_boot / vendor_dlkm / dtbo / vbmeta。
+- FinaSU 的 AnyKernel3 校验不接受包内出现 `module.prop` 路径；随包模块在 ZIP 内以 `module.prop.bundled` 保存，刷入钩子会还原为 `module.prop` 并安装。
 - FinaSU {base._FINASU['tag'][1:]}（{base._FINASU['version_code']} / UAPI {base._FINASU['uapi']}）+ SUSFS 2.4.0 Inline；`Kernel build`：{base.KSU_FULL}。
 - 新增内核功能：NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护）+ ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 表达式（未开 flow offload/netdev/ARP/bridge/FIB/SYNPROXY）、IPVLAN（L2/L3；L3S 关闭，用 veth+bridge 替代）、VETH/BRIDGE、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303、USB 串口/ACM/FTDI 内建、Landlock；KSM/ZSWAP/MPTCP/fanotify/CGROUP_PIDS 因原厂 ABI 未编入。
 - 离线门禁通过不代表真机通过；请先备份并自行验收充电、Wi-Fi、基带、存储。

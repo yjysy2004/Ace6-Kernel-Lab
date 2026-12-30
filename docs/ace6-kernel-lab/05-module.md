@@ -49,7 +49,7 @@ Ace6-uwuAOSP-6.6.142-FinaSU-<version>-AnyKernel3.zip
 ```
 
 - 打包脚本：`baseline/package_r2_bundle.py`（R2）与 `uwu/package_ak3.py`（uwu），共同调用 `ak3_bundle.py`；从 `module/build.py` 与 ChargeKit `build.sh` 取模块 ZIP，解包到 `modules/<id>/` 并追加 `install_bundled_modules` 钩子（开机状态写 `/data/adb/modules_update`，恢复环境写 `/data/adb/modules`；设置权限/上下文并建 `installed`）。
-- 发布前核对：内核门禁（R2 9116/3272/布局/功能/GKI；uwu 4871/0）、单包内 `anykernel.sh` 钩子、`modules/ace6_kernel_center/module.prop` 与 `modules/ace6_charge_kit/module.prop`、`.sha256`。
+- 发布前核对：内核门禁（R2 9116/3272/布局/功能/GKI；uwu 4871/0）、单包内 `anykernel.sh` 钩子、模块清单与 `.sha256`。**FinaSU 的 AnyKernel3 校验会拒绝任何名为 `module.prop` 的 ZIP 条目**（`anykernel3.rs`），所以随包 `module.prop` 在 ZIP 内存为 `module.prop.bundled`，安装钩子复制后再还原成 `module.prop`；打包脚本会断言 ZIP 中没有 `module.prop` 条目。
 - `mode=build` 的 `module` artifact 仅供检查，不再是发布资产；旧版独立模块 ZIP（≤v2.2.1）只作历史，不要恢复两附件模式。
 
 ## 使用边界
