@@ -105,6 +105,7 @@ R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早
 **NF_TABLES（nftables，inet/ipv4/ipv6）与 IPVLAN（L2/L3）通过 ABI 布局保护保留：**
 - `NF_TABLES`：`struct net` 的 `nft` 字段后移到结构末尾（既有字段偏移不变）并在 `__GENKSYMS__` 视角隐藏，MODVERSIONS CRC 与原厂一致；`sk_buff.nf_trace` 原厂已有，nftrace 可用。补丁见 `baseline/fix_abi_layout.py`。
 - `IPVLAN`：`IPVLAN_L3S` 从 `select NET_L3_MASTER_DEV` 改为 `depends on NET_L3_MASTER_DEV`，L3S 关闭、`NET_L3_MASTER_DEV` 不启用，`struct net_device`/`netns_ipv4` 保持原样；IPVLAN L2/L3 照常可用。
+- `BTRFS_FS` 会选中 `BLK_CGROUP_PUNT_BIO`，给 `block/blk-cgroup.h` 内部 `struct blkcg_gq` 加两个字段；该私有头厂商模块不可见，已在 `__GENKSYMS__` 视角隐藏字段，内核仍保留 async bio punt，block 导出 CRC 保持原厂。
 - 实测开启 `FANOTIFY + NF_TABLES + IPVLAN`（其余关闭）时 vendor ABI 为 3196 匹配 / 1675 不匹配；三者分别改 `fsnotify_group`+`ucounts` / `struct net` / `net_device`+`netns_ipv4`。
 
 **保持关闭（ABI 原因）：**
