@@ -49,6 +49,33 @@ def main(src_root):
     ns_path.write_text(text)
     print('abi guard: struct net nft field moved to tail (hidden from genksyms)')
 
+    # Btrfs selects BLK_CGROUP_PUNT_BIO, which adds two fields to the private
+    # struct blkcg_gq in block/blk-cgroup.h. Vendor modules never see this
+    # private header; hide the fields from genksyms so block export CRCs stay
+    # stock while the kernel still gets async bio punt support.
+    bg_path = src / 'block/blk-cgroup.h'
+    if bg_path.exists():
+        bg = bg_path.read_text()
+        old_block = ('#ifdef CONFIG_BLK_CGROUP_PUNT_BIO\n'
+                     '\tspinlock_t\t\t\tasync_bio_lock;\n'
+                     '\tstruct bio_list\t\t\tasync_bios;\n'
+                     '#endif\n')
+        new_block = ('#ifdef CONFIG_BLK_CGROUP_PUNT_BIO\n'
+                     '#ifndef __GENKSYMS__\n'
+                     '\tspinlock_t\t\t\tasync_bio_lock;\n'
+                     '\tstruct bio_list\t\t\tasync_bios;\n'
+                     '#endif\n'
+                     '#endif\n')
+        if old_block in bg:
+            bg_path.write_text(bg.replace(old_block, new_block, 1))
+            print('abi guard: hid blkcg_gq async fields from genksyms')
+        elif 'struct bio_list\t\t\tasync_bios;' in bg and '#ifndef __GENKSYMS__' in bg:
+            print('abi guard: blkcg_gq async fields already hidden')
+        else:
+            raise SystemExit('abi guard: blkcg_gq async fields pattern not found')
+    else:
+        print('abi guard: block/blk-cgroup.h not present; skipped')
+
     kc_path = src / 'drivers/net/Kconfig'
     kc = kc_path.read_text()
     block_re = re.compile(r'config IPVLAN_L3S\n(?:\tdepends on [^\n]+\n|\tdef_bool [^\n]+\n|\tselect [^\n]+\n)+')
