@@ -9,7 +9,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 MODULE_ID = 'ace6_kernel_center'
 SOURCE = HERE / MODULE_ID
-EXECUTABLES = ('customize.sh', 'service.sh', 'uninstall.sh', 'scripts/control.sh')
+EXECUTABLES = ('customize.sh', 'service.sh', 'uninstall.sh', 'scripts/control.sh', 'scripts/veth-bridge.sh')
 FILES = ('module.prop', *EXECUTABLES, 'webroot/index.html', 'webroot/style.css',
          'webroot/app.js', 'README.md')
 
