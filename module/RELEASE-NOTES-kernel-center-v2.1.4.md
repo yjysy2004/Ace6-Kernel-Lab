@@ -5,4 +5,4 @@
 - **已加载模块列表压缩**：`snapshot` 输出 `LOADED_COUNT` + 前 80 个模块名，不再把几百个模块名塞进页面；完整依赖看 `modules`。
 - **挂载归因降噪**：`mounts` 跳过 PID 1 和系统挂载点（/vendor、/system、/data、/apex 等），只留非系统进程看到的 ntfs3/cifs/squashfs/外置存储/非系统 FUSE 等。
 - `who` 的 fd 回退排序改为 `sort -u`，兼容性更好。
-- 仓库发布模拟通过后再转正式。
+- 仓库发布模拟通过（run `52672947156`）后发正式。

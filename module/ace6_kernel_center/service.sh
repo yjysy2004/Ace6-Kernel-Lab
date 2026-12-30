@@ -50,3 +50,19 @@ restore_memory_switch() {
 
 restore_memory_switch DAMON_RECLAIM /sys/module/damon_reclaim/parameters/enabled
 restore_memory_switch DAMON_LRU_SORT /sys/module/damon_lru_sort/parameters/enabled
+
+restore_switch() {
+    key=$1
+    file=$2
+    on=$3
+    off=$4
+    v=$(get_conf "$key")
+    [ "$v" = "on" ] || [ "$v" = "off" ] || return 0
+    [ -e "$file" ] || return 0
+    if [ "$v" = "on" ]; then printf '%s\n' "$on" > "$file" 2>/dev/null || true
+    else printf '%s\n' "$off" > "$file" 2>/dev/null || true; fi
+}
+
+restore_switch KSM /sys/kernel/mm/ksm/run 1 0
+restore_switch ZSWAP /sys/module/zswap/parameters/enabled Y N
+restore_switch MPTCP /proc/sys/net/mptcp/enabled 1 0

@@ -66,6 +66,9 @@
         <div><span>MGLRU</span><strong id="mglruNow">—</strong></div>
         <div><span>DAMON 主动回收</span><strong id="reclaimNow">—</strong></div>
         <div><span>DAMON 冷热排序</span><strong id="lruSortNow">—</strong></div>
+        <div><span>KSM</span><strong id="ksmNow">—</strong></div>
+        <div><span>ZSWAP</span><strong id="zswapNow">—</strong></div>
+        <div><span>MPTCP</span><strong id="mptcpNow">—</strong></div>
       </div>
     </section>
 
@@ -114,6 +117,36 @@
         </div>
         <label class="switch" aria-label="DAMON 冷热排序开关">
           <input id="lruSortToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>KSM 页面合并</strong>
+          <p>合并内容相同的匿名页，节省内存；有 CPU 开销，开启前建议做对照。默认关闭，开机恢复。</p>
+        </div>
+        <label class="switch" aria-label="KSM 开关">
+          <input id="ksmToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>ZSWAP 压缩缓存</strong>
+          <p>在磁盘 swap 前加一层压缩缓存，减少磁盘 I/O；需编入 ZSWAP。默认关闭，开机恢复。</p>
+        </div>
+        <label class="switch" aria-label="ZSWAP 开关">
+          <input id="zswapToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>MPTCP 多路径</strong>
+          <p>多路径 TCP，把连接分散到多条路径；手机通常用不到，默认跟随内核开启，可在此关闭并开机恢复。</p>
+        </div>
+        <label class="switch" aria-label="MPTCP 开关">
+          <input id="mptcpToggle" type="checkbox">
           <span class="slider"></span>
         </label>
       </div>
