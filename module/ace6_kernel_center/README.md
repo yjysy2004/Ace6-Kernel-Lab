@@ -121,3 +121,9 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 - 内核配置、CI 门禁、`R2-FEATURES.md` 与本模块的状态/文案要一起修改；
 - 涉及 OPLUS 充电节点、voter 或 DTBO 时，也要同步检查独立的 `Ace6-ChargeKit` 模块；
 - 大量构建、ABI/布局检查、回归和打包交给 GitHub Actions，本地结果不替代仓库门禁。
+
+
+## 发布方式（2026-12-30 起）
+
+- Kernel Center 不再单独发布 ZIP；随内核 AK3 一起打包，刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
+- 独立发布工作流已移除；历史 Release 保留作回退记录。
