@@ -130,6 +130,7 @@ if [[ ! -e $OUT/.config ]]; then
   cp "$HERE/stock.config" "$OUT/.config"
   python3 "$HERE/features.py" apply "$PROFILE" "$OUT/.config"
   [[ -f "$HERE/bbrv3.config" ]] && cat "$HERE/bbrv3.config" >> "$OUT/.config"
+  [[ -f "$HERE/roadmap.config" ]] && cat "$HERE/roadmap.config" >> "$OUT/.config"
   "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION "$STOCK_LOCALVERSION" \
     --set-str SYSTEM_TRUSTED_KEYS plq110-stock.pem
   cut -f1 "$HERE/stock-exports.tsv" > "$OUT/abi_symbollist.raw"
