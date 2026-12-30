@@ -41,6 +41,8 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
+v2.2.1：新增 veth+bridge 容器网络现成脚本（IPVLAN L3S 替代）；nftables 常用表达式说明更新；
+
 v2.2.0：新增 CAKE 默认队列开关；KSM/ZSWAP/MPTCP 开关保留但因 ABI 未编入（显示不可用）；nftables 与 IPVLAN（L2/L3）通过 ABI 布局保护编入；FANOTIFY/CGROUP_PIDS 未编入；功能说明扩充到 57 项；不再单独发模块包（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
 
 v2.1.4：功能列表徽标按已读取的 config 动态计算（已编入/未编入/模块化/部分编入，未读到配置时沿用内置说明）；抽出 `beginAction()` 复用 BBR/NTSYNC/DAMON 的禁用与占用流程；`snapshot` 的已加载模块列表改为计数 + 前 80 项；`mounts` 过滤 PID 1 与系统挂载点。
@@ -134,3 +136,19 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 - **有模块开关**：BBR+FQ、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 回收/排序；KSM/ZSWAP/MPTCP 开关已保留但当前内核未编入（不可用）。
 - **编入但无模块开关**（由 mount / ip / nft / tc / usbip / 插入设备使用）：NFS、CIFS/SMB、Btrfs、XFS、ISO9660、UDF、NBD、io.latency、MACVLAN、IPVLAN（仅 L2/L3）、VXLAN、vhost-net、virtio-net、USB/IP、USB 串口（FTDI/CH341/CP210X/PL2303）、USB ACM、nftables 核心 + inet/ipv4/ipv6、Landlock。
 - **未编入（ABI）**：KSM、ZSWAP、MPTCP、FANOTIFY、CGROUP_PIDS；IPVLAN L3S 关闭；nftables 附加表达式、flow offload、netdev 族、FIB、SYNPROXY 后续补开。
+
+
+## veth + bridge（IPVLAN L3S 替代，v2.2.1）
+
+- 原厂内核已内建 `VETH` / `BRIDGE` / `NET_NS`，无需再改配置；IPVLAN 保留 L2/L3，L3S 关闭。
+- 需要宿主机 conntrack/NAT 的容器场景，直接用模块自带脚本（root 下执行）：
+  ```
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh up <容器PID>
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh nat on
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh status
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh nat off
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh down <容器PID>
+  ```
+- 默认：网桥 `br-ace6`，宿主 `192.168.66.1/24`，容器 `192.168.66.2/24`；多容器用第二个参数指定容器 IP（如 `192.168.66.3/24`）。
+- `up` 会创建网桥、veth 对（`vh<PID>` / `vc<PID>`），把容器端移入 `/proc/<PID>/ns/net` 并配置地址与默认路由；`nat on` 开启 `ip_forward` 并添加 MASQUERADE / FORWARD 放行规则（`nat off` 移除规则，`ip_forward` 保持原值）；`down` 删除宿主侧 veth（网桥保留）。
+- 容器 DNS、`/etc/resolv.conf`、rootfs 由容器运行时负责；脚本依赖原厂 `/system/bin/ip`、`nsenter`、`iptables`，未实机验证，SELinux/路由表异常时看报错。

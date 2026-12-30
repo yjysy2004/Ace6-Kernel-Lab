@@ -56,8 +56,8 @@
       ['BBR + FQ', '可切换 · V3/V1 互斥', 'runtime', '默认 BBRv3 + FQ；可在 BBRv3 与 BBRv1 间切换（同一时间只启用一个），关闭写回 cubic / pfifo_fast。已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
       ['FQ-CoDel', '已内建', 'compiled', '公平队列加 CoDel 排队管理，用于降低拥塞延迟；不在模块中提供一键切换，是否启用看系统或手动 tc 配置。'],
       ['CAKE 队列', '已编入 · 可切换', 'compiled', '可把默认队列设为 cake（对之后新建的网络接口生效），开关在「可切换选项」；与 BBR+FQ 互斥（同一默认队列槽位），关闭恢复 fq/pfifo_fast。也可手动用 tc qdisc 配置。'],
-      ['nftables', '已编入 · 核心', 'compiled', 'nf_tables 核心 + inet/ipv4/ipv6 表；通过 ABI 布局保护编入（struct net 的 nft 字段后置并在 genksyms 视角隐藏），nftrace 沿用原厂 sk_buff.nf_trace。常见表达式（ct/nat/log/limit/reject/compat 等）下一轮补开；无模块开关，用 nft 命令配置。'],
-      ['IPVLAN', '已编入 · 仅 L2/L3', 'compiled', '虚拟网卡驱动（类似 MACVLAN），保留 L2/L3 模式；L3S 模式关闭（会拉入 NET_L3_MASTER_DEV，改变 net_device/netns_ipv4 布局）。需要宿主机 conntrack/NAT 时改用 veth + bridge。无模块开关，用 ip link 创建。'],
+      ['nftables', '已编入 · 核心+常用表达式', 'compiled', 'nf_tables 核心 + inet/ipv4/ipv6 表（ABI 布局保护：struct net 的 nft 字段后置并隐藏于 genksyms），nftrace 沿用原厂 sk_buff.nf_trace；已编入 ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel；未开 flow offload/netdev/ARP/bridge 族/FIB/SYNPROXY。无模块开关；Android 默认没有 nft 命令，需要自备静态 nft（或继续用 iptables）。'],
+      ['IPVLAN', '已编入 · 仅 L2/L3', 'compiled', '虚拟网卡驱动（类似 MACVLAN），保留 L2/L3 模式；L3S 模式关闭（会拉入 NET_L3_MASTER_DEV，改变 net_device/netns_ipv4 布局）。需要宿主机 conntrack/NAT 时改用 veth + bridge（见容器组「veth+bridge（L3S 替代）」与 veth-bridge.sh）。无模块开关，用 ip link 创建。'],
       ['MACVLAN / VXLAN', '已编入', 'compiled', 'MACVLAN 虚拟网卡与 VXLAN 隧道；用 ip link 创建，无模块开关。'],
       ['vhost-net / virtio-net', '已编入', 'compiled', '虚拟化网络后端/前端支持；供虚拟机或容器工具使用，无模块开关。'],
       ['USB/IP', '已编入', 'compiled', 'USB/IP core/vhci/host 已编入；用 usbip 工具导出/连接 USB 设备，无模块开关。'],
@@ -79,7 +79,8 @@
     ]],
     ['容器、虚拟化与兼容', [
       ['Droidspaces', '已支持', 'runtime', 'Android 上的 Linux 容器，需要 Droidspaces 模块和 rootfs；控制台只检查安装目录，不负责启动或停止容器。'],
-      ['命名空间 / VETH / Bridge', '已内建', 'compiled', 'PID、用户、网络等隔离和虚拟网络，容器运行时按需使用；本模块不全局关闭。需要宿主机 conntrack/NAT 时用 veth + bridge 替代 IPVLAN L3S。'],
+      ['命名空间 / VETH / Bridge', '已内建', 'compiled', 'PID、用户、网络等隔离和虚拟网络，容器运行时按需使用；本模块不全局关闭。原厂已内建 VETH/BRIDGE，作为 IPVLAN L3S 的替代，配合模块自带 veth-bridge.sh 使用。'],
+      ['veth+bridge（L3S 替代）', '已内建 · 现成脚本', 'compiled', 'IPVLAN L3S 已关闭；需要宿主机 conntrack/NAT 的容器场景改用 veth + bridge（原厂 VETH/BRIDGE 已内建）。模块自带脚本：sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh up <容器PID>（默认网桥 br-ace6，宿主 192.168.66.1/24，容器 192.168.66.2/24；多容器可传不同容器 IP），需要外网再 nat on；用 down/nat off 清理。脚本未实机验证，先确认容器 PID 与路由。'],
       ['PIDs cgroup', '未编入 · ABI 限制', 'absent', '限制 cgroup 内进程数量。当前未编入：开启会给 CGROUP_SUBSYS_COUNT 加一个控制器，使 struct css_set / struct cgroup 内数组变长，导致 vendor 模块 CRC 大面积不匹配。'],
       ['BINFMT_MISC', '已内建', 'compiled', '注册跨架构解释器，让 ARM64 内核运行其他架构程序；仍需用户态 QEMU、Box64 等解释器。'],
       ['NTSYNC 设备节点', '可切换 · 默认关闭', 'manager', '为 Wine / Proton 的 NTSYNC 后端创建或删除 /dev/ntsync。驱动仍在内核中，SELinux 仍可能阻止应用访问。'],
@@ -355,6 +356,7 @@
     'ISO9660 / UDF': ['ISO9660_FS', 'UDF_FS'], 'NBD 网络块设备': ['BLK_DEV_NBD'],
     '块 I/O 延迟控制': ['BLK_CGROUP_IOLATENCY'], 'PIDs cgroup': ['CGROUP_PIDS'],
     'USB 串口 / CH341 / CP210X / PL2303': ['USB_SERIAL', 'USB_SERIAL_CH341', 'USB_SERIAL_CP210X', 'USB_SERIAL_PL2303', 'USB_ACM'],
+    'veth+bridge（L3S 替代）': ['VETH', 'BRIDGE'],
     'Landlock LSM': ['SECURITY_LANDLOCK'], 'fanotify': ['FANOTIFY'],
     'SELinux': ['SECURITY_SELINUX'],
     'BPF LSM / BTF': ['BPF_LSM', 'DEBUG_INFO_BTF']

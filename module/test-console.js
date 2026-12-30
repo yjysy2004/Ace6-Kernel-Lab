@@ -43,7 +43,7 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
 }}};
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
-assert(dom.guideCount.textContent.includes('57 项'));
+assert(dom.guideCount.textContent.includes('58 项'));
 assert.equal(dom.bbrVersion.value,'bbr3');
 assert.equal(dom.guideList.children.length, 8);
 assert(dom.guideList.children.every(g => g.children.length === 2 && g.children[0].textContent && (!g.open)));

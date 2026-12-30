@@ -104,7 +104,9 @@ R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早
 
 **NF_TABLES（nftables，inet/ipv4/ipv6）与 IPVLAN（L2/L3）通过 ABI 布局保护保留：**
 - `NF_TABLES`：`struct net` 的 `nft` 字段后移到结构末尾（既有字段偏移不变）并在 `__GENKSYMS__` 视角隐藏，MODVERSIONS CRC 与原厂一致；`sk_buff.nf_trace` 原厂已有，nftrace 可用。补丁见 `baseline/fix_abi_layout.py`。
+- `NF_TABLES` 表达式已编入（内建）：ct、nat、masq、redir、log、limit、reject、reject_inet、compat、hash、socket、tproxy、xfrm、osf、quota、queue、numgen、connlimit、tunnel；未开 flow offload、netdev/ARP/bridge 族、FIB、SYNPROXY。Android 默认没有 `nft` 用户态命令，需要自备静态 nft（或继续用 iptables）。
 - `IPVLAN`：`IPVLAN_L3S` 从 `select NET_L3_MASTER_DEV` 改为 `depends on NET_L3_MASTER_DEV`，L3S 关闭、`NET_L3_MASTER_DEV` 不启用，`struct net_device`/`netns_ipv4` 保持原样；IPVLAN L2/L3 照常可用。
+- `VETH`/`BRIDGE` 原厂已内建并在 roadmap 显式固定为 `=y`，作为 IPVLAN L3S 的替代：Kernel Center v2.2.1 自带 `scripts/veth-bridge.sh`（`up <容器PID>` / `nat on|off` / `down` / `status`），默认网桥 `br-ace6`、宿主 192.168.66.1/24、容器 192.168.66.2/24；宿主 conntrack/NAT 通过桥接后的 veth 流量正常工作。
 - `BTRFS_FS` 会选中 `BLK_CGROUP_PUNT_BIO`，给 `block/blk-cgroup.h` 内部 `struct blkcg_gq` 加两个字段；该私有头厂商模块不可见，已在 `__GENKSYMS__` 视角隐藏字段，内核仍保留 async bio punt，block 导出 CRC 保持原厂。
 - 实测开启 `FANOTIFY + NF_TABLES + IPVLAN`（其余关闭）时 vendor ABI 为 3196 匹配 / 1675 不匹配；三者分别改 `fsnotify_group`+`ucounts` / `struct net` / `net_device`+`netns_ipv4`。
 
