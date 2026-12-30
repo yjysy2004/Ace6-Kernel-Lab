@@ -6,4 +6,4 @@
 - **`bpf` pinned 条目**：列出 `/sys/fs/bpf` 下 pinned 程序/映射（前 20 个）；无 bpftool 时说明未 pinned 程序不可列。
 - **WebUI 新增“归因”面板**与对应控制台命令；只读 /proc 与 sysfs，展开采样一次。
 - 保留：BBRv1 切换修复、纯 /proc Bridge、2.0 功能。
-- 仓库发布模拟通过后再转正式。
+- 仓库发布模拟通过（run `52667682882`）后发正式。

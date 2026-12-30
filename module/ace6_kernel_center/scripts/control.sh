@@ -113,6 +113,45 @@ who() {
     printf 'REPORT_END=yes\n'
 }
 
+perapp_report() {
+    MAP=/data/system/packages.list
+    [ -r "$MAP" ] || echo '包名映射不可读：/data/system/packages.list（只显示 uid）'
+    found=0
+    for root in /dev/memcg/apps /sys/fs/cgroup/apps; do
+        [ -d "$root" ] || continue
+        found=1
+        echo "per-app 内存（$root）：按 uid 聚合 swap / anon"
+        for u in "$root"/uid_*; do
+            [ -d "$u" ] || continue
+            uid=${u##*uid_}
+            if ls "$u"/pid_* >/dev/null 2>&1; then files="$u"/pid_*/memory.stat; else files="$u"/memory.stat; fi
+            awk -v uid="$uid" '
+                $1=="swap" { swap += $2; f=1 }
+                $1=="zswap" { zswap += $2 }
+                $1=="anon" { anon += $2; f=1 }
+                END { if (f) printf "%s|%d|%d|%d\n", uid, swap, anon, zswap }
+            ' $files 2>/dev/null
+        done | sort -t'|' -k2,2nr -k3,3nr | head -n 8 | while IFS='|' read -r uid swap anon zswap; do
+            [ "${swap:-0}" -gt 0 ] || [ "${anon:-0}" -gt 0 ] || continue
+            name=''
+            [ -r "$MAP" ] && name=$(awk -v u="$uid" '$2 == u { print $1; exit }' "$MAP" 2>/dev/null)
+            printf 'uid %s（%s）· swap %s MB · anon %s MB\n' "$uid" "${name:-未知}" "$((swap/1024))" "$((anon/1024))"
+        done
+    done
+    [ "$found" = 1 ] || echo '未找到 per-app memcg 路径（/dev/memcg/apps、/sys/fs/cgroup/apps）；当前环境无法读取 per-app 内存/交换'
+    echo 'per-app 套接字（UID 维度）：'
+    {
+        cat /proc/net/tcp /proc/net/tcp6 /proc/net/udp /proc/net/udp6 2>/dev/null | awk 'FNR>1 && NF>=10 { print $8 }'
+    } | sort | uniq -c | sort -rn | head -n 8 | while read -r count uid; do
+        name=''
+        [ -r "$MAP" ] && name=$(awk -v u="$uid" '$2 == u { print $1; exit }' "$MAP" 2>/dev/null)
+        printf 'uid %s（%s）· 套接字 %s 个\n' "$uid" "${name:-未知}" "$count"
+    done
+    echo '---'
+    echo 'per-app 归因只读现有 memcg 与 socket uid；读时快照，无历史。内核全局功能（BBR/MGLRU/PSI/DAMON 等）仍无 per-app 计数。'
+    printf 'REPORT_END=yes\n'
+}
+
 modules_report() {
     awk '
         NR > 1 {
@@ -322,6 +361,7 @@ case "$1" in
     modules|modholders) modules_report ;;
     mounts) mounts_report ;;
     bpf) bpf_report ;;
+    perapp) perapp_report ;;
     pid) pid_report "$2" ;;
     bridge) bridge_proc ;;
     metrics) metrics ;;
@@ -346,5 +386,5 @@ case "$1" in
     ntsync) ntsync "$2" ;;
     damon_reclaim) damon_reclaim "$2" ;;
     damon_lru_sort) damon_lru_sort "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off|who|modules|mounts|bpf'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off|who|modules|mounts|bpf|perapp'; exit 2 ;;
 esac
