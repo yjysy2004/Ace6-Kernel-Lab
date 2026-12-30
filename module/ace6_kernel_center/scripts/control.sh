@@ -332,6 +332,8 @@ status() {
     printf 'CAKE_SETTING=%s\n' "$(get_conf CAKE)"
     printf 'NETPRIO_NOW=%s\n' "$(netprio_now)"
     printf 'NETPRIO_SETTING=%s\n' "$(get_conf NETPRIO)"
+    printf 'NETPRIO_APPS=%s\n' "$(get_conf NETPRIO_APPS)"
+    printf 'NETPRIO_UIDS=%s\n' "$(netprio_uids)"
     printf 'WEAKNET_NOW=%s\n' "$(weaknet_now)"
     printf 'WEAKNET_SETTING=%s\n' "$(get_conf WEAKNET)"
     printf 'STATUS_END=yes\n'
@@ -417,6 +419,23 @@ netprio_now() {
     "$NFT" list table inet ace6_prio >/dev/null 2>&1 && echo on || echo off
 }
 
+netprio_uids() {
+    apps=$(get_conf NETPRIO_APPS)
+    [ -n "$apps" ] || { echo ''; return 0; }
+    [ -r /data/system/packages.list ] || { echo ''; return 0; }
+    oldifs=$IFS
+    IFS=','
+    out=''
+    for pkg in $apps; do
+        [ -n "$pkg" ] || continue
+        uid=$(awk -v p="$pkg" '$1 == p {print $2; exit}' /data/system/packages.list 2>/dev/null)
+        [ -n "$uid" ] || continue
+        case ",$out," in *",$uid,"*) ;; *) out="${out:+$out,}$uid" ;; esac
+    done
+    IFS=$oldifs
+    echo "$out"
+}
+
 netprio() {
     case "$1" in on|off) ;; *) echo 'INVALID_NETPRIO_VALUE'; exit 2 ;; esac
     if [ "$1" = "off" ]; then
@@ -429,23 +448,41 @@ netprio() {
         chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true
     fi
     [ -x "$NFT" ] || { echo 'NETPRIO_NFT_MISSING'; exit 1; }
+    uids=$(netprio_uids)
+    tmp=/data/adb/ace6_kernel_center.nft.tmp
+    {
+        echo 'table inet ace6_prio {'
+        echo '    chain output {'
+        echo '        type filter hook output priority mangle; policy accept;'
+        if [ -n "$uids" ]; then
+            echo "        meta skuid { $uids } ip dscp set ef accept"
+            echo "        meta skuid { $uids } ip6 dscp set ef accept"
+        fi
+        echo '        udp dport 53 ip dscp set ef accept'
+        echo '        udp dport 53 ip6 dscp set ef accept'
+        echo '        udp dport { 3074, 3478-3480, 4380, 27015-27030 } ip dscp set ef accept'
+        echo '        udp dport { 3074, 3478-3480, 4380, 27015-27030 } ip6 dscp set ef accept'
+        echo '        udp dport != { 443, 80 } ip dscp set af41 accept'
+        echo '        udp dport != { 443, 80 } ip6 dscp set af41 accept'
+        echo '    }'
+        echo '}'
+    } > "$tmp" 2>/dev/null || { echo 'NETPRIO_TMP_FAILED'; exit 1; }
     "$NFT" list table inet ace6_prio >/dev/null 2>&1 && "$NFT" delete table inet ace6_prio >/dev/null 2>&1
-    "$NFT" -f - >/dev/null 2>&1 <<'NFTEOF' || { echo 'NETPRIO_FAILED'; exit 1; }
-table inet ace6_prio {
-    chain output {
-        type filter hook output priority mangle; policy accept;
-        udp dport 53 ip dscp set ef accept
-        udp dport 53 ip6 dscp set ef accept
-        udp dport { 3074, 3478-3480, 4380, 27015-27030 } ip dscp set ef accept
-        udp dport { 3074, 3478-3480, 4380, 27015-27030 } ip6 dscp set ef accept
-        udp dport != { 443, 80 } ip dscp set af41 accept
-        udp dport != { 443, 80 } ip6 dscp set af41 accept
-    }
-}
-NFTEOF
+    "$NFT" -f "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; echo 'NETPRIO_FAILED'; exit 1; }
+    rm -f "$tmp" 2>/dev/null || true
     "$NFT" list table inet ace6_prio >/dev/null 2>&1 || { echo 'NETPRIO_VERIFY_FAILED'; exit 1; }
     set_conf NETPRIO on
     echo 'NETPRIO=on'
+}
+
+netprio_apps() {
+    apps="$1"
+    case "$apps" in *[!A-Za-z0-9._,]*) echo 'INVALID_NETPRIO_APPS'; exit 2 ;; esac
+    set_conf NETPRIO_APPS "$apps"
+    if [ "$(get_conf NETPRIO)" = "on" ]; then
+        netprio on >/dev/null 2>&1 || { echo 'NETPRIO_APPS_REAPPLY_FAILED'; exit 1; }
+    fi
+    echo "NETPRIO_APPS=$apps"
 }
 
 WEAKNET_KEYS='tcp_mtu_probing tcp_syn_retries tcp_retries2 tcp_fastopen tcp_slow_start_after_idle tcp_plb_enabled tcp_plb_idle_retransmit_rounds tcp_plb_retransmit_threshold'
@@ -527,6 +564,40 @@ ntsync() {
     esac
 }
 
+netdiag() {
+    echo '== TCP / 默认队列 =='
+    printf 'cc=%s qdisc=%s\n' "$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)" "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null)"
+    echo '== 接口队列 (tc) =='
+    for i in wlan0 rmnet_data0; do
+        tc qdisc show dev "$i" 2>/dev/null | head -6
+    done
+    echo '== 地址 =='
+    ip -4 addr show 2>/dev/null | grep -E '^[0-9]+:|inet ' | head -12
+    echo '== 路由 =='
+    ip route show 2>/dev/null | head -8
+    ip -6 route show 2>/dev/null | head -4
+    ip route get 1.1.1.1 2>/dev/null | head -2
+    echo '== 套接字 =='
+    ss -s 2>/dev/null | head -6
+    echo '== nft 表 =='
+    if [ -x "$NFT" ]; then "$NFT" list tables 2>/dev/null | head -12; else echo 'nft 不可用'; fi
+    echo '== ace6_prio 规则 =='
+    [ -x "$NFT" ] && "$NFT" list table inet ace6_prio 2>/dev/null | head -14
+    echo '== 弱网参数 =='
+    for k in tcp_mtu_probing tcp_syn_retries tcp_retries2 tcp_fastopen tcp_slow_start_after_idle tcp_plb_enabled; do
+        printf '%s=%s\n' "$k" "$(cat /proc/sys/net/ipv4/$k 2>/dev/null)"
+    done
+    echo '== 设备节点 =='
+    for d in /dev/ntsync /dev/kvm /dev/net/tun /dev/fuse /dev/ttyUSB0 /dev/ttyACM0; do
+        [ -e "$d" ] && echo "$d 存在" || echo "$d 不存在"
+    done
+    echo '== binfmt_misc =='
+    ls /proc/sys/fs/binfmt_misc 2>/dev/null | tr '\n' ' '; echo
+    echo '== 可挂载文件系统 =='
+    grep -E 'cifs|nfs|iso9660|udf|btrfs|xfs|ntfs3|exfat|f2fs|ext4|squashfs|overlay' /proc/filesystems 2>/dev/null | awk '{print $NF}' | tr '\n' ' '; echo
+    echo 'NETDIAG_END=yes'
+}
+
 bridge_proc() {
     awk '
         /^procs_running / { run = $2 }
@@ -583,6 +654,8 @@ case "$1" in
     damon_reclaim) damon_reclaim "$2" ;;
     damon_lru_sort) damon_lru_sort "$2" ;;
     netprio) netprio "$2" ;;
+    netprio_apps) netprio_apps "$2" ;;
+    netdiag) netdiag ;;
     weaknet) weaknet "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag'; exit 2 ;;
 esac

@@ -139,7 +139,9 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 
 ## 开关与功能说明（v2.2.0）
 
-- **有模块开关**：BBR+FQ、CAKE 默认队列（可单独开启，也可在 BBR+FQ 上叠加：开启 CAKE 会把 fq 替换为 cake，关闭按 BBR 状态恢复 fq/pfifo_fast）、低延迟优先（nft DSCP 标记，需配合 CAKE）、弱网优化（TCP 参数，可还原）、NTSYNC 节点、DAMON 回收/排序。KSM/ZSWAP/MPTCP 未编入且不提供开关，只在说明中标注原因。
+- **有模块开关**：BBR+FQ、CAKE 默认队列（可单独开启，也可在 BBR+FQ 上叠加：开启 CAKE 会把 fq 替换为 cake，关闭按 BBR 状态恢复 fq/pfifo_fast）、低延迟优先（nft DSCP；可按应用包名→UID 优先，需配合 CAKE 才有本机队列效果）、弱网优化（TCP 参数，可还原）、NTSYNC 节点、DAMON 回收/排序。
+- **网络诊断**：WebUI 展开「网络诊断」看 tc 队列、路由、ss、nft 表/规则、弱网参数、设备节点、binfmt_misc 与可挂载文件系统（只读）。
+- **挂载助手**：`scripts/mount-share.sh`（SMB/NFS/ISO/Btrfs/XFS/ext4/exfat/ntfs3；手动 CLI，需 root，SELinux 可能拒绝，失败看 dmesg）。KSM/ZSWAP/MPTCP 未编入且不提供开关，只在说明中标注原因。
 - **状态读取**：`/sys/kernel/security/lsm` 不可读时用 `CONFIG_LSM` 作为默认列表并明确标注“活动列表未读取”；MGLRU 显示“已启用/未启用”；DAMON/NTSYNC/KVM/Landlock 的 guide 徽标按实际 config 更新。
 - **编入但无模块开关**（由 mount / ip / nft / tc / usbip / 插入设备使用）：NFS、CIFS/SMB、Btrfs、XFS、ISO9660、UDF、NBD、io.latency、MACVLAN、IPVLAN（仅 L2/L3）、VXLAN、vhost-net、virtio-net、USB/IP、USB 串口（FTDI/CH341/CP210X/PL2303）、USB ACM、nftables 核心 + inet/ipv4/ipv6、Landlock。
 - **未编入（ABI）**：KSM、ZSWAP、MPTCP、FANOTIFY、CGROUP_PIDS；IPVLAN L3S 关闭；nftables 附加表达式、flow offload、netdev 族、FIB、SYNPROXY 后续补开。
@@ -174,3 +176,69 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
   或临时把模块 `bin` 加入 PATH：`export PATH=/data/adb/modules/ace6_kernel_center/bin:$PATH`。
 - 支持的表达式：ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 等（flow offload、netdev/ARP/bridge 族、FIB、SYNPROXY 未开）。
 - 第三方二进制说明见 `NOTICE-nftables.txt`；未在真机验证，若 SELinux/内核接口报错请反馈。
+
+
+## 推荐工具 / 接入方式（按功能）
+
+| 功能 | 推荐工具 / 接入方式 |
+|---|---|
+| 风驰 HMBIRD | 无需 App；Scene 等调度工具可看负载（sched-walt.ko 由原厂/系统加载） |
+| 高精度影子 tick | 无需 App（风驰内核自动） |
+| UCLAMP | 无需 App（调度器自动） |
+| EAS / Schedutil | 无需 App；Scene/系统性能模式可干预调频 |
+| Scene 调度 | Scene（第三方调度 App） |
+| MGLRU | 无需 App（内核自动）；可看 /sys/kernel/mm/lru_gen/enabled |
+| ZRAM | 无需 App；可看 /proc/swaps、/sys/block/zram0 |
+| PSI | 无需 App；读 /proc/pressure/* |
+| DAMON 热度采样 | 无需 App；DAMON sysfs/自备 damon 工具 |
+| DAMON_PADDR | 无需 App（DAMON 基础） |
+| DAMON_RECLAIM | 模块开关（可切换选项） |
+| DAMON_LRU_SORT | 模块开关（可切换选项） |
+| KSM | 未编入、无开关；无需 App |
+| ZSWAP | 未编入、无开关；无需 App |
+| Perfetto / FrameTimeline | perfetto 命令行 + Perfetto App / Android Studio Profiler |
+| OSNoise | trace-cmd / ftrace（需自备；本构建未编入） |
+| Timerlat | trace-cmd / ftrace（需自备；本构建未编入） |
+| Bridge 内核计数 | 模块「内核计数」面板 |
+| watch / status | 模块 WebUI / 控制台 |
+| KVM / Gunyah | QEMU（Termux 等）需 /dev/kvm；模块只读状态 |
+| BBR + FQ | 模块开关；测速用 Speedtest/云测速；排查看模块「网络诊断」 |
+| FQ-CoDel | `tc qdisc` 手动；模块「网络诊断」可看当前队列 |
+| CAKE 队列 | 模块开关（可配合 BBR）；网络诊断看 qdisc；进阶用 `tc qdisc`（不默认改 wlan0） |
+| nftables | 模块自带 nft：/data/adb/modules/ace6_kernel_center/bin/nft（Android 无内置 nft） |
+| IPVLAN | `ip link add ... type ipvlan`（iproute2）；容器用 Droidspaces |
+| MACVLAN / VXLAN | `ip link add ... type macvlan|vxlan`（ip 命令） |
+| vhost-net / virtio-net | QEMU/虚拟机工具（如 Termux QEMU） |
+| USB/IP | 电脑端 usbip 工具；Android 无内置 usbip 命令 |
+| MPTCP | 未编入、无开关；无需 App |
+| WireGuard / TUN | WireGuard 官方 App / 第三方 VPN |
+| Netfilter recent / LOG | iptables/ip6tables + dmesg/logcat 查看日志 |
+| 低延迟优先（DSCP） | 模块开关（自带 nft）+ 建议开 CAKE；网络诊断看规则 |
+| 弱网优化 | 模块开关；网络诊断或 cat /proc/sys/net/ipv4/tcp_* 查看 |
+| F2FS 压缩 | 无需 App；由系统/文件属性与挂载策略管理 |
+| NTFS3 / exFAT | 系统文件管理器 / MiXplorer / Solid Explorer；或模块 mount-share.sh |
+| SquashFS / EROFS | 只读挂载（mount）；镜像工具 |
+| OverlayFS | 容器运行时 / Droidspaces |
+| EXT4 / F2FS / UFS | 系统自身；无需 App |
+| NFS / CIFS | 模块 mount-share.sh；MiXplorer / Solid Explorer / Termux |
+| Btrfs / XFS | 模块 mount-share.sh fs；Android 无 btrfs-progs/xfsprogs |
+| ISO9660 / UDF | 模块 mount-share.sh iso 或 fs；MiXplorer / Solid Explorer |
+| NBD 网络块设备 | nbd-client（Android 未内置；需 Termux/静态二进制） |
+| 块 I/O 延迟控制 | cgroup v2 io.latency（容器/脚本设置） |
+| Droidspaces | Droidspaces App |
+| 命名空间 / VETH / Bridge | Droidspaces；ip 命令 |
+| veth+bridge（L3S 替代） | 模块 scripts/veth-bridge.sh |
+| PIDs cgroup | 未编入、无开关；无需 App |
+| BINFMT_MISC | Box64 / QEMU user（如 Termux 安装）+ binfmt_misc 注册；模块诊断可看 |
+| NTSYNC 设备节点 | 模块开关；Wine/Proton 类前端（如 Winlator/GameHub） |
+| KVM | QEMU（Termux 等）；无 /dev/kvm 则不可用 |
+| USB Gadget | Android USB 网络共享/文件传输或 gadget 配置工具 |
+| USB 主机视频 / 音频 | 外接 UVC 摄像头/USB 声卡 + 支持该设备的 App |
+| 游戏手柄 HID | 手柄直连，Android 输入栈 |
+| USB 串口 / CH341 / CP210X / PL2303 | Serial USB Terminal / USB Serial Terminal / Termux + screen |
+| FinaSU / SUSFS | FinaSU 管理器 |
+| SELinux | 系统；无模块开关 |
+| BPF LSM / BTF | bpftool（自备）/ Perfetto；模块诊断只看 BTF |
+| FS-verity / 存储加密 | 系统设置；无需 App |
+| Landlock LSM | 应用沙箱/系统；无模块开关 |
+| fanotify | 未编入、无开关；普通应用用 inotify |

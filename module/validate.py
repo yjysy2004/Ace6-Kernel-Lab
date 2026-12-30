@@ -9,7 +9,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 MODULE_ID = 'ace6_kernel_center'
 SOURCE = HERE / MODULE_ID
-EXECUTABLES = ('customize.sh', 'service.sh', 'uninstall.sh', 'scripts/control.sh', 'scripts/veth-bridge.sh',
+EXECUTABLES = ('customize.sh', 'service.sh', 'uninstall.sh', 'scripts/control.sh', 'scripts/veth-bridge.sh', 'scripts/mount-share.sh',
                'bin/nft', 'bin/nft.bin', 'lib/ld-musl-aarch64.so.1')
 PAYLOAD = ('NOTICE-nftables.txt', 'lib/libnftables.so.1', 'lib/libreadline.so.8',
            'lib/libncursesw.so.6', 'lib/libgmp.so.10', 'lib/libjansson.so.4',

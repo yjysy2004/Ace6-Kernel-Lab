@@ -53,6 +53,11 @@
       <p class="hint">只读 /proc 与 sysfs，展开时一次采样（单次 `attribution` 调用）。“持有”是此刻快照，不保证历史或操作成功；全局共享功能（BBR、PSI、MGLRU、ZRAM 等）无法归因到单个应用。</p>
       <pre id="attributionReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
+    <details class="card" id="netPanel">
+      <summary>网络诊断 · 队列 / 路由 / nft / 节点</summary>
+      <p class="hint">只读 tc/ip/ss/nft 与 /proc；展开时读取一次。</p>
+      <pre id="netReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+    </details>
     <section class="card">
       <h2>当前状态</h2>
       <div class="status-grid">
@@ -109,6 +114,16 @@
           <input id="netprioToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>优先应用（按 UID）</strong>
+          <p>填包名，逗号分隔；这些应用的流量直接标 EF（优先于下面的 UDP 规则）。读取 /data/system/packages.list 解析 UID；包名不存在则跳过。保存后若低延迟优先已开启会立刻重建 nft 规则。</p>
+          <label class="select-row" for="netprioApps">包名列表
+            <input id="netprioApps" type="text" autocomplete="off" spellcheck="false" placeholder="com.tencent.tmgp.sgame,com.tencent.mm">
+          </label>
+          <button id="saveNetprioApps" type="button">保存并应用</button>
+        </div>
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">

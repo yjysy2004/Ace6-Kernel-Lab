@@ -126,8 +126,7 @@ jobs:
             echo
             echo "- Stock 6.6.118 内核（原 R2 daily-root）：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU v2.2.3）。"
-            echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
-            echo "- Kernel Center v2.3.0：新增低延迟优先（nft DSCP：DNS/游戏语音 EF、其余非 QUIC UDP AF41；不替换厂商队列；建议配合 CAKE）与弱网优化（保存/恢复 tcp_mtu_probing/tcp_syn_retries/tcp_retries2/tcp_fastopen/tcp_slow_start_after_idle/tcp_plb_enabled）；guide 60 项；包含 v2.2.7 权限修复、v2.2.6 BBR+CAKE、v2.2.5 状态修复。"
+            echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"            echo "- Kernel Center v2.4.0：低延迟优先支持按应用 UID（包名→packages.list→nft meta skuid 标 EF）；新增网络诊断面板（tc/ip/ss/nft/节点/binfmt/文件系统）；新增挂载助手 scripts/mount-share.sh（SMB/NFS/ISO/Btrfs/XFS 等，手动 CLI）；每条 guide 附推荐工具/接入；包含 v2.3.0 低延迟优先/弱网优化、v2.2.7 权限修复、v2.2.6 BBR+CAKE、v2.2.5 状态修复。"
             echo "- 安装顺序：先刷任一内核 AK3 → 重启 → 安装两个模块 ZIP → 重启；校验 \`SHA256SUMS\`。"
             echo "- Stock 6.6.118（原 R2 daily-root）离线门禁：原厂导出 9116/9116、驱动依赖 3272/3272；uwuAOSP：vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided。离线通过不代表真机通过。"
             echo

@@ -46,3 +46,12 @@
   - 在 `weaknet` 调整 sysctl 清单/目标值（保持“保存原值可还原”）；
   - 更新本文件与 `module/RELEASE-NOTES-*`，重建 KC 并重发统一 Release 页。
 - 自动检查：Actions `r1.yml` 的 `check` 模式跑 `upstream.py check` + `refs.py check`，产物 `ace6-upstream-review-*`。
+
+
+## v2.4.0 扩充：UID 优先级、诊断、挂载助手、推荐工具
+
+- **按应用 UID 优先**：低延迟优先新增「优先应用（按 UID）」输入（包名逗号分隔）；从 `/data/system/packages.list` 解析 UID，nft `meta skuid` 标 EF（IPv4/IPv6），优先于 UDP 端口规则；保存后若已开启则重建表。真机验证 `com.tencent.mm,com.tencent.tmgp.sgame` → `meta skuid { 10500, 10471 }` 规则正确。
+- **网络诊断**：`control.sh netdiag` + WebUI 面板，只读 tc（wlan0/rmnet）、ip 地址/路由、ss、nft 表与 `ace6_prio` 规则、弱网参数、设备节点、binfmt_misc、可挂载文件系统。
+- **挂载助手 `scripts/mount-share.sh`**：SMB（`SMB_PASS` 环境变量）、NFS、ISO（losetup + iso9660）、btrfs/xfs/ext4/exfat/ntfs3、umount、list；需 root，SELinux/ROM 可能拒绝；未做真机远端挂载验证（仅语法/CLI 验证）。
+- **推荐工具/接入**：每条 guide 说明与 README 表格都补了工具建议（nft 用模块自带二进制、SMB/NFS 用 mount-share.sh/MiXplorer/Solid Explorer、USB 串口用 Serial USB Terminal/Termux、binfmt_misc 用 Box64/QEMU、NBD 需自备 nbd-client、KVM 用 QEMU 等）；未打包的第三方工具不自动安装。
+- 参考仓库与许可仍按 `baseline/refs.lock.json` 跟踪；UID 优先级受 VinNet 按应用 profile 启发，nft 规则/诊断属于本模块自有实现。

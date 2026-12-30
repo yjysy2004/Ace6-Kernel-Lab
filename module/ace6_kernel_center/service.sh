@@ -2,7 +2,7 @@
 # Restore opt-in runtime switches after boot. Never runs a kernel module.
 MODDIR=${0%/*}
 # FinaSU/KernelSU module extraction may leave bundled tools non-executable.
-chmod 755 "$MODDIR/scripts/control.sh" "$MODDIR/scripts/veth-bridge.sh" 2>/dev/null || true
+chmod 755 "$MODDIR/scripts/control.sh" "$MODDIR/scripts/veth-bridge.sh" "$MODDIR/scripts/mount-share.sh" 2>/dev/null || true
 chmod 755 "$MODDIR/bin/nft" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true
 CONF=/data/adb/ace6_kernel_center.conf
 MARK=/data/adb/ace6_kernel_center.ntsync

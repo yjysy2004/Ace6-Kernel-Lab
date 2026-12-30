@@ -24,6 +24,8 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   }
   const vsel=cmd.match(/ bbr_version (bbr3|bbr)$/);
   if (vsel) { if (!allow) return ''; selectedVersion=vsel[1]; return 'BBR_VERSION='+vsel[1]; }
+  const appsCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh netprio_apps ?([A-Za-z0-9._,]*)$/);
+  if (appsCmd) { if (!allow) return ''; return 'NETPRIO_APPS=' + appsCmd[1]; }
   const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet) (on|off)$/);
   if (memory) {
     if (!allow) return '';
@@ -31,11 +33,12 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
     memorySetting[key]=memoryRuntime[key]=memory[2];
     return key+'='+memory[2];
   }
-  const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|who|modules|mounts|bpf|perapp|attribution|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
+  const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|netdiag|who|modules|mounts|bpf|perapp|attribution|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
   assert(match);
   const action=match[1]; actions.push(action);
   let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_SECURITY_LANDLOCK=y\nCONFIG_DAMON_RECLAIM=y\nCONFIG_DAMON_LRU_SORT=y\nCONFIG_KVM=n\nCONFIG_LSM="landlock,lockdown,yama,bpf"\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'NTSYNC_SETTING=\nBBR_SETTING=\nSTATUS_END=yes\n'}[action];
   if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
+  if (action==='netdiag') data='netdiag fixture\nNETDIAG_END=yes\n';
   if (['usage','who','modules','mounts','bpf','perapp','attribution','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
   if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
   if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\nSTATUS_END=yes\n';
@@ -56,6 +59,7 @@ openPanel('attributionPanel'); assert.deepEqual(actions,['status','usage','attri
 assert(dom.attributionReport.textContent.includes('fixture'));
 openPanel('bridgePanel'); assert.equal(actions.join(','),'status,usage,attribution,bridge');
 openPanel('configPanel'); dom.refreshButton.click(); assert.equal(actions.join(','),'status,usage,attribution,bridge,snapshot,status');
+openPanel('netPanel'); assert.equal(actions[actions.length-1],'netdiag'); assert(dom.netReport.textContent.includes('netdiag fixture'));
 console.log(dom.configCount.textContent);
 assert(dom.bridgeReport.textContent.includes(process.env.LIVE_READ ? '未确认' : '可运行任务 5'));
 send('who'); send('pid 1234'); assert(dom.useReport.textContent.includes('fixture'));
@@ -114,4 +118,5 @@ dom.bbrToggle.checked=false; dom.bbrVersion.value='bbr3';
 dom.bbrVersion.value='bbr'; dom.bbrVersion.change({target:{value:'bbr'}});
 assert(dom.history.textContent.includes('已选择 bbr'));
 assert.equal(dom.bbrVersion.value,'bbr');
+allow=true; success=true; dom.netprioApps.value='com.tencent.mg'; dom.saveNetprioApps.click(); assert(dom.history.textContent.includes('优先应用已保存'));
 console.log('console tests passed');

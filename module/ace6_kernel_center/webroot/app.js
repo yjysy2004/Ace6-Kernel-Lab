@@ -104,6 +104,69 @@
     ]]
   ];
 
+  var guideTools = {
+    '风驰 HMBIRD': "无需 App；Scene 等调度工具可看负载（sched-walt.ko 由原厂/系统加载）",
+    '高精度影子 tick': "无需 App（风驰内核自动）",
+    'UCLAMP': "无需 App（调度器自动）",
+    'EAS / Schedutil': "无需 App；Scene/系统性能模式可干预调频",
+    'Scene 调度': "Scene（第三方调度 App）",
+    'MGLRU': "无需 App（内核自动）；可看 /sys/kernel/mm/lru_gen/enabled",
+    'ZRAM': "无需 App；可看 /proc/swaps、/sys/block/zram0",
+    'PSI': "无需 App；读 /proc/pressure/*",
+    'DAMON 热度采样': "无需 App；DAMON sysfs/自备 damon 工具",
+    'DAMON_PADDR': "无需 App（DAMON 基础）",
+    'DAMON_RECLAIM': "模块开关（可切换选项）",
+    'DAMON_LRU_SORT': "模块开关（可切换选项）",
+    'KSM': "未编入、无开关；无需 App",
+    'ZSWAP': "未编入、无开关；无需 App",
+    'Perfetto / FrameTimeline': "perfetto 命令行 + Perfetto App / Android Studio Profiler",
+    'OSNoise': "trace-cmd / ftrace（需自备；本构建未编入）",
+    'Timerlat': "trace-cmd / ftrace（需自备；本构建未编入）",
+    'Bridge 内核计数': "模块「内核计数」面板",
+    'watch / status': "模块 WebUI / 控制台",
+    'KVM / Gunyah': "QEMU（Termux 等）需 /dev/kvm；模块只读状态",
+    'BBR + FQ': "模块开关；测速用 Speedtest/云测速；排查看模块「网络诊断」",
+    'FQ-CoDel': "`tc qdisc` 手动；模块「网络诊断」可看当前队列",
+    'CAKE 队列': "模块开关（可配合 BBR）；网络诊断看 qdisc；进阶用 `tc qdisc`（不默认改 wlan0）",
+    'nftables': "模块自带 nft：/data/adb/modules/ace6_kernel_center/bin/nft（Android 无内置 nft）",
+    'IPVLAN': "`ip link add ... type ipvlan`（iproute2）；容器用 Droidspaces",
+    'MACVLAN / VXLAN': "`ip link add ... type macvlan|vxlan`（ip 命令）",
+    'vhost-net / virtio-net': "QEMU/虚拟机工具（如 Termux QEMU）",
+    'USB/IP': "电脑端 usbip 工具；Android 无内置 usbip 命令",
+    'MPTCP': "未编入、无开关；无需 App",
+    'WireGuard / TUN': "WireGuard 官方 App / 第三方 VPN",
+    'Netfilter recent / LOG': "iptables/ip6tables + dmesg/logcat 查看日志",
+    '低延迟优先（DSCP）': "模块开关（自带 nft）+ 建议开 CAKE；网络诊断看规则",
+    '弱网优化': "模块开关；网络诊断或 cat /proc/sys/net/ipv4/tcp_* 查看",
+    'F2FS 压缩': "无需 App；由系统/文件属性与挂载策略管理",
+    'NTFS3 / exFAT': "系统文件管理器 / MiXplorer / Solid Explorer；或模块 mount-share.sh",
+    'SquashFS / EROFS': "只读挂载（mount）；镜像工具",
+    'OverlayFS': "容器运行时 / Droidspaces",
+    'EXT4 / F2FS / UFS': "系统自身；无需 App",
+    'NFS / CIFS': "模块 mount-share.sh；MiXplorer / Solid Explorer / Termux",
+    'Btrfs / XFS': "模块 mount-share.sh fs；Android 无 btrfs-progs/xfsprogs",
+    'ISO9660 / UDF': "模块 mount-share.sh iso 或 fs；MiXplorer / Solid Explorer",
+    'NBD 网络块设备': "nbd-client（Android 未内置；需 Termux/静态二进制）",
+    '块 I/O 延迟控制': "cgroup v2 io.latency（容器/脚本设置）",
+    'Droidspaces': "Droidspaces App",
+    '命名空间 / VETH / Bridge': "Droidspaces；ip 命令",
+    'veth+bridge（L3S 替代）': "模块 scripts/veth-bridge.sh",
+    'PIDs cgroup': "未编入、无开关；无需 App",
+    'BINFMT_MISC': "Box64 / QEMU user（如 Termux 安装）+ binfmt_misc 注册；模块诊断可看",
+    'NTSYNC 设备节点': "模块开关；Wine/Proton 类前端（如 Winlator/GameHub）",
+    'KVM': "QEMU（Termux 等）；无 /dev/kvm 则不可用",
+    'USB Gadget': "Android USB 网络共享/文件传输或 gadget 配置工具",
+    'USB 主机视频 / 音频': "外接 UVC 摄像头/USB 声卡 + 支持该设备的 App",
+    '游戏手柄 HID': "手柄直连，Android 输入栈",
+    'USB 串口 / CH341 / CP210X / PL2303': "Serial USB Terminal / USB Serial Terminal / Termux + screen",
+    'FinaSU / SUSFS': "FinaSU 管理器",
+    'SELinux': "系统；无模块开关",
+    'BPF LSM / BTF': "bpftool（自备）/ Perfetto；模块诊断只看 BTF",
+    'FS-verity / 存储加密': "系统设置；无需 App",
+    'Landlock LSM': "应用沙箱/系统；无模块开关",
+    'fanotify': "未编入、无开关；普通应用用 inotify",
+  };
+
   function searchConfig() {
     var q = $('search').value.trim().toUpperCase(), filter = $('filter').value;
     var rows = Object.keys(config).filter(function (k) {
@@ -174,12 +237,12 @@
 
   // fastCmd may return only the final line. Frame read-only replies on one line.
   function readState(action) {
-    if (!['status', 'snapshot', 'metrics', 'usage', 'bridge', 'who', 'modules', 'mounts', 'bpf', 'perapp', 'attribution'].includes(action) && !/^pid [1-9][0-9]{0,6}$/.test(action)) throw new Error('未知查询');
+    if (!['status', 'snapshot', 'metrics', 'usage', 'bridge', 'netdiag', 'who', 'modules', 'mounts', 'bpf', 'perapp', 'attribution'].includes(action) && !/^pid [1-9][0-9]{0,6}$/.test(action)) throw new Error('未知查询');
     var frame = run(CONTROL + ' ' + action + " | base64 | tr -d '\\r\\n'").trim();
     if (!frame) throw new Error('未收到数据');
     var bytes = Uint8Array.from(atob(frame), function (c) { return c.charCodeAt(0); });
     var text = new TextDecoder().decode(bytes);
-    var end = {status:'STATUS_END=yes', metrics:'SAMPLE_END=yes', snapshot:'SNAPSHOT_END=yes', bridge:'BRIDGE_END=1'}[action] || 'REPORT_END=yes';
+    var end = {status:'STATUS_END=yes', metrics:'SAMPLE_END=yes', snapshot:'SNAPSHOT_END=yes', bridge:'BRIDGE_END=1', netdiag:'NETDIAG_END=yes'}[action] || 'REPORT_END=yes';
     if (!text.trimEnd().split('\n').pop().startsWith(end)) throw new Error('响应不完整');
     return text;
   }
@@ -210,6 +273,14 @@
       previous = m;
       if (timer && --remaining <= 0) stop();
     } catch (err) { log(err.message); stop(); }
+  }
+
+  function netdiag() {
+    var text;
+    try { text = readState('netdiag').trimEnd(); }
+    catch (err) { text = '诊断不可用：' + err.message; }
+    setText('netReport', text);
+    return text;
   }
 
   function attribution() {
@@ -421,7 +492,7 @@
         badge.className = 'badge ' + (item[2] || '') + ((text === '未编入') ? ' absent' : '');
         badge.textContent = text;
         var description = document.createElement('p');
-        description.textContent = item[3];
+        description.textContent = item[3] + (guideTools[item[0]] ? ' 推荐工具/接入：' + guideTools[item[0]] : '');
         head.appendChild(title);
         head.appendChild(badge);
         copy.appendChild(head);
@@ -473,6 +544,7 @@
     setText('cakeNow', memoryState(state.CAKE_NOW));
     setText('netprioNow', memoryState(state.NETPRIO_NOW));
     setText('weaknetNow', memoryState(state.WEAKNET_NOW));
+    if ($('netprioApps')) $('netprioApps').value = state.NETPRIO_APPS || '';
     var version = state.TCP_CONGESTION === 'bbr3' ? 'bbr3' : state.TCP_CONGESTION === 'bbr' ? 'bbr' : (state.BBR_VERSION === 'bbr' ? 'bbr' : 'bbr3');
     var avail = state.TCP_AVAILABLE || '';
     if (avail) {
@@ -637,6 +709,7 @@
   function boot() {
     renderGuide();
     onOpen('bridgePanel', function () { evidence('bridge'); });
+    onOpen('netPanel', netdiag);
     onOpen('attributionPanel', attribution);
     onOpen('usagePanel', function () { evidence('usage'); });
     onOpen('configPanel', loadCapabilities);
@@ -659,6 +732,23 @@
       setMemoryDisabled(true);
     }
     $('refreshButton').addEventListener('click', function () { refresh(); });
+    $('saveNetprioApps').addEventListener('click', function () {
+      if (busy || unavailable) return;
+      var apps = $('netprioApps').value.trim();
+      if (!/^[A-Za-z0-9._,]*$/.test(apps)) { toast('包名只允许字母、数字、点、下划线、逗号'); return; }
+      busy = true;
+      try {
+        var out = run(CONTROL + ' netprio_apps ' + apps).trim();
+        if (out !== 'NETPRIO_APPS=' + apps) throw new Error(out || '未收到确认');
+        log('优先应用已保存：' + (apps || '（清空）'));
+        setText('actionMessage', '优先应用已保存');
+        toast('优先应用已保存');
+      } catch (error) {
+        log('保存优先应用失败：' + error.message);
+        setText('actionMessage', '操作失败：' + error.message);
+        toast('操作失败，请查看页面提示');
+      } finally { busy = false; refresh(); }
+    });
     $('bbrToggle').addEventListener('change', function (event) {
       toggle('bbr', event.target.checked);
     });
