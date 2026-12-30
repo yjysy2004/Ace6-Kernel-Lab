@@ -98,8 +98,8 @@ def readme(version, image_sha):
 - 内核：uwuAOSP 6.6.142（`6.6.142-android15-8-4k-uwu`）
 - Root：FinaSU 2.2.2（33467 / UAPI 7）+ SUSFS 2.4.0 Inline
 - 功能：Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、TMPFS、netfilter recent/LOG、CIFS/SMB、BBRv3+FQ
-- 新增编入：NFS、ISO9660、UDF、Btrfs、XFS、NBD、CAKE、MACVLAN、VXLAN、nftables（ABI 布局保护：`struct net` 的 nft 字段后置并隐藏于 genksyms）、IPVLAN（仅 L2/L3；L3S 关闭以避开 `NET_L3_MASTER_DEV`）、PIDs cgroup、vhost-net、virtio-net、USB/IP（core/vhci/host）、CH341/CP210X/PL2303 USB 串口、USB 串口/ACM/FTDI 内建、Landlock、块 I/O 延迟控制
-- 未编入（ABI 原因）：KSM、ZSWAP、MPTCP、fanotify（会改原厂公共结构导致 vendor CRC 不匹配）
+- 新增编入：NFS、ISO9660、UDF、Btrfs、XFS、NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护：`struct net` 的 nft 字段后置并隐藏于 genksyms；ct/nat/log/limit/reject/compat 等表达式待后续补开）、IPVLAN（仅 L2/L3；L3S 关闭以避开 `NET_L3_MASTER_DEV`）、PIDs cgroup、vhost-net、virtio-net、USB/IP（core/vhci/host）、CH341/CP210X/PL2303 USB 串口、USB 串口/ACM/FTDI 内建、Landlock、块 I/O 延迟控制
+- 未编入（ABI 原因）：KSM、ZSWAP、MPTCP、fanotify、CGROUP_PIDS（会改原厂公共结构/数组计数导致 vendor CRC 不匹配）
 - **随内核附带模块**：`ace6_kernel_center`（Kernel Center）与 `ace6_charge_kit`（ChargeKit）；刷入时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载
 - **HMBIRD：仅 3 个兼容导出**（供 `sched-walt.ko` 加载），不含 HMBIRD 调度器和风驰策略
 - ABI：vendor 模块 4871 个导入符号 CRC 匹配、0 不匹配、707 模块间、0 缺失
