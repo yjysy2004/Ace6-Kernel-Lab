@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   package:
-    if: github.ref == 'refs/heads/uwu-6.6.142'
+    if: github.ref == 'refs/heads/uwu-6.6.142' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

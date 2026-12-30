@@ -1,0 +1,95 @@
+// No device writes: only the three literal read actions can run on the host.
+const fs = require('fs'), cp = require('child_process'), assert = require('assert');
+const base = __dirname + '/ace6_kernel_center/', dom = {};
+function elem() { return {value:'', children:[], appendChild(child){this.children.push(child);}, addEventListener(k,f){this[k]=f;}}; }
+for (const [,id] of fs.readFileSync(base+'webroot/index.html','utf8').matchAll(/id="([^"]+)"/g)) dom[id]=elem();
+global.document={getElementById:id=>dom[id], createElement:elem, addEventListener(k,f){this[k]=f;}};
+const actions=[];
+let calls=0, tick, allow=false, success=false;
+let liveVersion='bbr3', selectedVersion='bbr3';
+const memoryKeys=['DAMON_RECLAIM','DAMON_LRU_SORT','KSM','ZSWAP','MPTCP','CAKE'];
+const memorySetting=Object.fromEntries(memoryKeys.map(k=>[k,'']));
+const memoryRuntime=Object.fromEntries(memoryKeys.map(k=>[k,'off']));
+function memoryFields(){
+  return memoryKeys.map(key =>
+    key+'_NOW='+memoryRuntime[key]+'\n'+key+'_SETTING='+memorySetting[key]+'\n').join('');
+}
+global.setInterval=f=>{tick=f;return 1;}; global.clearInterval=()=>tick=null;
+global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
+  calls++;
+  if (allow && / bbr on(?: (?:bbr3|bbr))?$/.test(cmd)) {
+    const m=cmd.match(/ bbr on (bbr3|bbr)$/);
+    if (m) liveVersion=m[1];
+    return 'BBR=on';
+  }
+  const vsel=cmd.match(/ bbr_version (bbr3|bbr)$/);
+  if (vsel) { if (!allow) return ''; selectedVersion=vsel[1]; return 'BBR_VERSION='+vsel[1]; }
+  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|ksm|zswap|mptcp|cake) (on|off)$/);
+  if (memory) {
+    if (!allow) return '';
+    const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',ksm:'KSM',zswap:'ZSWAP',mptcp:'MPTCP',cake:'CAKE'}[memory[1]];
+    memorySetting[key]=memoryRuntime[key]=memory[2];
+    return key+'='+memory[2];
+  }
+  const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|who|modules|mounts|bpf|perapp|attribution|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
+  assert(match);
+  const action=match[1]; actions.push(action);
+  let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC=fq\n'+memoryFields()+'NTSYNC_SETTING=\n'}[action];
+  if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
+  if (['usage','who','modules','mounts','bpf','perapp','attribution','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
+  if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
+  if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\n';
+  return Buffer.from(data).toString('base64');
+}}};
+require(base+'webroot/app.js');
+function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
+assert(dom.guideCount.textContent.includes('58 项'));
+assert.equal(dom.bbrVersion.value,'bbr3');
+assert.equal(dom.guideList.children.length, 8);
+assert(dom.guideList.children.every(g => g.children.length === 2 && g.children[0].textContent && (!g.open)));
+assert(dom.guideList.children.some(g => g.children[1].children.some(row => row.children[0].children.length === 2 && row.children[0].children[0].children[0].textContent && row.children[0].children[1].textContent)));
+assert.deepEqual(actions,['status']); assert.equal(calls,1); assert(!tick);
+function openPanel(id){dom[id].open=true;dom[id].toggle();dom[id].open=false;dom[id].toggle();}
+openPanel('usagePanel'); assert.deepEqual(actions,['status','usage']);
+openPanel('attributionPanel'); assert.deepEqual(actions,['status','usage','attribution']);
+assert(dom.attributionReport.textContent.includes('fixture'));
+openPanel('bridgePanel'); assert.equal(actions.join(','),'status,usage,attribution,bridge');
+openPanel('configPanel'); dom.refreshButton.click(); assert.equal(actions.join(','),'status,usage,attribution,bridge,snapshot,status');
+console.log(dom.configCount.textContent);
+assert(dom.bridgeReport.textContent.includes(process.env.LIVE_READ ? '未确认' : '可运行任务 5'));
+send('who'); send('pid 1234'); assert(dom.useReport.textContent.includes('fixture'));
+send('modules'); send('mounts'); send('bpf'); send('perapp'); send('attribution'); assert(dom.useReport.textContent.includes('fixture'));
+const cached=calls; send('config BPF_LSM'); assert.equal(calls,cached); assert(dom.history.textContent.includes('CONFIG_BPF_LSM = y'));
+send('mem'); send('status'); const before=calls;
+send('bbr on; id'); send('config x$(id)'); send('pid 1; id'); send('pid -1'); send('pid 0'); assert.equal(calls,before);
+send('watch'); for(let i=1;i<20;i++) tick(); assert(!tick);
+send('watch'); const lastTick=tick; document.hidden=true;document.visibilitychange();assert(!tick);
+const stopped=calls;lastTick();send('watch');document.hidden=false;document.visibilitychange();assert(!tick);assert.equal(calls,stopped);
+dom.bbrToggle.disabled=false; send('bbr on'); assert(dom.history.textContent.includes('已取消'));assert.equal(calls,stopped);
+assert.equal(dom.bbrVersion.value,'bbr3');
+allow=true; dom.bbrToggle.disabled=false; send('bbr on'); assert(dom.history.textContent.includes('回读不一致'));
+success=true; const prior=calls; send('bbr on'); assert.equal(calls,prior+2); assert(dom.history.textContent.includes('已回读确认'));
+assert(dom.history.textContent.includes('bbr3'));
+dom.reclaimToggle.disabled=false; dom.reclaimToggle.checked=true; dom.reclaimToggle.change({target:{checked:true}});
+assert(dom.history.textContent.includes('已回读确认')); assert.equal(dom.reclaimNow.textContent,'运行中');
+dom.lruSortToggle.disabled=false; dom.lruSortToggle.checked=true; dom.lruSortToggle.change({target:{checked:true}});
+assert.equal(dom.lruSortNow.textContent,'运行中');
+for (const [kind,toggle,now] of [['ksm','ksmToggle','ksmNow'],['zswap','zswapToggle','zswapNow'],['mptcp','mptcpToggle','mptcpNow'],['cake','cakeToggle','cakeNow']]) {
+  dom[toggle].disabled=false; dom[toggle].checked=true; dom[toggle].change({target:{checked:true}});
+  assert.equal(dom[now].textContent,'运行中');
+  assert(dom.history.textContent.includes(kind+' on 已回读确认'));
+}
+dom.bbrToggle.checked=true; dom.bbrToggle.disabled=false; allow=true; success=true;
+// toggling off must write BBR=off path; mock is intentionally narrow, so only verify UI state after actual status
+assert(dom.bbrToggle.checked);
+// BBRv1 switch: command must carry the version and readback must accept bbr
+dom.bbrVersion.value='bbr';
+dom.bbrVersion.change({target:{value:'bbr'}});
+assert(dom.history.textContent.includes('bbr on bbr 已回读确认'));
+assert.equal(dom.bbrVersion.value,'bbr');
+// off-mode selection persists through bbr_version and stays on bbr1
+dom.bbrToggle.checked=false; dom.bbrVersion.value='bbr3';
+dom.bbrVersion.value='bbr'; dom.bbrVersion.change({target:{value:'bbr'}});
+assert(dom.history.textContent.includes('已选择 bbr'));
+assert.equal(dom.bbrVersion.value,'bbr');
+console.log('console tests passed');

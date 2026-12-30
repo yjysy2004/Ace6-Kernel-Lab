@@ -1,0 +1,7 @@
+#!/system/bin/sh
+# Wrapper for the bundled Alpine nftables 1.0.9 (musl) userspace binary.
+# Usage: /data/adb/modules/ace6_kernel_center/bin/nft [args...]
+dir=${0%/*}
+[ "$dir" = "$0" ] && dir=/data/adb/modules/ace6_kernel_center/bin
+mod=${dir%/*}
+exec "$mod/lib/ld-musl-aarch64.so.1" --library-path "$mod/lib" "$mod/bin/nft.bin" "$@"

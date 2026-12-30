@@ -1,0 +1,171 @@
+# Ace6 内核功能中心（R2 / uwuAOSP 通用版）
+
+一加 Ace 6（PLQ110 / ossi / SM8750）的 **KernelSU / FinaSU 通用模块**，不是内核补丁，也不是另一套 Root。同一个 ZIP 面向 R2 6.6.118 与 uwuAOSP 6.6.142（原厂或我方 FinaSU 内核）；它不会修改 `boot`、`system` 或内核镜像，只读取状态并用固定命令切换运行时选项。
+
+## 通用性说明
+
+- 本模块不依赖某个内核构建：读取真实 `/proc/version`、`/proc/sys/kernel/osrelease` 与 `/proc/config.gz`，配置搜索和功能状态以当前内核实际返回为准。
+- `bridge` 只读标准 `/proc/stat` + `/proc/vmstat` 的累计计数（可运行、上下文切换、换入/换出、主缺页、OOM、回收页数）；不再依赖 R2 专属 `/proc/ace6_health`、reader 或内核 pin。
+- **HMBIRD 在 uwu 测试包中只有兼容导出**：功能清单会按 `CONFIG_HMBIRD_SCHED` 显示未编入；`sched-walt.ko` 可加载，但风驰调度和 boost 未实现，不等于完整风驰。
+- uwu 上若 `/proc/config.gz` 不存在，配置搜索会缺项；当前 uwu 6.6.142 构建已启用 `CONFIG_IKCONFIG/IKCONFIG_PROC`。
+- 折叠说明里标着“R2 构建”的条目，是 R2 日用构建的参考状态；uwu 或其他 Ace6 内核以 config 搜索和实际状态为准。模块不把不存在的功能“变成可用”。
+- 它只保证兼容 R2 与 uwu 这两个已验证的 Ace6 内核接口；其他机型/内核需要按同样的运行时接口另验，不是全设备通用。
+
+## 安装和维护
+
+1. 直接刷入对应的 Ace 6 内核 AnyKernel3 单包并重启；Kernel Center 与 ChargeKit 会随包自动安装（开机状态写入 `/data/adb/modules_update`，恢复环境写入 `/data/adb/modules`），重启后由 FinaSU/KernelSU 加载。
+2. 打开模块卡片上的 **WebUI**。建议保留 WebUI 快捷方式。
+3. 更新内核时随内核单包一起更新；卸载时 `uninstall.sh` 会清理本模块配置（`/data/adb/ace6_kernel_center.conf`、`/dev/ntsync` 标记）。
+4. 旧版独立模块 ZIP（≤v2.2.1）只作历史，不再发布；不要重复安装外置模块 ZIP。
+
+模块已随内核单包提供，不再作为单独 ZIP 安装；AK3 仍只替换当前活动槽 `boot`，不写 vendor/system 分区。
+
+## WebUI 显示什么
+
+`usage` 采样挂载类型计数、ZRAM 交换/IO、wlan、USB gadget、MGLRU 掩码与默认 TCP/队列；`who` 查 `/dev/ntsync`、`/dev/kvm`、`/dev/net/tun`、`/dev/fuse`、`/dev/dri/card0`、`/dev/dri/renderD128` 的持有者（PID+进程名）；`modules` 列引用数与被依赖关系；`mounts` 列独立挂载命名空间与非系统挂载归因；`bpf` 读 BTF 头/模块 BTF/LSM/sysctl 与 bpffs pinned 条目；`perapp` 按 uid 读 memcg swap/anon 与 TCP/UDP 套接字；`attribution` 一次返回以上全部；`pid 1234` 查指定进程前 256 个句柄和命名空间，不读取文件内容。瞬时持有、挂载和计数不是业务成功证明；全局共享功能（BBR/PSI/MGLRU/ZRAM 等）无法归因到单个应用。`bridge` 读取调度和 VM 累计值。会话记录不持久化。
+
+模块不再生成 reader，也不再依赖内核里的 `/proc/ace6_health` pin；`bridge` 全部走通用 `/proc`，模块与内核可以独立更新。没有增加写接口或改变 SELinux。
+
+v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计数、内核能力时分别读取一次；折叠重开会刷新。首次 config 查询也可加载能力，后续搜索使用页面缓存。只有 watch 主动开启后才定时采样，切后台即停，不自动恢复。之前明确开启的开机设置不受影响。可搜索所有返回的配置项，包括未启用项和参数。缺项、权限不足或数据不完整不推断为关闭。运行证据仅代表接口可见，不保证应用获授权。
+
+- **真实内核身份**：读 `/proc/sys/kernel/osrelease` 和 `/proc/version`，不是可能被 SUSFS 伪装的 `uname`。
+- **当前状态**：TCP 拥塞控制、队列规则、Wi-Fi 驱动、NTSYNC 驱动/节点、Droidspaces 模块、ZRAM 压缩、MGLRU，以及 DAMON 主动回收/冷热排序的运行开关状态。
+- **功能清单**：FinaSU、SUSFS、Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、Netfilter、BBR/FQ、ZRAM/MGLRU、KVM、USB gadget 等，并写明用什么软件接入。
+- **功能模块说明**：v1.4.0 新增按功能分组的折叠说明，逐项写明用途、默认状态和限制。默认折叠，展开只显示本地说明，不读取内核、不触发健康接口核验，也不会启用任何功能。
+
+本批日用构建新增编入 `DAMON_PADDR`、`DAMON_RECLAIM`、`DAMON_LRU_SORT`；DAMON 主动回收/冷热排序默认不运行。现有 ZRAM、ZRAM writeback 和厂商 hybridswap 均不改动。Perfetto 属于系统用户态工具，内核只提供 tracepoints，模块不自动启动采集。KSM、ZSWAP、OSNoise 和 Timerlat 都会改变原厂模块 CRC，暂不进入日用构建，保留为独立实验。
+
+v1.5.0 为 `DAMON_RECLAIM`、`DAMON_LRU_SORT` 提供受控运行开关：默认关闭，只在对应的 `/sys/module/*/parameters/enabled` 可写时开放；操作前确认，写入后回读，用户主动开启的设置由 `service.sh` 在下次开机恢复。KSM、ZSWAP、OSNoise 和 Timerlat 暂不提供开关，留作独立的 ABI 兼容待办。
+
+v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BBR+FQ 仍恢复 `cubic` / `pfifo_fast`；开机恢复按保存的版本执行。
+
+v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
+
+v2.2.2：文档/WebUI 提示同步“内核与模块单包”；自带 veth-bridge.sh 与 nft 1.0.9 说明修正；
+
+v2.2.1：新增 veth+bridge 容器网络现成脚本（IPVLAN L3S 替代）；nftables 常用表达式说明更新；模块自带 nft 1.0.9 用户态（bin/nft + lib/ musl 库）；
+
+v2.2.0：新增 CAKE 默认队列开关；KSM/ZSWAP/MPTCP 开关保留但因 ABI 未编入（显示不可用）；nftables 与 IPVLAN（L2/L3）通过 ABI 布局保护编入；FANOTIFY/CGROUP_PIDS 未编入；功能说明扩充到 57 项；不再单独发模块包（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
+
+v2.1.4：功能列表徽标按已读取的 config 动态计算（已编入/未编入/模块化/部分编入，未读到配置时沿用内置说明）；抽出 `beginAction()` 复用 BBR/NTSYNC/DAMON 的禁用与占用流程；`snapshot` 的已加载模块列表改为计数 + 前 80 项；`mounts` 过滤 PID 1 与系统挂载点。
+
+v2.1.3：归因面板合并为一次 `attribution` 调用（原先 5 次）；删除 `usage` 里与 `modules` 重复的模块引用行；清理过时“配对核验”和“ZRAM 已内建”文案。
+
+v2.1.2：`bpf` 报告扩展：BTF 头（魔数/版本/大小）、`/sys/kernel/btf` 模块 BTF 数量与样例、活动 LSM、`unprivileged_bpf_disabled`/`bpf_stats_enabled` sysctl、bpffs pinned 条目。
+
+v2.1.1：新增 `perapp` 读时快照：按 uid 汇总 per-app memcg 的 swap/anon（如 `/dev/memcg/apps` 或 `/sys/fs/cgroup/apps` 存在）和 TCP/UDP 套接字数量，并用 `/data/system/packages.list` 映射包名；路径不存在时明确提示。
+
+v2.1.0：新增使用归因（who 扩展设备节点 + 进程名、modules 模块依赖与引用、mounts 独立挂载命名空间与非系统挂载归因、bpf pinned 条目）；新增“归因”面板与对应控制台命令。只做可观测的归因，全局功能（BBR/PSI/MGLRU/ZRAM 等）无法归因到单个应用。
+
+v2.0.1：修复 BBRv1 切换失败：`control.sh bbr on <bbr3|bbr>` 之前丢掉版本参数，总是写回保存的 bbr3；现在正确传版本。BBR 关闭时选择 BBRv1 会通过 `bbr_version` 保存，不再被重置成 bbr3。
+
+v1.5.5：BBR+FQ 开关改为**跟随当前实际内核状态**（内核默认 `bbr3`+`fq` 时会显示开启）；关闭后保存 `BBR=off`，重启仍保持 `cubic`/`pfifo_fast`，不会再被内核默认顶回。
+
+## 可以切换的选项
+
+以下四个是当前提供的运行时开关；其余功能是编译进内核的，模块只能显示，不能关闭。
+
+| 选项 | 开启 | 关闭 | 说明 |
+|---|---|---|---|
+| BBR + FQ（V3/V1 互斥） | 写所选 `bbr3` 或 `bbr`，再写 `net.core.default_qdisc=fq` | 恢复 `cubic` 和 `pfifo_fast` | 默认 **BBRv3**；可选 BBRv1；同一时间只启用一个；立即生效；已建立的连接不保证马上换算法。不是游戏加速开关。 |
+| NTSYNC 设备节点 | 从 `/proc/misc` 读 `ntsync` 的主次设备号，创建 `/dev/ntsync` 并设 `0666` | 删除本模块创建的节点 | 默认关闭；只创建节点，不能卸载内核驱动。SELinux/ueventd 仍可能阻止应用访问。 |
+| DAMON 主动回收 | 写 `/sys/module/damon_reclaim/parameters/enabled=Y` | 写 `N`，停止主动回收 | 默认关闭；需该参数存在且可写。按压力水位和 CPU 预算工作，开启后保存开机设置。 |
+| DAMON 冷热排序 | 写 `/sys/module/damon_lru_sort/parameters/enabled=Y` | 写 `N`，停止排序 | 默认关闭；与现有 MGLRU 分开对照，不改变 Scene 调度或 ZRAM。 |
+
+设置保存在 `/data/adb/ace6_kernel_center.conf`，由 `service.sh` 开机恢复。WebUI 只执行固定动作，不接收任意命令输入。
+
+## 为什么有些功能不能关
+
+| 功能 | 能做什么 | 模块内为什么不能切换 |
+|---|---|---|
+| FinaSU / SUSFS | 在 FinaSU 管理器里管理 Root、模块、SUSFS 规则 | 这是内核和 FinaSU 管理器的能力，重复接管会冲突；模块只展示状态 |
+| NTFS3 / SquashFS | Root 下用 `mount -t ntfs3` / `mount -t squashfs` | 文件系统支持编译进内核；不用某个文件系统不需要“关闭”配置 |
+| USER_NS / HMBIRD / KVM / Binfmt | 容器、调度或兼容层按需使用 | 编译期功能，运行时没有统一的安全关闭接口 |
+| Netfilter `recent` / `LOG` | 用 `iptables` / `ip6tables` 写规则 | 规则可以按需增删，但一键关闭容易影响现有网络；本模块只显示已支持 |
+| ZRAM / MGLRU | 查看当前值；由系统自动使用 | 重置 ZRAM 或改回收策略有风险，不提供一键切换 |
+| SMB/CIFS | 查看 CONFIG_CIFS | 模块不安装文件系统驱动 |
+
+## 内核功能与软件对应
+
+- **FinaSU**：FinaSU 管理器 APK；Root、模块、内置 FolkZygisk、Sui、NoMount、SUSFS 控件都在管理器里。
+- **SUSFS**：FinaSU 管理器中的 SUSFS 页面；不需要另装 SUSFS 模块。
+- **Droidspaces**：Droidspaces App + Linux rootfs；模块只检查安装目录。
+- **NTSYNC**：支持 NTSYNC 后端的 Wine/Proton，且需要可访问的 `/dev/ntsync`。
+- **NTFS3 / SquashFS**：Root shell 或支持 Root 挂载的文件管理器，用 `mount` 使用；普通文件管理器不一定自动识别。
+- **Netfilter recent/LOG**：`iptables` / `ip6tables`；图形化可用基于 iptables 的防火墙，但 VPN 类防火墙不一定会调用这些模块。
+- **BBR/FQ**：本模块 WebUI 或 Root 下 `sysctl`；默认仍可能是 `cubic`/`pfifo_fast`。
+- **WireGuard**：Linux 容器/Root 工具里的 `wg` 才会用内核实现；Android 官方客户端一般使用用户态实现。
+- **ZRAM/MGLRU**：系统自动使用，不需要 App；本模块只读当前值。
+- **KVM / binfmt_misc / USB gadget**：需要 QEMU、容器/QEMU 用户态或 USB gadget 配置工具；设备节点权限另算。
+
+## 仓库内构建和验证
+
+模块源码位于 `module/ace6_kernel_center/`。在本仓库根目录运行：
+
+```sh
+python3 -B module/validate.py
+python3 -B module/build.py --out /path/to/new/output
+(cd /path/to/new/output && sha256sum -c module.sha256)
+```
+
+`validate.py` 检查 `module.prop`、Shell 语法、WebUI 入口、本地资源和固定动作约束；可用 Node 时还会执行 `node --check`。不会编译 C 代码或修改手机。
+
+GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Kernel-Center-vX.Y.Z.zip` 和校验文件，作为独立检查 artifact 保留 7 天；**不作为发布资产**。发布走 `r2-package.yml` / `uwu-package.yml`：模块被嵌入内核 AnyKernel3 单包，随内核一起发布；模块版本独立，但不再单独发 ZIP。
+
+## 边界
+
+本模块面向已刷入 Ace 6 自定义内核的 Root 环境，不提供 Root、不安装内核模块、不改分区、不改 SELinux。WebUI 以 Root 执行固定命令，输入仍应视为不受信任；不要安装来源不明的修改版。NTSYNC 节点和 BBR/FQ 只是运行时选项，不能据此推断网络或性能问题已解决。
+
+## 功能同步规则
+
+内核增加或删除功能时，本模块必须同步更新，不能只改内核：
+
+- **编译支持**、**当前启用**、**实际使用**三种状态要分开显示；没有运行时接口的功能只读展示，不提供假开关；
+- 只有存在明确内核接口的功能才允许增加运行时开关，并带读回、失败提示和恢复路径；
+- 内核配置、CI 门禁、`R2-FEATURES.md` 与本模块的状态/文案要一起修改；
+- 涉及 OPLUS 充电节点、voter 或 DTBO 时，也要同步检查独立的 `Ace6-ChargeKit` 模块；
+- 大量构建、ABI/布局检查、回归和打包交给 GitHub Actions，本地结果不替代仓库门禁。
+
+
+## 发布方式（2026-12-30 起）
+
+- Kernel Center 不再单独发布 ZIP；随内核 AK3 一起打包，刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
+- 独立发布工作流已移除；历史 Release 保留作回退记录。
+
+
+## 开关与功能说明（v2.2.0）
+
+- **有模块开关**：BBR+FQ、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 回收/排序；KSM/ZSWAP/MPTCP 开关已保留但当前内核未编入（不可用）。
+- **编入但无模块开关**（由 mount / ip / nft / tc / usbip / 插入设备使用）：NFS、CIFS/SMB、Btrfs、XFS、ISO9660、UDF、NBD、io.latency、MACVLAN、IPVLAN（仅 L2/L3）、VXLAN、vhost-net、virtio-net、USB/IP、USB 串口（FTDI/CH341/CP210X/PL2303）、USB ACM、nftables 核心 + inet/ipv4/ipv6、Landlock。
+- **未编入（ABI）**：KSM、ZSWAP、MPTCP、FANOTIFY、CGROUP_PIDS；IPVLAN L3S 关闭；nftables 附加表达式、flow offload、netdev 族、FIB、SYNPROXY 后续补开。
+
+
+## veth + bridge（IPVLAN L3S 替代，v2.2.1）
+
+- 原厂内核已内建 `VETH` / `BRIDGE` / `NET_NS`，无需再改配置；IPVLAN 保留 L2/L3，L3S 关闭。
+- 需要宿主机 conntrack/NAT 的容器场景，直接用模块自带脚本（root 下执行）：
+  ```
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh up <容器PID>
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh nat on
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh status
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh nat off
+  sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh down <容器PID>
+  ```
+- 默认：网桥 `br-ace6`，宿主 `192.168.66.1/24`，容器 `192.168.66.2/24`；多容器用第二个参数指定容器 IP（如 `192.168.66.3/24`）。
+- `up` 会创建网桥、veth 对（`vh<PID>` / `vc<PID>`），把容器端移入 `/proc/<PID>/ns/net` 并配置地址与默认路由；`nat on` 开启 `ip_forward` 并添加 MASQUERADE / FORWARD 放行规则（`nat off` 移除规则，`ip_forward` 保持原值）；`down` 删除宿主侧 veth（网桥保留）。
+- 容器 DNS、`/etc/resolv.conf`、rootfs 由容器运行时负责；脚本依赖原厂 `/system/bin/ip`、`nsenter`、`iptables`，未实机验证，SELinux/路由表异常时看报错。
+
+
+## 自带 nft 用户态（v2.2.1）
+
+- Android 默认没有 `nft` 命令；模块已打包 Alpine 3.20 aarch64 的 `nftables 1.0.9`（`bin/nft.bin`）及 musl 运行库（`lib/`），由 `bin/nft` 包装脚本调用。
+- 用法（root）：
+  ```
+  NFT=/data/adb/modules/ace6_kernel_center/bin/nft
+  $NFT list ruleset
+  $NFT add table inet test
+  $NFT add chain inet test input '{ type filter hook input priority 0; policy accept; }'
+  ```
+  或临时把模块 `bin` 加入 PATH：`export PATH=/data/adb/modules/ace6_kernel_center/bin:$PATH`。
+- 支持的表达式：ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 等（flow offload、netdev/ARP/bridge 族、FIB、SYNPROXY 未开）。
+- 第三方二进制说明见 `NOTICE-nftables.txt`；未在真机验证，若 SELinux/内核接口报错请反馈。

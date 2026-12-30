@@ -1,0 +1,518 @@
+#!/system/bin/sh
+# Fixed-action control helper for the Ace6 Kernel Center WebUI.
+CONF=/data/adb/ace6_kernel_center.conf
+MARK=/data/adb/ace6_kernel_center.ntsync
+
+get_conf() {
+    [ -f "$CONF" ] || return 0
+    sed -n "s/^$1=//p" "$CONF" 2>/dev/null | tail -n 1
+}
+
+set_conf() {
+    key=$1
+    value=$2
+    if [ -f "$CONF" ] && grep -q "^$key=" "$CONF" 2>/dev/null; then
+        sed -i "s/^$key=.*/$key=$value/" "$CONF"
+    else
+        printf '%s=%s\n' "$key" "$value" >> "$CONF"
+    fi
+}
+
+feature_now() {
+    [ -r "$1" ] || { echo missing; return 0; }
+    v=$(cat "$1" 2>/dev/null | tr -d ' \r\n')
+    case "$v" in
+        Y|y|1|on) echo on ;;
+        N|n|0|off) echo off ;;
+        *) echo unknown ;;
+    esac
+}
+
+feature_bool() {
+    label=$1
+    file=$2
+    value=$3
+    case "$value" in
+        on|off) ;;
+        *) echo "INVALID_${label}_VALUE"; return 2 ;;
+    esac
+    [ -w "$file" ] || { echo "${label}_UNAVAILABLE"; return 1; }
+    if [ "$value" = "on" ]; then want=Y; else want=N; fi
+    printf '%s\n' "$want" > "$file" 2>/dev/null || { echo "${label}_FAILED"; return 1; }
+    got=$(feature_now "$file")
+    [ "$got" = "$value" ] || { echo "${label}_FAILED"; return 1; }
+    set_conf "$label" "$value"
+    echo "$label=$value"
+}
+
+value_onoff() {
+    v=$(cat "$1" 2>/dev/null | tr -d ' \r\n')
+    case "$v" in
+        1|Y|y|on) echo on ;;
+        0|N|n|off) echo off ;;
+        '') echo missing ;;
+        *) echo "$v" ;;
+    esac
+}
+
+switch_bool() {
+    label=$1
+    file=$2
+    onval=$3
+    offval=$4
+    value=$5
+    case "$value" in on|off) ;; *) echo "INVALID_${label}_VALUE"; return 2 ;; esac
+    [ -e "$file" ] || { echo "${label}_UNAVAILABLE"; return 1; }
+    if [ "$value" = on ]; then want=$onval; else want=$offval; fi
+    printf '%s\n' "$want" > "$file" 2>/dev/null || { echo "${label}_FAILED"; return 1; }
+    got=$(cat "$file" 2>/dev/null | tr -d ' \r\n')
+    if [ "$got" = "$onval" ]; then cur=on
+    elif [ "$got" = "$offval" ]; then cur=off
+    else cur=$got; fi
+    [ "$cur" = "$value" ] || { echo "${label}_FAILED"; return 1; }
+    set_conf "$label" "$value"
+    echo "${label}=${value}"
+}
+
+damon_reclaim() {
+    feature_bool DAMON_RECLAIM /sys/module/damon_reclaim/parameters/enabled "$1"
+}
+
+damon_lru_sort() {
+    feature_bool DAMON_LRU_SORT /sys/module/damon_lru_sort/parameters/enabled "$1"
+}
+
+metrics() {
+    awk '{print "UPTIME_SEC=" int($1)}' /proc/uptime 2>/dev/null
+    awk '/^(MemAvailable|SwapTotal|SwapFree):/ {print toupper(substr($1,1,length($1)-1)) "=" int($2/1024)}' /proc/meminfo 2>/dev/null
+    awk '$1=="some" {print "PRESSURE=" $2 " " $3 " " $4}' /proc/pressure/memory 2>/dev/null
+    awk '$1=="oom_kill" {print "OOM_KILLS=" $2}' /proc/vmstat 2>/dev/null
+    awk '/^cpu / {print "CPU_TICKS=" $2+$3+$4+$5+$6+$7+$8+$9; print "IDLE_TICKS=" $5+$6; exit}' /proc/stat 2>/dev/null
+    printf 'SAMPLE_END=yes\n'
+}
+
+snapshot() {
+    metrics
+    printf 'ACTIVE_LSM=%s\n' "$(cat /sys/kernel/security/lsm 2>/dev/null)"
+    printf 'BTF_BYTES=%s\n' "$(stat -c %s /sys/kernel/btf/vmlinux 2>/dev/null)"
+    printf 'FILESYSTEMS=%s\n' "$(awk '{printf "%s ", $NF}' /proc/filesystems 2>/dev/null)"
+    printf 'LOADED_COUNT=%s\n' "$(awk 'END {print NR}' /proc/modules 2>/dev/null)"
+    printf 'LOADED=%s\n' "$(awk 'NR <= 80 {printf "%s ", $1}' /proc/modules 2>/dev/null)"
+    printf 'TCP_AVAILABLE=%s\n' "$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+    if [ -r /proc/config.gz ] && zcat /proc/config.gz 2>/dev/null; then
+        printf '\nIKCFG_DONE=yes\n'
+    fi
+    printf 'SNAPSHOT_END=yes\n'
+}
+
+usage_report() {
+    awk 'BEGIN {split("ntfs3 squashfs cifs overlay tmpfs ext4 f2fs erofs binfmt_misc",a); for(i in a) types[a[i]]=1}
+         {for(i=7;i<NF;i++) if ($i=="-"){if($(i+1) in types) count[$(i+1)]++;break}}
+         END {if(NR) for(t in types) print "挂载 " t "：" count[t]+0}' /proc/self/mountinfo 2>/dev/null || echo '挂载：未知'
+    awk 'NR>1 && $1 ~ /zram/ {print "ZRAM 交换已启用 · 已用 " $4 " KiB"; found=1}
+         END {if(!found) print "ZRAM 交换：未观察到"}' /proc/swaps 2>/dev/null || echo '交换：未知'
+    awk '{print "ZRAM 失败读 / 失败写计数：" $1 " / " $2 "（0 表示正常）"}' /sys/block/zram0/io_stat 2>/dev/null || echo 'ZRAM I/O：未知'
+    awk -F'[: ]+' '/^[ ]*wlan[0-9]+:/ {sub(/^ +/,"");print $1 " 收 / 发包：" $3 " / " $11 " · 错误 " $4 " / " $12}' /proc/net/dev 2>/dev/null
+    for u in /sys/class/udc/*/state; do
+        if [ -r "$u" ]; then printf 'USB gadget：%s\n' "$(cat "$u")"; fi
+    done
+    printf 'MGLRU 掩码：%s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null || echo 未知)"
+    printf '默认 TCP / 队列：%s / %s\n' "$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || echo 未知)" "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null || echo 未知)"
+    printf 'REPORT_END=yes\n'
+}
+
+who() {
+    for dev in /dev/ntsync /dev/kvm /dev/net/tun /dev/fuse /dev/dri/card0 /dev/dri/renderD128; do
+        if [ ! -c "$dev" ]; then echo "$dev：节点不可见"; continue; fi
+        ids=''
+        if command -v fuser >/dev/null 2>&1; then
+            ids=$(timeout 1 fuser "$dev" 2>/dev/null | tr -s ' \t' ' ')
+        else
+            ids=$(ls -l /proc/[0-9]*/fd/* 2>/dev/null | awk -v t="$dev" '$NF==t {split($9,a,"/"); if (a[3] != "") print a[3]}' | sort -u | head -n 8 | tr '\n' ' ')
+        fi
+        seen=''; line=''
+        for pid in $ids; do
+            case "$seen" in *" $pid "*) continue ;; esac
+            seen="$seen $pid "
+            comm=$(cat "/proc/$pid/comm" 2>/dev/null | tr -d '\n')
+            line="$line PID $pid(${comm:-?})"
+        done
+        if [ -n "$line" ]; then printf '%s：%s\n' "$dev" "${line# }"; else printf '%s：未观察到或权限不足\n' "$dev"; fi
+    done
+    printf 'REPORT_END=yes\n'
+}
+
+perapp_report() {
+    MAP=/data/system/packages.list
+    [ -r "$MAP" ] || echo '包名映射不可读：/data/system/packages.list（只显示 uid）'
+    found=0
+    for root in /dev/memcg/apps /sys/fs/cgroup/apps; do
+        [ -d "$root" ] || continue
+        found=1
+        echo "per-app 内存（$root）：按 uid 聚合 swap / anon"
+        for u in "$root"/uid_*; do
+            [ -d "$u" ] || continue
+            uid=${u##*uid_}
+            if ls "$u"/pid_* >/dev/null 2>&1; then files="$u"/pid_*/memory.stat; else files="$u"/memory.stat; fi
+            awk -v uid="$uid" '
+                $1=="swap" { swap += $2; f=1 }
+                $1=="zswap" { zswap += $2 }
+                $1=="anon" { anon += $2; f=1 }
+                END { if (f) printf "%s|%d|%d|%d\n", uid, swap, anon, zswap }
+            ' $files 2>/dev/null
+        done | sort -t'|' -k2,2nr | head -n 8 | while IFS='|' read -r uid swap anon zswap; do
+            [ "${swap:-0}" -gt 0 ] || [ "${anon:-0}" -gt 0 ] || continue
+            name=''
+            [ -r "$MAP" ] && name=$(awk -v u="$uid" '$2 == u { print $1; exit }' "$MAP" 2>/dev/null)
+            printf 'uid %s（%s）· swap %s MB · anon %s MB\n' "$uid" "${name:-未知}" "$((swap/1024))" "$((anon/1024))"
+        done
+    done
+    [ "$found" = 1 ] || echo '未找到 per-app memcg 路径（/dev/memcg/apps、/sys/fs/cgroup/apps）；当前环境无法读取 per-app 内存/交换'
+    echo 'per-app 套接字（UID 维度）：'
+    {
+        cat /proc/net/tcp /proc/net/tcp6 /proc/net/udp /proc/net/udp6 2>/dev/null | awk 'FNR>1 && NF>=10 { print $8 }'
+    } | sort | uniq -c | sort -rn | head -n 8 | while read -r count uid; do
+        name=''
+        [ -r "$MAP" ] && name=$(awk -v u="$uid" '$2 == u { print $1; exit }' "$MAP" 2>/dev/null)
+        printf 'uid %s（%s）· 套接字 %s 个\n' "$uid" "${name:-未知}" "$count"
+    done
+    echo '---'
+    echo 'per-app 归因只读现有 memcg 与 socket uid；读时快照，无历史。内核全局功能（BBR/MGLRU/PSI/DAMON 等）仍无 per-app 计数。'
+    printf 'REPORT_END=yes\n'
+}
+
+modules_report() {
+    awk '
+        NR > 1 {
+            ref=$3; deps=$4
+            if (ref > 0 || (deps != "" && deps != "-")) printf "%s|%s|%s\n", $1, ref, deps
+        }
+    ' /proc/modules 2>/dev/null | sort -t'|' -k2,2nr | head -n 24 | awk -F'|' '{
+        if ($2 == "") $2 = "0";
+        line = $1 " · 引用 " $2;
+        if ($3 != "" && $3 != "-") line = line " · 被 " $3;
+        print line;
+    }'
+    echo '---'
+    echo '已加载且被引用/依赖的内核模块，按引用数排序（最多 24 条）；空表示没有这类模块。'
+    printf 'REPORT_END=yes\n'
+}
+
+mounts_report() {
+    ls -l /proc/[0-9]*/ns/mnt 2>/dev/null | awk -v p1="$(readlink /proc/1/ns/mnt 2>/dev/null)" '$NF!="" && $NF!=p1 {split($9,a,"/"); print a[3] "|" $NF}' | awk -F'|' '!seen[$2]++ && $1 != "" {print $1}' | head -n 10 | while read -r pid; do
+        comm=$(cat "/proc/$pid/comm" 2>/dev/null | tr -d '\n')
+        echo "独立挂载命名空间：PID $pid(${comm:-?})"
+    done
+    awk '
+        {
+            split($0, a, " - "); n=split(a[1], l, " "); m=split(a[2], r, " ");
+            if (n < 5 || m < 2) next;
+            mp=l[5]; fs=r[1]; src=r[2];
+            if (mp == "" || fs == "") next;
+            ok=0;
+            if (fs ~ /^(ntfs3|cifs|squashfs|fuseblk|exfat|vfat|iso9660|udf|btrfs)$/) ok=1;
+            else if (fs == "fuse" && !(mp ~ /^\/(storage\/emulated|mnt\/(user|runtime|pass_through|expand)|data|apex|system|vendor|product)\//)) ok=1;
+            if (!ok) next;
+            split(FILENAME, p, "/");
+            if (p[3] == "1") next;
+            if (mp ~ /^\/(vendor|vendor_dlkm|odm|system|system_ext|product|apex|data|firmware|bt_firmware|linkerconfig|second_stage_resources|debug_ramdisk|metadata|efs|persist|mnt\/vendor)(\/|$)/) next;
+            print p[3] "|" mp "|" fs "|" src;
+        }
+    ' /proc/[0-9]*/mountinfo 2>/dev/null | awk -F'|' '!seen[$2 "|" $3]++' | head -n 20 | while IFS='|' read -r pid mp fs src; do
+        comm=$(cat "/proc/$pid/comm" 2>/dev/null | tr -d '\n')
+        echo "PID $pid(${comm:-?}) 挂载 $mp · $fs · 源 ${src:-未知}"
+    done
+    echo '---'
+    if ! ls -l /proc/[0-9]*/ns/mnt >/dev/null 2>&1; then :; fi
+    echo '独立挂载命名空间单独列出；挂载归因只列非 PID 1 进程看到的 ntfs3/cifs/squashfs/外置存储/非系统 FUSE 等（排除系统挂载点），按挂载点+类型去重，最多 20 条。'
+    printf 'REPORT_END=yes\n'
+}
+
+attribution_report() {
+    echo '【设备持有者 who】'
+    who | grep -v '^REPORT_END=yes$'
+    echo
+    echo '【模块依赖 modules】'
+    modules_report | grep -v '^REPORT_END=yes$'
+    echo
+    echo '【挂载 mounts】'
+    mounts_report | grep -v '^REPORT_END=yes$'
+    echo
+    echo '【BPF / BTF】'
+    bpf_report | grep -v '^REPORT_END=yes$'
+    echo
+    echo '【应用占用 perapp】'
+    perapp_report | grep -v '^REPORT_END=yes$'
+    printf 'REPORT_END=yes\n'
+}
+
+bpf_report() {
+    if [ -r /sys/kernel/btf/vmlinux ]; then
+        sz=$(stat -c %s /sys/kernel/btf/vmlinux 2>/dev/null || echo '?')
+        hex=$(od -An -tx1 -N4 /sys/kernel/btf/vmlinux 2>/dev/null | tr -d ' \n')
+        case "$hex" in
+            9feb*)
+                rest=${hex#9feb}
+                ver=$((0x${rest%??}))
+                printf 'BTF：/sys/kernel/btf/vmlinux 可读 · %s 字节 · 魔数 0xeb9f · 版本 %d\n' "$sz" "$ver";;
+            *) printf 'BTF：/sys/kernel/btf/vmlinux 可读 · %s 字节 · 魔数头 %s（非 0xeb9f）\n' "$sz" "${hex:-?}";;
+        esac
+    else
+        echo 'BTF：/sys/kernel/btf/vmlinux 不可读'
+    fi
+    if [ -d /sys/kernel/btf ]; then
+        n=0; names=''
+        for f in /sys/kernel/btf/*; do
+            [ -e "$f" ] || continue
+            bn=${f##*/}
+            [ "$bn" = vmlinux ] && continue
+            n=$((n+1))
+            [ "$n" -le 8 ] && names="$names $bn"
+        done
+        printf 'BTF 模块条目：%s 个%s\n' "$n" "${names:+（前 8：$names）}"
+    fi
+    if [ -r /sys/kernel/security/lsm ]; then
+        lsm=$(cat /sys/kernel/security/lsm 2>/dev/null)
+        case ",$lsm," in
+            *,bpf,*) echo "活动 LSM：$lsm（含 bpf）";;
+            *) echo "活动 LSM：$lsm（不含 bpf）";;
+        esac
+    else
+        echo '活动 LSM：/sys/kernel/security/lsm 不可读'
+    fi
+    for f in /proc/sys/kernel/unprivileged_bpf_disabled /proc/sys/kernel/bpf_stats_enabled; do
+        [ -r "$f" ] && printf 'sysctl %s=%s\n' "${f##*/}" "$(cat "$f" 2>/dev/null)"
+    done
+    if [ -d /sys/fs/bpf ]; then
+        n=0
+        for p in /sys/fs/bpf/*; do
+            [ -e "$p" ] || continue
+            printf 'pinned：%s\n' "${p#/sys/fs/bpf/}"
+            n=$((n+1)); [ "$n" -ge 20 ] && break
+        done
+        [ "$n" -eq 0 ] && echo 'bpffs 已挂载，但没有 pinned 程序/映射（或顶层为空）'
+    else
+        echo 'bpffs 未挂载（/sys/fs/bpf 不存在）'
+    fi
+    if command -v bpftool >/dev/null 2>&1; then
+        echo 'bpftool 可用；本模块只读 BTF/pinned 条目，不调用 bpftool。'
+    else
+        echo '无 bpftool；未 pinned 的运行中 BPF 程序/映射无法用纯 shell 枚举（需 bpf() 或 bpftool）。'
+    fi
+    printf 'REPORT_END=yes\n'
+}
+
+pid_report() {
+    case "$1" in ''|0*|*[!0-9]*|????????*) return 2;; esac
+    # Pin the proc directory for this sample; never open application data.
+    cd "/proc/$1" 2>/dev/null || return 1
+    [ -r status ] && [ -r fd ] && [ -x fd ] || return 1
+    awk '/^Name:/ {gsub(/[^a-zA-Z0-9_.:-]/,"?",$2); print "进程 " $2} /^Uid:/ {print "UID " $2}' status 2>/dev/null || return 1
+    for ns in pid net mnt user ipc; do
+        if [ -e "ns/$ns" ] && [ -e "/proc/1/ns/$ns" ] && ! [ "ns/$ns" -ef "/proc/1/ns/$ns" ]; then
+            echo "$ns 命名空间与 PID 1 不同"
+        fi
+    done
+    n=0; set --
+    for f in fd/[0-9]*; do
+        [ -L "$f" ] || continue
+        if [ "$n" -ge 256 ]; then echo '仅采样前 256 个句柄'; break; fi
+        n=$((n+1))
+        for dev in ntsync kvm tun; do
+            if [ -c "/dev/$dev" ] && [ "$f" -ef "/dev/$dev" ]; then echo "持有 /dev/$dev · $f"; fi
+        done
+        set -- "$@" "fdinfo/${f#fd/}"
+    done
+    echo "采样句柄 $n · 未命中不代表未使用"
+    awk 'FILENAME=="mountinfo" {for(i=7;i<NF;i++) if($i=="-"){fs[$1]=$(i+1);break}; next}
+         $1=="mnt_id:" && fs[$2] ~ /^(ntfs3|squashfs|cifs|overlay|tmpfs|ext4|f2fs|erofs|bpf)$/ {hits[fs[$2]]++}
+         $1=="prog_id:" {hits["BPF program"]++} $1=="map_id:" {hits["BPF map"]++}
+         END {for(t in hits) print t " 句柄 " hits[t]}' mountinfo "$@" 2>/dev/null || echo '部分句柄已关闭或不可读'
+    printf 'REPORT_END=yes\n'
+}
+
+status() {
+    printf 'KERNEL_RELEASE=%s\n' "$(cat /proc/sys/kernel/osrelease 2>/dev/null)"
+    printf 'KERNEL_LINE=%s\n' "$(cat /proc/version 2>/dev/null)"
+    printf 'TCP_CONGESTION=%s\n' "$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)"
+    printf 'TCP_AVAILABLE=%s\n' "$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+    printf 'DEFAULT_QDISC=%s\n' "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null)"
+    printf 'ZRAM_COMP=%s\n' "$(cat /sys/block/zram0/comp_algorithm 2>/dev/null | sed 's/.*\[\([^]]*\)\].*/\1/')"
+    printf 'MGLRU=%s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null)"
+    printf 'DAMON_RECLAIM_NOW=%s\n' "$(feature_now /sys/module/damon_reclaim/parameters/enabled)"
+    printf 'DAMON_LRU_SORT_NOW=%s\n' "$(feature_now /sys/module/damon_lru_sort/parameters/enabled)"
+    [ -r /proc/modules ] && printf 'WIFI_DRIVER=%s\n' "$(grep -q '^qca_cld3_kiwi_v2 ' /proc/modules 2>/dev/null && echo yes || echo no)"
+    printf 'DROIDSPACES_MODULE=%s\n' "$([ -d /data/adb/modules/droidspaces ] && echo yes || echo no)"
+    printf 'NTSYNC_DRIVER=%s\n' "$(awk '$2 == "ntsync" {found=1} END {print found ? "yes" : "no"}' /proc/misc 2>/dev/null)"
+    printf 'NTSYNC_NODE=%s\n' "$([ -c /dev/ntsync ] && echo yes || echo no)"
+    printf 'DAMON_RECLAIM_SETTING=%s\n' "$(get_conf DAMON_RECLAIM)"
+    printf 'DAMON_LRU_SORT_SETTING=%s\n' "$(get_conf DAMON_LRU_SORT)"
+    printf 'BBR_SETTING=%s\n' "$(get_conf BBR)"
+    printf 'BBR_VERSION=%s\n' "$(get_conf BBR_VERSION)"
+    printf 'NTSYNC_SETTING=%s\n' "$(get_conf NTSYNC)"
+    printf 'KSM_NOW=%s\n' "$(value_onoff /sys/kernel/mm/ksm/run)"
+    printf 'ZSWAP_NOW=%s\n' "$(value_onoff /sys/module/zswap/parameters/enabled)"
+    printf 'MPTCP_NOW=%s\n' "$(value_onoff /proc/sys/net/mptcp/enabled)"
+    printf 'KSM_SETTING=%s\n' "$(get_conf KSM)"
+    printf 'ZSWAP_SETTING=%s\n' "$(get_conf ZSWAP)"
+    printf 'MPTCP_SETTING=%s\n' "$(get_conf MPTCP)"
+    case "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null | tr -d ' \r\n')" in
+        cake) printf 'CAKE_NOW=on\n' ;;
+        '') printf 'CAKE_NOW=missing\n' ;;
+        *) printf 'CAKE_NOW=off\n' ;;
+    esac
+    printf 'CAKE_SETTING=%s\n' "$(get_conf CAKE)"
+}
+
+bbr() {
+    avail="$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+    case "$1" in
+        on)
+            want="${2:-$(get_conf BBR_VERSION)}"
+            [ -n "$want" ] || want=auto
+            case "$want" in
+                v3|bbr3) target=bbr3 ;;
+                v1|bbr)  target=bbr ;;
+                auto)
+                    case " $avail " in
+                        *" bbr3 "*) target=bbr3 ;;
+                        *" bbr "*)  target=bbr ;;
+                        *) echo 'BBR_UNAVAILABLE'; exit 1 ;;
+                    esac
+                    ;;
+                *) echo 'INVALID_BBR_VERSION'; exit 2 ;;
+            esac
+            case " $avail " in
+                *" $target "*) ;;
+                *) echo "${target}_UNAVAILABLE"; exit 1 ;;
+            esac
+            echo "$target" > /proc/sys/net/ipv4/tcp_congestion_control || {
+                echo 'BBR_FAILED'; exit 1; }
+            echo fq > /proc/sys/net/core/default_qdisc || {
+                echo 'FQ_FAILED'; exit 1; }
+            set_conf BBR on
+            set_conf BBR_VERSION "$target"
+            set_conf CAKE off
+            echo 'BBR=on'
+            ;;
+        off)
+            echo cubic > /proc/sys/net/ipv4/tcp_congestion_control || {
+                echo 'CUBIC_FAILED'; exit 1; }
+            echo pfifo_fast > /proc/sys/net/core/default_qdisc || {
+                echo 'QDISC_FAILED'; exit 1; }
+            set_conf BBR off
+            set_conf CAKE off
+            echo 'BBR=off'
+            ;;
+        *) echo 'INVALID_BBR_VALUE'; exit 2 ;;
+    esac
+}
+
+cake() {
+    qdisc=/proc/sys/net/core/default_qdisc
+    [ -w "$qdisc" ] || { echo 'CAKE_UNAVAILABLE'; exit 1; }
+    case "$1" in
+        on)
+            echo cake > "$qdisc" 2>/dev/null || { echo 'CAKE_FAILED'; exit 1; }
+            got=$(cat "$qdisc" 2>/dev/null | tr -d ' \r\n')
+            [ "$got" = "cake" ] || { echo 'CAKE_FAILED'; exit 1; }
+            set_conf CAKE on
+            echo 'CAKE=on'
+            ;;
+        off)
+            if [ "$(get_conf BBR)" = "on" ]; then want=fq; else want=pfifo_fast; fi
+            echo "$want" > "$qdisc" 2>/dev/null || { echo 'CAKE_FAILED'; exit 1; }
+            got=$(cat "$qdisc" 2>/dev/null | tr -d ' \r\n')
+            [ "$got" = "$want" ] || { echo 'CAKE_FAILED'; exit 1; }
+            set_conf CAKE off
+            echo 'CAKE=off'
+            ;;
+        *) echo 'INVALID_CAKE_VALUE'; exit 2 ;;
+    esac
+}
+
+ntsync() {
+    case "$1" in
+        on)
+            minor=$(awk '$2 == "ntsync" {print $1; exit}' /proc/misc 2>/dev/null)
+            [ -n "$minor" ] || { echo 'NTSYNC_DRIVER_MISSING'; exit 1; }
+            if [ ! -c /dev/ntsync ]; then
+                mknod /dev/ntsync c 10 "$minor" || { echo 'NTSYNC_NODE_FAILED'; exit 1; }
+                : > "$MARK"
+            fi
+            chmod 0666 /dev/ntsync 2>/dev/null || true
+            set_conf NTSYNC on
+            echo 'NTSYNC=on'
+            ;;
+        off)
+            if [ -f "$MARK" ] && [ -c /dev/ntsync ]; then
+                rm -f /dev/ntsync
+            fi
+            rm -f "$MARK"
+            set_conf NTSYNC off
+            echo 'NTSYNC=off'
+            ;;
+        *) echo 'INVALID_NTSYNC_VALUE'; exit 2 ;;
+    esac
+}
+
+bridge_proc() {
+    awk '
+        /^procs_running / { run = $2 }
+        /^ctxt / { ctxt = $2 }
+        /^pswpin / { swin = $2 }
+        /^pswpout / { sout = $2 }
+        /^pgmajfault / { maj = $2 }
+        /^oom_kill / { oom = $2 }
+        /^pgsteal_kswapd / { recl += $2 }
+        /^pgsteal_direct / { recl += $2 }
+        END {
+            printf "BRIDGE_ABI=1\n"
+            printf "BRIDGE_SOURCE=proc\n"
+            printf "RUNNABLE=%.0f\nSWITCHES=%.0f\n", run, ctxt
+            printf "SWAP_IN=%.0f\nSWAP_OUT=%.0f\n", swin, sout
+            printf "MAJOR_FAULTS=%.0f\nOOM_EVENTS=%.0f\n", maj, oom
+            printf "RECLAIMED=%.0f\n", recl
+            printf "BRIDGE_END=1\n"
+        }
+    ' /proc/stat /proc/vmstat 2>/dev/null
+}
+
+case "$1" in
+    usage) usage_report ;;
+    who) who ;;
+    modules) modules_report ;;
+    attribution) attribution_report ;;
+    mounts) mounts_report ;;
+    bpf) bpf_report ;;
+    perapp) perapp_report ;;
+    pid) pid_report "$2" ;;
+    bridge) bridge_proc ;;
+    metrics) metrics ;;
+    status) status ;;
+    snapshot) snapshot ;;
+    bbr) bbr "$2" "${3:-}" ;;
+    bbr_version)
+        want="$2"
+        avail="$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+        case "$want" in
+            v3|bbr3) target=bbr3 ;;
+            v1|bbr) target=bbr ;;
+            *) echo 'INVALID_BBR_VERSION'; exit 2 ;;
+        esac
+        case " $avail " in
+            *" $target "*) ;;
+            *) echo "${target}_UNAVAILABLE"; exit 1 ;;
+        esac
+        set_conf BBR_VERSION "$target"
+        echo "BBR_VERSION=$target"
+        ;;
+    ksm) switch_bool KSM /sys/kernel/mm/ksm/run 1 0 "$2" ;;
+    zswap) switch_bool ZSWAP /sys/module/zswap/parameters/enabled Y N "$2" ;;
+    mptcp) switch_bool MPTCP /proc/sys/net/mptcp/enabled 1 0 "$2" ;;
+    cake) cake "$2" ;;
+    ntsync) ntsync "$2" ;;
+    damon_reclaim) damon_reclaim "$2" ;;
+    damon_lru_sort) damon_lru_sort "$2" ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ksm|zswap|mptcp|cake|ntsync|damon_reclaim|damon_lru_sort on|off'; exit 2 ;;
+esac

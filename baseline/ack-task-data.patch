@@ -1,0 +1,142 @@
+diff --git a/init/Kconfig.gki b/init/Kconfig.gki
+--- a/init/Kconfig.gki
++++ b/init/Kconfig.gki
+@@ -250,6 +250,21 @@
+ 	bool "XFRM changes required by Android"
+ 	help
+ 	  Android Networking tests fail without this.
++
++config GKI_DYNAMIC_TASK_STRUCT_SIZE
++	bool "Dynamic task_struct size needed for GKI"
++	select ARCH_WANTS_DYNAMIC_TASK_STRUCT
++	help
++	  Avoid static allocation of memory for vendor data in task_struct.
++
++config GKI_TASK_STRUCT_VENDOR_SIZE_MAX
++	int "Max vendor data size in bytes"
++	default 512
++	depends on GKI_DYNAMIC_TASK_STRUCT_SIZE
++	help
++	  Allows vendor to choose the maximum size which can be added to
++	  task_struct dynamically when the GKI_DYNAMIC_TASK_STRUCT_SIZE
++	  option is enabled.
+ 
+ # Atrocities needed for
+ # a) building GKI modules in separate tree, or
+@@ -285,6 +300,7 @@
+ 	select GKI_HIDDEN_MM_CONFIGS
+ 	select GKI_HIDDEN_ETHERNET_CONFIGS
+ 	select GKI_HIDDEN_DMA_CONFIGS
++	select GKI_DYNAMIC_TASK_STRUCT_SIZE
+ 
+ 	help
+ 	  Dummy config option used to enable core functionality used by
+diff --git a/include/linux/sched/task.h b/include/linux/sched/task.h
+--- a/include/linux/sched/task.h
++++ b/include/linux/sched/task.h
+@@ -54,6 +54,9 @@
+ 
+ extern union thread_union init_thread_union;
+ extern struct task_struct init_task;
++#ifdef CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE
++extern u64 vendor_data_pad[CONFIG_GKI_TASK_STRUCT_VENDOR_SIZE_MAX / sizeof(u64)];
++#endif
+ 
+ extern int lockdep_tasklist_lock_is_held(void);
+ 
+@@ -229,4 +232,23 @@
+ 	spin_unlock(&p->alloc_lock);
+ }
+ 
++#ifdef CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE
++static inline void *android_task_vendor_data(struct task_struct *p)
++{
++	if (p == &init_task)
++		return &vendor_data_pad[0];
++
++	return p + 1;
++}
++
++static inline void android_init_dynamic_vendor_data(struct task_struct *p)
++{
++	if (arch_task_struct_size > sizeof(struct task_struct))
++		memset((void *)android_task_vendor_data(p), 0x0,
++		       arch_task_struct_size - sizeof(struct task_struct));
++}
++#else /* !CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE */
++static inline void android_init_dynamic_vendor_data(struct task_struct *p) {}
++#endif /* CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE */
++
+ #endif /* _LINUX_SCHED_TASK_H */
+diff --git a/init/init_task.c b/init/init_task.c
+--- a/init/init_task.c
++++ b/init/init_task.c
+@@ -218,6 +218,11 @@
+ };
+ EXPORT_SYMBOL(init_task);
+ 
++#ifdef CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE
++u64 vendor_data_pad[CONFIG_GKI_TASK_STRUCT_VENDOR_SIZE_MAX / sizeof(u64)];
++EXPORT_SYMBOL_GPL(vendor_data_pad);
++#endif
++
+ /*
+  * Initial thread structure. Alignment of this is handled by a special
+  * linker map entry.
+diff --git a/init/main.c b/init/main.c
+--- a/init/main.c
++++ b/init/main.c
+@@ -980,6 +980,31 @@
+ 		pr_notice("%s%s\n", KERNEL_CMDLINE_PREFIX, cmdline);
+ }
+ 
++#ifdef CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE
++static void __init setup_arch_task_struct_size(void)
++{
++	arch_task_struct_size = sizeof(struct task_struct);
++}
++
++static int __init task_struct_vendor_size_setup(char *str)
++{
++	u64 size;
++
++	if (!str)
++		return -EINVAL;
++
++	size = memparse(str, &str);
++
++	if (size < 0 || size > CONFIG_GKI_TASK_STRUCT_VENDOR_SIZE_MAX)
++		return -EINVAL;
++
++	arch_task_struct_size = sizeof(struct task_struct) + size;
++
++	return 0;
++}
++early_param("android_arch_task_struct_size", task_struct_vendor_size_setup);
++#endif
++
+ asmlinkage __visible __init __no_sanitize_address __noreturn __no_stack_protector
+ void start_kernel(void)
+ {
+@@ -1003,6 +1028,9 @@
+ 	boot_cpu_init();
+ 	page_address_init();
+ 	pr_notice("%s", linux_banner);
++#ifdef CONFIG_GKI_DYNAMIC_TASK_STRUCT_SIZE
++	setup_arch_task_struct_size();
++#endif
+ 	early_security_init();
+ 	setup_arch(&command_line);
+ 	setup_boot_config();
+diff --git a/kernel/fork.c b/kernel/fork.c
+--- a/kernel/fork.c
++++ b/kernel/fork.c
+@@ -1242,7 +1242,7 @@
+ #endif
+ 	android_init_vendor_data(tsk, 1);
+ 	android_init_oem_data(tsk, 1);
+-
++	android_init_dynamic_vendor_data(tsk);
+ 	trace_android_vh_dup_task_struct(tsk, orig);
+ 	return tsk;
+ 

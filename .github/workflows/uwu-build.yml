@@ -34,9 +34,6 @@ env:
   UWU_COMMIT: 88c86f873ff6e13cc7cac96898db9e9ceefff4d5
   SRC_CACHE_VERSION: v2
   FINASU_REPO: LyraVoid/FinaSU
-  FINASU_TAG: v2.2.2
-  FINASU_COMMIT: 28f435b1557d367438de92de08548660332f9ad0
-  FINASU_SIGNER: 2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458
   CLANG_URL: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android17-release/clang-r596125.tar.gz
   CCACHE_KEY_PREFIX: ${{ inputs.toolchain == 'android-22.0.2' && 'uwu-ccache-clang-r596125-v3' || 'uwu-ccache-clang22-v2' }}
   JOBS: '3'
@@ -44,7 +41,7 @@ env:
   CCACHE_COMPILERCHECK: content
 jobs:
   build:
-    if: github.ref == 'refs/heads/uwu-6.6.142'
+    if: github.ref == 'refs/heads/uwu-6.6.142' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -64,6 +61,19 @@ jobs:
             echo "TOOLBIN=$RUNNER_TEMP/llvm22-bin" >> "$GITHUB_ENV"
           fi
           mkdir -p "$RUNNER_TEMP/uwu-out" "$RUNNER_TEMP/uwu-ccache" "$RUNNER_TEMP/clang-r596125" "$RUNNER_TEMP/llvm22-bin"
+
+      - name: Resolve FinaSU pins from upstream.lock.json
+        run: |
+          set -euo pipefail
+          read -r FINASU_COMMIT FINASU_TAG FINASU_SIGNER FINASU_SIZE <<< "$(python3 -B baseline/upstream.py finasu-pins)"
+          test -n "$FINASU_COMMIT"; test -n "$FINASU_TAG"; test -n "$FINASU_SIGNER"; test -n "$FINASU_SIZE"
+          {
+            echo "FINASU_TAG=$FINASU_TAG"
+            echo "FINASU_COMMIT=$FINASU_COMMIT"
+            echo "FINASU_SIGNER=$FINASU_SIGNER"
+            echo "FINASU_SIZE=$FINASU_SIZE"
+          } >> "$GITHUB_ENV"
+          echo "FinaSU $FINASU_TAG $FINASU_COMMIT signer $FINASU_SIGNER size $FINASU_SIZE"
 
       - name: Restore uwu source cache
         id: uwu-cache
@@ -90,7 +100,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/FinaSU
-          key: finasu-src-${{ env.SRC_CACHE_VERSION }}-${{ env.FINASU_COMMIT }}
+          key: finasu-src-${{ env.SRC_CACHE_VERSION }}-${{ hashFiles('baseline/upstream.lock.json') }}
           restore-keys: |
             finasu-src-${{ env.SRC_CACHE_VERSION }}-
 
@@ -198,8 +208,6 @@ jobs:
           set -euo pipefail
           test "$(git -C "$FINASU_DIR" rev-parse HEAD)" = "$FINASU_COMMIT"
           git -C "$FINASU_DIR" checkout -B "云卷云舒意-ace6-uwu-6.6.142" --no-track
-          git -C "$FINASU_DIR" apply --check "$PWD/baseline/finasu-compat.patch"
-          git -C "$FINASU_DIR" apply --whitespace=nowarn "$PWD/baseline/finasu-compat.patch"
           # uwu 把 ReSukiSU 作为驱动软链；换成 FinaSU。
           rm -f "$SRC/kernel/drivers/kernelsu"
           ln -s "$FINASU_DIR/kernel" "$SRC/kernel/drivers/kernelsu"
@@ -347,7 +355,7 @@ jobs:
           export PATH="$TOOLBIN:$PATH"
           ccache --zero-stats
           make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
-            CC="ccache clang" KSU_REQUIRE_PREINIT=1 KSU_EXPECTED_SIZE=0x2cc \
+            CC="ccache clang" KSU_REQUIRE_PREINIT=1 KSU_EXPECTED_SIZE="$FINASU_SIZE" \
             KSU_EXPECTED_HASH="$FINASU_SIGNER" \
             -j"${JOBS}" Image 2>&1 | tee "$OUT/build.log"
           test -f "$OUT/arch/arm64/boot/Image"
@@ -371,7 +379,7 @@ jobs:
           set -euo pipefail
           export PATH="$TOOLBIN:$PATH"
           make -C "$SRC/kernel" O="$OUT" ARCH=arm64 LLVM=1 \
-            CC="ccache clang" KSU_REQUIRE_PREINIT=1 KSU_EXPECTED_SIZE=0x2cc \
+            CC="ccache clang" KSU_REQUIRE_PREINIT=1 KSU_EXPECTED_SIZE="$FINASU_SIZE" \
             KSU_EXPECTED_HASH="$FINASU_SIGNER" \
             -j"${JOBS}" modules 2>&1 | tee "$OUT/modules.log"
           test -f "$OUT/Module.symvers"

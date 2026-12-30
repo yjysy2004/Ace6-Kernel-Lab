@@ -1,20 +1,134 @@
-# OnePlus Ace 6 · R1 双 Recovery 基线
+# OnePlus Ace 6 · R2 / uwuAOSP 内核工程
 
-> **main 分支是历史快照**：最新开发在 `r2-features`（R2）与 `uwu-6.6.142`（uwu）分支。当前预发布：R2 `r2-daily-root-v1.0.6`、uwu `uwu-6.6.142-finasu-v0.5`，均为单一 AK3 单包（内核 + Kernel Center v2.2.1 + ChargeKit v1.1.19）；正式 Latest 为 `r2-daily-root-v1.0.2`。2026-12-30 起不再单独发模块包；KSM/ZSWAP/MPTCP/FANOTIFY/CGROUP_PIDS 因 ABI 不编入；IPVLAN 保留 L2/L3，L3S 用 veth+bridge（模块自带脚本）替代。详见 r2-features/uwu 分支的 README 与 Releases。
+PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 单包（内核 + Kernel Center + ChargeKit）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.2.3 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；预发布包尚未真机验收，刷前备份 boot。
 
+**分支**：`main` 已合并 R2 与 uwu 两条线（原 `r2-features` / `uwu-6.6.142` 分支已合并/归档）；两个内核共用同一份 Kernel Center 模块、veth-bridge 脚本、nft 1.0.9 工具和文档。
 
-PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；不增加第三方 Root 或修改厂商分区。
+## 当前预发布（2026-12-30）
+
+- **R2**：`r2-daily-root-v1.0.7`（预发布）只有一个 AK3 单包，内含内核 + Kernel Center v2.2.2 + ChargeKit v1.1.19；FinaSU 升级到 v2.2.3（33475 / UAPI 7 / b044a462）；离线门禁全绿（原厂导出 9116/9116、驱动依赖 3272/3272、布局/功能/GKI 策略）。
+- **uwu**：`uwu-6.6.142-finasu-v0.6`（预发布）同样只有一个 AK3 单包、同一份 Kernel Center v2.2.2 + ChargeKit；FinaSU v2.2.3；vendor 模块导入 4871 匹配 / 0 不匹配。
+- **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态），随各自内核包刷入，不单独出模块包。
+- **FinaSU v2.2.3**（manager 高级安装选项/自动安全模式/NoMount v2.4.1；内核侧 #128 上游修复，不再需要兼容补丁）随内核内建；UAPI 仍为 7、签名证书沿用原 FolkSU 证书（716 字节 / 2d89…8458）。
+- 正式 Latest 仍是 `r2-daily-root-v1.0.2`（未动）；新包为预发布，**尚未真机验收**，刷前备份 boot。
+- 被取代的预发布（R2 v1.0.4/v1.0.5/v1.0.6、uwu v0.3/v0.4/v0.5）与旧的独立 Kernel Center 模块 Release 已清理；`r2-daily-root-beta3` 保留作为 AK3 模板。
+
+## PLQ110 模块信任与无线检查
+
+仅适配 `ge10635625ae9` 固件。`baseline/plq110-stock.pem` 仅含原厂 Image 内的公开 X.509 证书。用 `SYSTEM_TRUSTED_KEYS` 加入该证书，不关闭模块签名、符号保护或 CRC 检查。保留 9116 项内核导出裁剪名单，独立传入原厂 9312 项访问表与 509 项保护表。原始 Image 和排序定长表的 SHA-256 记录在 `baseline/plq110-kmi.json`。固件变更时必须重新核对。
+
+成品 `gki-policy.json` 只证明镜像包含预期证书和表，不能证明具体模块验签成功。另用 `python3 -B baseline/check_wifi_modules.py rfkill.ko cfg80211.ko` 在 Linux 离线核查同一固件解压后的原厂模块，核对 rfkill 签名、基础 CRC 和 cfg80211 所需的 rfkill 导出名及访问权限；不代替模块间 CRC、加载顺序、HAL 或开关实测。
+
+## 版本身份与管理器显示
+
+自 2026-12-28 的后续构建起，`baseline/build.sh` 从 [plq110-identity.json](baseline/plq110-identity.json) 读取原厂身份：真实 `uname -r` 为 `6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`，`uname -v` 为 `#1 SMP PREEMPT Fri Oct 23 14:59:05 UTC 2026`。构建用户、主机和 timestamp 也按原厂设置；编译器仍是 Ubuntu clang 18.1.3，所以 `/proc/version` 的编译器字段不会与原厂逐字一致。原厂 boot Image 的 SHA-256 固定在同一个文件，换固件必须先核对。
+
+管理器显示的 `Kernel build` 来自 FinaSU 的 `KSU_VERSION_FULL`。构建时把该 clone 的本地分支名设为 `云卷云舒意-ace6-r2-<profile>-4k`，因此 `daily-root` 显示 `v2.2.3-b044a462@云卷云舒意-ace6-r2-daily-root-4k`；版本号 `33475` 和 UAPI `7` 不变。该分支只是本地命名，不改锁定提交或上游源码。原 `ace6-r2-daily-root-4k` 品牌继续保留在 `build-info.txt`、包名和文档中，不再出现在真实内核 release 中。
+
+刷入后要把 FinaSU 管理器的 SUSFS `SPOOF_UNAME` 设为 `default`/恢复真实值；否则 `uname` 仍会显示旧的伪装串，前面的真实版本和构建时间会被覆盖。内核 `SPOOF_UNAME` 能力本身保留。
+
+[`baseline/package_beta3.py`](baseline/package_beta3.py) 是一次性 Beta3 发布脚本，锁定了旧 Image、旧 `uname` 串和旧 ZIP 摘要，**不能用于新内核打包**。新版本由 `r2-package.yml` / `uwu-package.yml` 统一打包：固定使用 beta3 模板（校验 SHA-256），产物为单一 AK3 单包，不再手工另建锁定模板。
+
+## Ace6 内核功能中心模块（Kernel Center v2.2.1，随内核单包）
+
+[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块，**已打包进内核 AnyKernel3 单包**；R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具），刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后加载；不改系统分区，也不再单独发布模块 ZIP。
+
+- **可切换开关**：BBR+FQ（V3/V1）、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 主动回收 / 冷热排序；KSM / ZSWAP / MPTCP 开关保留但当前内核未编入（显示未编入/不可用）。
+- **只读说明/无模块开关**：文件系统与存储、nftables + 表达式、IPVLAN(L2/L3)/MACVLAN/VXLAN、vhost/virtio、USB/IP、USB 串口、Landlock 等；guide 58 项 + 模块 README 说明。
+- **自带工具**：`scripts/veth-bridge.sh`（IPVLAN L3S 替代，veth+bridge 容器网络；`up <容器PID>` / `nat on|off` / `down` / `status`，默认网桥 `br-ace6`）；`bin/nft` + `lib/`（Alpine aarch64 nftables 1.0.9 musl 用户态，见 `NOTICE-nftables.txt`）。
+- 本地校验和打包：
+
+```sh
+python3 -B module/validate.py
+python3 -B module/build.py --out /path/to/new/output
+```
+
+Actions 的 `mode=build` 仍会额外上传 `ace6-kernel-center-module-<attempt>` 供检查，但**不再作为发布资产**；发布只用 `r2-package.yml` / `uwu-package.yml` 生成单一 AK3 单包。详见[模块说明](module/ace6_kernel_center/README.md)。
+
+## 选择功能
+
+[功能对照和实机验收](<R2-FEATURES.md>)。R1.2 以 `c7d3c71` 单独保留。选择 `build` 后指定 `profile`，或在本地指定同名 `PROFILE`。默认 `daily-root`，仅提供内核支持，不附带应用、rootfs 或固件。每次切换配置使用新的 WORK。
+
+自 2026-12-30 起，所有 profile 在配置阶段都会追加 `baseline/roadmap.config`（NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN/VLAN、nftables 核心+表达式、vhost-net/virtio-net、USB/IP、USB 串口内建、Landlock、块 I/O 延迟控制等）；`daily-root` 已包含 CIFS/SMB 客户端（`full-root` 保留额外 `nas.config` 差异）。
+
+| profile | 编译目标 |
+|---|---|
+| `daily-root` | Droidspaces 基础容器、NTSYNC、NTFS3、SquashFS、旧 AK3 的 USER_NS/tmpfs/netfilter 配置、CIFS/SMB，加 FinaSU 2.2.3 与 SUSFS Inline 全功能 |
+| `full-root` | daily-root 加 `nas.config` 的 SMB 差异项 |
+| `daily` / `daily-nas` | 对应的非 root 对照档（不含 FinaSU） |
+| `containers` / `games` / `storage` | 只加基础容器 / NTSYNC / NTFS3 与 SquashFS |
+| `control` | 不启用新功能，用于排查 R2 构建流程 |
+
+构建检查 `olddefconfig` 与最终 Image 中的 IKCONFIG，另查任务布局。root 档把锁定的 FinaSU v2.2.3 完整 Git 历史克隆到 `$WORK/FinaSU`（不是浅克隆），核对提交后软链为 `drivers/kernelsu`；同时应用仓库内锁定的 SUSFS 2.4.0 内核补丁、`fs/susfs.c` 与头文件。Kbuild 使用 `KSU_REQUIRE_PREINIT=1`，预初始化 runner 依赖 `CONFIG_HEADERS_INSTALL=y`。管理器证书使用已验签官方 APK 的签名证书 DER（长度与摘要记录在 `baseline/upstream.lock.json`，v2.2.3 仍为 716 字节 / 2d89…8458）注入。SUSFS 的全部子功能启用，后端为 SUSFS Inline。预编译通用 LKM、容器外置补丁模块、用户态工具均不会自动装入。
+
+旧 AK3 相比此前 R2 实际开启的 7 项配置现在已并入默认 `daily`/`daily-root`：`USER_NS`、`TMPFS_POSIX_ACL`、`TMPFS_XATTR`、`NETFILTER_XT_MATCH_RECENT`、`NETFILTER_XT_TARGET_LOG`、`NF_LOG_IPV6`、`NF_LOG_SYSLOG`；原来重复的 `desktop` 及独立 compat 档不再单独列出。旧包的 `MQ_IOSCHED_ADIOS=m` 在源码树没有实现且包内没有模块，不加入。
+
+构建不会自动装入管理器 APK，也不改系统分区；测试者需自行安装已验签官方 `FinaSU_v2.2.3_33475-release.apk`（不在仓库内）。root 档的内建驱动会改变 KSU 专属 SELinux 域的行为并包含隐藏组件，这是上游内建路径，已按 master 的要求启用；详见 [功能对照](<R2-FEATURES.md>)。不要同时加载旧的外置 `kernelsu`、`droidspaces_core` 或旧 SUSFS 模块。若更新 FinaSU，签名变更需重新核查管理器证书摘要与长度；SUSFS 需按 FinaSU 的合同重新校验。
+
+FinaSU v2.2.3 已在上游修复 issue #128：开启 `CONFIG_KSU_SUSFS_SUS_PATH=y` 时不再编译独立路径隐藏后端（由 SUSFS 负责路径隐藏），因此仓库不再需要 `finasu-compat.patch`，构建也不再应用它。锁定 SUSFS 仍为 2.4.0；FinaSU 的 UAPI 仍为 7、签名证书仍为原 FolkSU 证书（716 字节 DER / 2d89…8458），管理器版本 33475。
+
+## 查更新与维护版本
+
+Actions 选择本分支的 `r1.yml`，默认 `check`。旧版 main 未合并时请指定分支，避免误跑旧流程。也可在仓库根目录用 Python 3.11+、Git、gh 和 curl：
+
+```sh
+python3 -B baseline/upstream.py check
+mkdir -p review
+python3 -B baseline/upstream.py update-finasu --out review
+```
+
+| mode | 行为 |
+|---|---|
+| `check` | 只读比较一加 Ace 6 的固定维护分支、ACK android15-6.6、风驰 finasu-ace6 与 FinaSU 最新正式版；不自动换分支。 |
+
+更新上游请按[上游更新手册](docs/ace6-kernel-lab/07-upstream-update.md)操作；脚本已把 FinaSU 版本/证书长度从锁文件读入构建与打包。
+| `update-finasu` | 只生成版本锁候选，检查新正式版、源码 UAPI、APK 摘要与同一签名（需 apksigner）；接口跨代要人工审核。 |
+| `update-fengchi` | 比对补丁 Git blob，必要时在同一候选中更新补丁及 SHA-256。 |
+| `update-oneplus` | 新提交按固定 SHA 下载对应内核源码归档并重算 SHA-256。 |
+| `build` | 仅编译已提交的锁定输入与选定功能。不会先拉最新分支或自动应用候选。 |
+
+生成候选不会写仓库、推送、建 PR 或合并。相同版本只出报告。遇到错误应查看日志，不能当作“已是最新版”。每次只选一个来源，下载 `ace6-upstream-review-*`，检查差异并在独立分支用 `git apply --check` 验证再决定是否应用。各补丁都基于生成时的锁文件，不要叠用旧补丁。应用后从新 WORK 试贴并跑四项检查。ACK、NTSYNC 和容器移植必须人工审核，不能自动替换。
+
+`baseline/upstream.lock.json` 记录 [FinaSU](https://github.com/LyraVoid/FinaSU/releases) 的目标版本。R1.2 是无 Root 基线；R2 root 档内建锁定的官方 v2.2.3 / 33475 / UAPI 7 源码（`b044a462`）。官方 6.6 预编译 LKM 的版本节为空，不能凭文件名或 APK 验签放行；这里不使用该预编译模块。
 
 ## 构建和判读
 
-在 Actions 中手动运行 **Ace6 R1 — kernel and dual Recovery ABI**。工作流使用 Ubuntu 24.04 和 LLVM 18，从固定的官方源码归档开始。先编译四个关键对象，检查回收路径对 `android_vh_mm_get_zone_mark` 的引用、导出和 CRC `0xb74f2db0`，然后链接 Image。
+手动选择 `build`。工作流使用 Ubuntu 24.04 和 LLVM 18，从固定的官方源码归档开始。先编译四个关键对象，检查回收路径对 `android_vh_mm_get_zone_mark` 的引用、导出和 CRC `0xb74f2db0`，然后链接 Image。使用新 WORK，不复用旧树或输出目录。云端只缓存 ccache（2G 上限，按编译器内容检查），不缓存内核源码树、密钥或最终镜像。
 
 离线检查覆盖普通启动、原厂 Recovery、Aera Recovery、vendor_boot 和 vendor_dlkm。最终还对照原厂 9116 个导出。`check_abi.py` 返回 2 表示扫描到的模块仍有缺口，1 表示更广的原厂接口有差异，0 只表示符号与 CRC 检查通过。两种 Recovery 都要真机测试；不能用单侧结果代替另一侧。没有完整的 system_dlkm 验证，也没有真机放行。
 
-构建报告保留 7 天。仅全表通过后保留实验 Image，不自动生成 AK3。仓库只含补丁、脚本、内核配置和接口表，不含手机原始分区、驱动二进制、私钥或凭据。
+构建报告和诊断镜像分别保留 7 天。`mode=build` 只产出分析镜像/诊断包（**不是刷机包**）；双 REC 和已扫描依赖、全表、BTF 布局、成品功能四项任一失败仍为红灯。可刷的 AK3 单包由 `r2-package.yml` / `uwu-package.yml` 在构建门禁通过后生成并发布为**预发布**（`publish=true`），真机验收前不要当稳定版；两种 REC 均需实测启动、存储、返回系统、Fastbootd 枚举及当前槽动态分区查询。
+
+## R1.2 候选补丁
+
+首轮缺失的 110 个符号已按 [Android common 6.6.165](https://android.googlesource.com/kernel/common/+/c0a5051a72853684b8d1badb447b68bed00a3f92/) 对照，行号见 `baseline/ack-map.tsv`。在一加 6.6.118 上逐项回移 51 组钩子的声明、调用、导出（102 个符号），以及 7 个函数，包括保留原 UFS 入口的有界 CQ 轮询。保留一加 EROFS 检查和原有回收条件。源码检查不等于已编译通过，更不等于运行时兼容。
+
+R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早期参数、初始任务专用 `vendor_data_pad` 和 fork 时的尾部清零。1024 是上限，非默认追加值。`plq110-task-layout.patch` 单独将 dmabuf_info 从槽 3 对齐至原厂槽 1；保留槽 2、3，不移植其他版本的额外字段。`check_layout.py` 核对最终 vmlinux BTF 与固件 1796446010005 的关键偏移，和 CRC 检查相互独立。Oplus 栈映射、system_dlkm 和实机行为仍须独立核对。
 
 ## 来源
 
 - [OnePlusOSS Ace 6 common](https://github.com/OnePlusOSS/android_kernel_common_oneplus_sm8750/tree/65b954a773b183a9999b06bb1b2f921f12eaaf11)（不假定与实际 OTA 完全一致）
 - [Ace 6 HMBIRD patch](https://github.com/zy071114-design/ace6-gki-6.6-fengchi-folksu/blob/31a29dcb174a89bbfb0eb88d9aa71b2bf4458c61/patches/fengchi-ace6.patch)
 - [Android common 6.6 内存水位钩子](https://android.googlesource.com/kernel/common/+/c0a5051a72853684b8d1badb447b68bed00a3f92/mm/vmscan.c)
+
+## 后续系统适配
+
+- [uwuAOSP / ReSukiSU 内核对比与后续适配](docs/ace6-kernel-lab/06-uwu-aosp.md)
+  记录与 `resukisu_gki_kernel_oneplus_ktm_uwu` 的基线、Root、功能和构建验证差异，以及后续独立适配路线。当前 R2 不因该文档改变；R2 功能基线是后续 uwuAOSP 适配的同步清单。
+
+## 2026-12-30 新增内核选项与 ABI 排除项
+
+已编入（内建 `=y`，随 boot-only AK3 一起生效）：NFS_FS、ISO9660_FS、UDF_FS、BTRFS_FS、XFS_FS、BLK_DEV_NBD、NET_SCH_CAKE、MACVLAN、VXLAN、VHOST_NET、VIRTIO_NET、SECURITY_LANDLOCK、BLK_CGROUP_IOLATENCY、USB_SERIAL（内建）+ FTDI_SIO/CH341/CP210X/PL2303、USB_ACM、USBIP_CORE/USBIP_VHCI_HCD/USBIP_HOST；详见 `baseline/roadmap.config`。
+
+**NF_TABLES（nftables，inet/ipv4/ipv6）与 IPVLAN（L2/L3）通过 ABI 布局保护保留：**
+- `NF_TABLES`：`struct net` 的 `nft` 字段后移到结构末尾（既有字段偏移不变）并在 `__GENKSYMS__` 视角隐藏，MODVERSIONS CRC 与原厂一致；`sk_buff.nf_trace` 原厂已有，nftrace 可用。补丁见 `baseline/fix_abi_layout.py`。
+- `NF_TABLES` 表达式已编入（内建）：ct、nat、masq、redir、log、limit、reject、reject_inet、compat、hash、socket、tproxy、xfrm、osf、quota、queue、numgen、connlimit、tunnel；未开 flow offload、netdev/ARP/bridge 族、FIB、SYNPROXY。Android 默认没有 `nft` 用户态命令；Kernel Center 模块已自带 nft 1.0.9（`bin/nft` + musl 运行库），可直接使用，或继续用 iptables。
+- `IPVLAN`：`IPVLAN_L3S` 从 `select NET_L3_MASTER_DEV` 改为 `depends on NET_L3_MASTER_DEV`，L3S 关闭、`NET_L3_MASTER_DEV` 不启用，`struct net_device`/`netns_ipv4` 保持原样；IPVLAN L2/L3 照常可用。
+- `VETH`/`BRIDGE` 原厂已内建并在 roadmap 显式固定为 `=y`，作为 IPVLAN L3S 的替代：Kernel Center v2.2.1 自带 `scripts/veth-bridge.sh`（`up <容器PID>` / `nat on|off` / `down` / `status`），默认网桥 `br-ace6`、宿主 192.168.66.1/24、容器 192.168.66.2/24；宿主 conntrack/NAT 通过桥接后的 veth 流量正常工作。
+- `BTRFS_FS` 会选中 `BLK_CGROUP_PUNT_BIO`，给 `block/blk-cgroup.h` 内部 `struct blkcg_gq` 加两个字段；该私有头厂商模块不可见，已在 `__GENKSYMS__` 视角隐藏字段，内核仍保留 async bio punt，block 导出 CRC 保持原厂。
+- 实测开启 `FANOTIFY + NF_TABLES + IPVLAN`（其余关闭）时 vendor ABI 为 3196 匹配 / 1675 不匹配；三者分别改 `fsnotify_group`+`ucounts` / `struct net` / `net_device`+`netns_ipv4`。
+
+**保持关闭（ABI 原因）：**
+- `CGROUP_PIDS`：会给 `CGROUP_SUBSYS_COUNT` 加一个控制器，使 `struct css_set` / `struct cgroup` 内数组变长，实测与其余新配置一起会令 vendor ABI 大面积不匹配；容器场景用现有 cgroup 控制器即可，故不编入。
+- `FANOTIFY`：`fsnotify_group` 私有 union 撑大 + `ucount_type` 加项，影响面大；手机基本用不到，不编入。
+- `KSM`（`mm_struct` +3 字段）、`ZSWAP`（`mem_cgroup` + `zswap_max`）、`MPTCP`（`proto` + `forward_alloc_get`）：同时开启时 vendor ABI 从 **4871/0** 退化为 **1727/3144**，原厂 991 个 vendor 模块会因 CRC 不符加载失败，R2 的 9116 项门禁也会失败。替代：ZSWAP ↔ ZRAM+ZRAM writeback+hybridswap；KSM ↔ ZRAM/MGLRU/Scene 增强 LMK；MPTCP 手机无场景。

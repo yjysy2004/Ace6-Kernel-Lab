@@ -1,0 +1,23 @@
+{
+  "oneplus": {
+    "ref": "65b954a773b183a9999b06bb1b2f921f12eaaf11",
+    "sha256": "c1c46f87f5a02eb95d4c87f6d19d8a6e898503506e654ce38f79d6c7029b8e1b"
+  },
+  "ack": {
+    "ref": "c0a5051a72853684b8d1badb447b68bed00a3f92"
+  },
+  "fengchi": {
+    "ref": "31a29dcb174a89bbfb0eb88d9aa71b2bf4458c61",
+    "blob": "1eb55c68d65d7c96aa1fa5144f3da17373e6bbb6"
+  },
+  "finasu": {
+    "ref": "b044a4626e2877296747018138ed328c0006a7fa",
+    "tag": "v2.2.3",
+    "uapi": 7,
+    "version_code": 33475,
+    "apk": "FinaSU_v2.2.3_33475-release.apk",
+    "sha256": "8bc2cf2505a3f74cc3ae2b2c13b5c24ac88ef39070858888149109c790e8741c",
+    "signer_sha256": "2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458",
+    "signer_size": 716
+  }
+}

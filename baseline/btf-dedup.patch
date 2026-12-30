@@ -1,0 +1,10 @@
+--- a/scripts/link-vmlinux.sh
++++ b/scripts/link-vmlinux.sh
+@@ -127,4 +127,7 @@
+ 	info "BTF" ${2}
+ 	LLVM_OBJCOPY="${OBJCOPY}" ${PAHOLE} -J ${PAHOLE_FLAGS} ${1}
++	# Canonicalize the base before kallsyms, module BTF and resolve_btfids.
++	python3 "${ACE6_BTF_DEDUP:?}" "${OBJCOPY}" "${1}" || return 1
++	info "BTFDEDUP" ${1}
+ 
+ 	# Create ${2} which contains just .BTF section but no symbols. Add

@@ -1,17 +1,99 @@
-name: Ace6 R1 — kernel and dual Recovery ABI
+name: Ace6 R2 — features and kernel checks
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: '只查版本 / 生成单项候选补丁 / 编译锁定基线'
+        type: choice
+        required: true
+        default: check
+        options: [check, update-finasu, update-fengchi, update-oneplus, build, release-beta3, release-v1]
+      profile:
+        description: '功能组合（仅 build 生效；root 档内建 FinaSU 2.2.2 与完整 SUSFS）'
+        type: choice
+        required: false
+        default: daily-root
+        options: [daily-root, full-root, daily, daily-nas, containers, games, storage, control]
 permissions:
   contents: read
 concurrency:
   group: ace6-r1-${{ github.ref }}
   cancel-in-progress: false
 jobs:
+  beta3:
+    if: inputs.mode == 'release-beta3' && inputs.profile == 'daily-root' && github.ref == 'refs/heads/r2-features' && github.repository == 'yjysy2004/Ace6-Kernel-Lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch pinned Beta2 installer and build 9 from this private repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .private)" = true
+          test "$(gh api "$repo/actions/runs/52210422696" --jq '[.head_sha,.conclusion,.run_attempt]|@tsv')" = $'b2316d204c371fc5c32d246d68f19df34bbd81cf\tsuccess\t1'
+          mkdir "$RUNNER_TEMP/beta3"
+          cd "$RUNNER_TEMP/beta3"
+          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/954204643" > installer.zip
+          gh api "$repo/actions/artifacts/18017191739/zip" > build.zip
+      - name: Verify inputs and repack without executing installer code
+        run: python3 -B baseline/package_beta3.py "$RUNNER_TEMP/beta3"
+      - name: Upload only the verified ZIP to the empty Beta3 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/beta3"
+          file=Ace6-R2-daily-root-beta3-AnyKernel3.zip
+          sha=a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667
+          echo "$sha  $file" | sha256sum -c -
+          endpoint="repos/$GITHUB_REPOSITORY/releases/500288398"
+          gh api "$endpoint" | jq -e '.draft and .prerelease and .tag_name == "r2-daily-root-beta3" and (.assets | length == 0)'
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/zip' \
+            --data-binary "@$file" "https://uploads.github.com/$endpoint/assets?name=$file" | \
+            jq -e --arg hash "sha256:$sha" '.state == "uploaded" and .digest == $hash'
+  upstream:
+    if: inputs.mode != 'build' && inputs.mode != 'release-beta3' && inputs.mode != 'release-v1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Compare upstream without changing the repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          python3 -B baseline/test_upstream.py -v
+          mkdir "$RUNNER_TEMP/review"
+          python3 -B baseline/upstream.py "${MODE:-check}" --out "$RUNNER_TEMP/review" | tee "$RUNNER_TEMP/review/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep review report and optional patch
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ace6-upstream-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/review/
+          retention-days: 7
   build:
+    if: inputs.mode == 'build'
+    needs: module
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
       JOBS: '3'
+      PROFILE: ${{ inputs.profile || 'daily-root' }}
+      USE_CCACHE: '1'
+      CCACHE_MAXSIZE: 2G
+      CCACHE_COMPILERCHECK: content
       OPENBLAS_NUM_THREADS: '1'
       PYTHONDONTWRITEBYTECODE: '1'
     defaults:
@@ -24,43 +106,172 @@ jobs:
       - name: Prepare LLVM 18 and dependencies
         run: |
           echo "WORK=$RUNNER_TEMP/ace6-r1" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$RUNNER_TEMP/ace6-ccache" >> "$GITHUB_ENV"
           sudo apt-get -o Acquire::Retries=3 update
           sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends \
-            build-essential clang-18 lld-18 llvm-18 llvm-18-tools flex bison bc libelf-dev \
-            libssl-dev libzstd-dev zlib1g-dev pahole python3-numpy python3-lz4 python3-pyelftools
+            build-essential ccache clang-18 lld-18 llvm-18 llvm-18-tools flex bison bc libelf-dev \
+            libssl-dev libzstd-dev zlib1g-dev pahole libbpf1 python3-numpy python3-lz4 python3-pyelftools
           /usr/bin/python3 -c 'import numpy, lz4.block, elftools'
           df -h "$RUNNER_TEMP"
+      - name: Restore compiler cache
+        id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ace6-ccache
+          key: ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-${{ env.PROFILE }}-${{ hashFiles('baseline/*.patch', 'baseline/*.config', 'baseline/build.sh', 'baseline/features.py', 'baseline/upstream.lock.json', 'baseline/plq110-identity.json', 'baseline/susfs/**') }}
+          restore-keys: |
+            ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-
       - name: Check inputs, build HMBIRD and link ARM64 Image
+        id: compile
         run: |
           export PATH="/usr/lib/llvm-18/bin:/usr/bin:$PATH"
+          ccache --zero-stats
           bash baseline/build.sh ci-compile
-      - name: Check boot, stock Recovery, Aera Recovery and stock ABI
+      - name: Record compiler cache statistics
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        run: ccache --show-stats | tee "$WORK/reports/ccache.txt"
+      - name: Save compiler cache independently of the ABI verdict
+        if: "!cancelled() && steps.compile.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'"
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ace6-ccache
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Read linked kernel exports and CRCs
+        id: audit
+        if: "!cancelled() && steps.compile.outcome == 'success'"
         run: |
-          rc=0
-          /usr/bin/python3 baseline/check_abi.py "$WORK/out/arch/arm64/boot/Image" > "$WORK/reports/image-abi.json" || rc=$?
-          /usr/bin/python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import os, json, pathlib
-          doc=json.loads((pathlib.Path(os.environ['WORK'])/'reports/image-abi.json').read_text())
-          print('### Offline ABI checks — not a flash approval\n\n|Profile|Matched|Missing|Changed|\n|---|---:|---:|---:|')
-          for name, row in doc.items():
-              if isinstance(row,dict):
-                  print(f"|{name}|{row['equal']}/{row['total']}|{len(row['missing'])}|{len(row['changed'])}|")
-          print('\nPhysical boot and both recovery tests are still required.')
-          PY
-          exit "$rc"
+          /usr/bin/python3 baseline/gates.py audit "$WORK/out/arch/arm64/boot/Image" "$WORK/reports/image-abi.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: Require boot, BOTH recoveries and all scanned drivers
+        id: scanned
+        if: "!cancelled() && steps.audit.outcome == 'success'"
+        run: /usr/bin/python3 baseline/gates.py devices "$WORK/reports/image-abi.json"
+      - name: Require all 9116 stock exports and CRCs
+        id: stock
+        if: "!cancelled() && steps.audit.outcome == 'success'"
+        run: /usr/bin/python3 baseline/gates.py stock "$WORK/reports/image-abi.json"
+      - name: Require PLQ110 task layout including DMA-BUF and HMBIRD fields
+        id: layout
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        run: /usr/bin/python3 baseline/check_layout.py "$WORK/out/vmlinux" "$PROFILE" | tee "$WORK/reports/task-layout.json"
+      - name: Confirm selected features in the linked Image
+        id: features
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        run: /usr/bin/python3 baseline/features.py image "$PROFILE" "$WORK/out/arch/arm64/boot/Image" | tee "$WORK/reports/features.json"
+      - name: Require PLQ110 module certificate and both GKI symbol tables
+        id: policy
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        run: /usr/bin/python3 baseline/gki_policy.py audit "$WORK/out/arch/arm64/boot/Image" | tee "$WORK/reports/gki-policy.json"
+      - name: Collect diagnostic Image even when ABI mismatches
+        id: collect
+        if: "!cancelled() && steps.compile.outcome == 'success'"
+        env:
+          SCANNED: ${{ steps.scanned.outcome }}
+          STOCK: ${{ steps.stock.outcome }}
+          LAYOUT: ${{ steps.layout.outcome }}
+          FEATURES: ${{ steps.features.outcome }}
+          POLICY: ${{ steps.policy.outcome }}
+        run: |
+          dir="$WORK/analysis-only"
+          mkdir -p "$dir"
+          cp "$WORK/out/arch/arm64/boot/Image" "$WORK/reports/image.sha256" "$dir/"
+          (cd "$dir" && sha256sum -c image.sha256)
+          printf 'NOT FOR FLASHING. Offline diagnostics only. No physical boot tests.\nCommit: %s\nScanned: %s\nStock: %s\nLayout: %s\n' "$GITHUB_SHA" "$SCANNED" "$STOCK" "$LAYOUT" > "$dir/DO-NOT-FLASH.txt"
+          printf 'Profile: %s\nEmbedded features: %s\n' "$PROFILE" "$FEATURES" >> "$dir/DO-NOT-FLASH.txt"
+          printf 'GKI policy: %s\n' "$POLICY" >> "$dir/DO-NOT-FLASH.txt"
+          if [[ -s $WORK/reports/gki-policy.json ]]; then cp "$WORK/reports/gki-policy.json" "$dir/"; fi
+          if [[ -s $WORK/reports/features.json ]]; then cp "$WORK/reports/features.json" "$dir/"; fi
+          if [[ -s $WORK/reports/task-layout.json ]]; then cp "$WORK/reports/task-layout.json" "$dir/"; fi
+          if [[ -s $WORK/reports/image-abi.json ]]; then cp "$WORK/reports/image-abi.json" "$dir/"; fi
+      - name: Retain unapproved lab Image for offline diagnosis only
+        if: "!cancelled() && steps.collect.outcome == 'success'"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ace6-r2-${{ env.PROFILE }}-ANALYSIS-ONLY-DO-NOT-FLASH-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/ace6-r1/analysis-only/
+          retention-days: 7
+          if-no-files-found: error
       - name: Upload build logs and compatibility report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ace6-r1-diagnostics
+          name: ace6-r2-${{ env.PROFILE }}-diagnostics-${{ github.run_attempt }}
           path: ${{ runner.temp }}/ace6-r1/reports/
           retention-days: 7
           if-no-files-found: warn
-      - name: Retain lab Image only if every check passed
-        if: success()
+  module:
+    if: inputs.mode == 'build'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate and package Ace6 Kernel Center module
+        id: center
+        run: |
+          set -euo pipefail
+          node module/test-console.js
+          python3 -B module/validate.py
+          python3 -B module/build.py --out "$RUNNER_TEMP/module"
+          (cd "$RUNNER_TEMP/module" && sha256sum -c module.sha256)
+      - name: Upload Ace6 Kernel Center module
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ace6-r1-lab-not-for-flashing
-          path: ${{ runner.temp }}/ace6-r1/out/arch/arm64/boot/Image
+          name: ace6-kernel-center-module-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/module/
           retention-days: 7
           if-no-files-found: error
+  v1:
+    if: inputs.mode == 'release-v1' && inputs.profile == 'daily-root' && github.ref == 'refs/heads/r2-features' && github.repository == 'yjysy2004/Ace6-Kernel-Lab'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify run 12 kernel, build current module and package installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          test "$(gh api "$repo" --jq .private)" = true
+          test "$(gh api "$repo/actions/runs/52228826590" --jq '[.head_sha,.conclusion,.run_attempt]|@tsv')" = $'b5d9784719d7232c119144c32bdaf44b1be9ac40\tsuccess\t1'
+          mkdir "$RUNNER_TEMP/release-v1"
+          cd "$RUNNER_TEMP/release-v1"
+          kernel_id=$(gh api "$repo/actions/runs/52228826590/artifacts" --jq '.artifacts[]|select(.name|startswith("ace6-r2-daily-root-ANALYSIS-ONLY"))|.id' | head -n 1)
+          test -n "$kernel_id"
+          gh api "$repo/actions/artifacts/$kernel_id/zip" > kernel-artifact.zip
+          python3 -B "$GITHUB_WORKSPACE/module/build.py" --out module
+          (cd module && sha256sum -c module.sha256 && zip -q ../module-artifact.zip Ace6-Kernel-Center-v1.1.0.zip module.sha256)
+          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/955883335" > installer.zip
+          python3 -B "$GITHUB_WORKSPACE/baseline/package_release.py" \
+            --kernel-artifact kernel-artifact.zip \
+            --module-artifact module-artifact.zip \
+            --template installer.zip \
+            --out out
+          (cd out && sha256sum -c SHA256SUMS)
+      - name: Upload only verified assets to the V1.0.0 draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          cd "$RUNNER_TEMP/release-v1/out"
+          release_id=$(gh api "$repo/releases?per_page=100" --jq '.[]|select(.tag_name=="r2-daily-root-v1.0.0")|.id' | head -n 1)
+          test -n "$release_id"
+          gh api "$repo/releases/$release_id" | jq -e '.draft == true and .prerelease == false and .tag_name == "r2-daily-root-v1.0.0" and (.assets | length == 0)'
+          for file in Ace6-R2-daily-root-v1.0.0-AnyKernel3.zip Ace6-Kernel-Center-v1.1.0.zip SHA256SUMS; do
+            digest=$(sha256sum "$file" | cut -d' ' -f1)
+            existing=$(gh api "$repo/releases/$release_id" | jq -r --arg name "$file" '.assets[]|select(.name==$name)|.digest' | head -n 1)
+            if [ -n "$existing" ]; then
+              test "$existing" = "sha256:$digest"
+              continue
+            fi
+            curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
+              --data-binary "@$file" "https://uploads.github.com/$repo/releases/$release_id/assets?name=$file" | \
+              jq -e --arg name "$file" --arg hash "sha256:$digest" '.name == $name and .state == "uploaded" and .digest == $hash'
+          done

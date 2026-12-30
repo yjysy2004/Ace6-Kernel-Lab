@@ -1,0 +1,13 @@
+{
+  "stock_boot_img_sha256": "46eb96add80addfdb5791cd25dc5ef71e6dbcc36f5add5484e36885753db34bf",
+  "stock_kernel_image_sha256": "0693d2b9ff61f95588507abd1deab39a4b63a530175f582445c2ca6de0e49fef",
+  "release": "6.6.118-android15-8-ge10635625ae9-abogki577807702-4k",
+  "localversion": "-android15-8-ge10635625ae9-abogki577807702-4k",
+  "uts_version": "#1 SMP PREEMPT Fri Oct 23 14:59:05 UTC 2026",
+  "build_timestamp": "Fri Oct 23 14:59:05 UTC 2026",
+  "build_version": "1",
+  "build_user": "kleaf",
+  "build_host": "build-host",
+  "manager_name": "云卷云舒意",
+  "brand_prefix": "ace6-r2"
+}
