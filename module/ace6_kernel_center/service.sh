@@ -59,3 +59,10 @@ restore_memory_switch() {
 restore_memory_switch DAMON_RECLAIM /sys/module/damon_reclaim/parameters/enabled
 restore_memory_switch DAMON_LRU_SORT /sys/module/damon_lru_sort/parameters/enabled
 
+
+if [ "$(get_conf NETPRIO)" = "on" ]; then
+    sh "$MODDIR/scripts/control.sh" netprio on >/dev/null 2>&1 || true
+fi
+if [ "$(get_conf WEAKNET)" = "on" ]; then
+    sh "$MODDIR/scripts/control.sh" weaknet on >/dev/null 2>&1 || true
+fi

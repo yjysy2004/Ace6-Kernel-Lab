@@ -67,6 +67,8 @@
         <div><span>DAMON 主动回收</span><strong id="reclaimNow">—</strong></div>
         <div><span>DAMON 冷热排序</span><strong id="lruSortNow">—</strong></div>
         <div><span>CAKE 默认队列</span><strong id="cakeNow">—</strong></div>
+        <div><span>低延迟优先</span><strong id="netprioNow">—</strong></div>
+        <div><span>弱网优化</span><strong id="weaknetNow">—</strong></div>
       </div>
     </section>
 
@@ -95,6 +97,26 @@
         </div>
         <label class="switch" aria-label="CAKE 默认队列开关">
           <input id="cakeToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>低延迟优先 <em>实验性</em></strong>
+          <p>用 nft 给 DNS 与 UDP 游戏/语音标 DSCP（EF/AF41），排除 QUIC（UDP 443/80）；不替换 wlan0/rmnet 厂商队列。开启 CAKE 后本机队列可识别优先级；不能控制其他设备或运营商。</p>
+        </div>
+        <label class="switch" aria-label="低延迟优先开关">
+          <input id="netprioToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>弱网优化 <em>实验性</em></strong>
+          <p>设置 tcp_mtu_probing=1、tcp_syn_retries=4、tcp_retries2=12、tcp_fastopen=3、tcp_slow_start_after_idle=0 与 tcp_plb_*（若内核支持）；关闭恢复开启前的原值。不改善射频信号。</p>
+        </div>
+        <label class="switch" aria-label="弱网优化开关">
+          <input id="weaknetToggle" type="checkbox">
           <span class="slider"></span>
         </label>
       </div>

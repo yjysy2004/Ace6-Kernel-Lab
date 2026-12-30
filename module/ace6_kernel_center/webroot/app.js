@@ -63,7 +63,9 @@
       ['USB/IP', '已编入', 'compiled', 'USB/IP core/vhci/host 已编入；用 usbip 工具导出/连接 USB 设备，无模块开关。'],
       ['MPTCP', '未编入 · ABI 限制', 'absent', '多路径 TCP，把一条连接分散到多条路径。当前构建为保持原厂模块 ABI 未编入（会改 struct proto）；模块不提供开关，仅在此说明。'],
       ['WireGuard / TUN', '已内建', 'compiled', '内核 WireGuard 和 TUN 设备，只有创建隧道或虚拟网卡时才参与；Android 官方客户端通常走用户态实现。'],
-      ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。']
+      ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。'],
+      ['低延迟优先（DSCP）', '可切换 · 默认关闭', 'manager', '用模块自带 nft 在 output 链给 DNS 与 UDP 游戏/语音标 DSCP：DNS、常见游戏/语音端口（3074、3478-3480、4380、27015-27030）标 EF，其他非 QUIC（UDP 443/80）UDP 标 AF41；不替换 wlan0 厂商 HTB/WMM 队列。建议同时开启 CAKE（diffserv 模式）让本机队列识别优先级；对路由器/AP/运营商不保证，不能控制其他设备。'],
+      ['弱网优化', '可切换 · 默认关闭', 'manager', '信号差/丢包时设置 tcp_mtu_probing=1、tcp_syn_retries=4、tcp_retries2=12、tcp_fastopen=3、tcp_slow_start_after_idle=0，以及内核支持的 tcp_plb_*=1/2/3；关闭恢复开启前原值。只改善传输层恢复/排队，不改善射频信号，不替代 Wi-Fi 驱动/漫游/基站。']
     ]],
     ['文件系统与存储', [
       ['F2FS 压缩', '已内建', 'compiled', 'LZ4 / ZSTD 压缩支持；需要文件和挂载策略，已有数据不会因编译支持自动压缩。'],
@@ -439,7 +441,9 @@
   var memorySwitches = {
     reclaim: {id: 'reclaimToggle', command: 'damon_reclaim', key: 'DAMON_RECLAIM', label: 'DAMON 主动回收', on: '开启 DAMON 主动回收', off: '关闭 DAMON 主动回收'},
     lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'},
-    cake: {id: 'cakeToggle', command: 'cake', key: 'CAKE', label: 'CAKE 默认队列', on: '把默认队列设为 cake（与 BBR+FQ 互斥）', off: '恢复默认队列 fq/pfifo_fast'}
+    cake: {id: 'cakeToggle', command: 'cake', key: 'CAKE', label: 'CAKE 默认队列', on: '把默认队列设为 cake（可单独或配合 BBR）', off: '恢复默认队列 fq/pfifo_fast'},
+    netprio: {id: 'netprioToggle', command: 'netprio', key: 'NETPRIO', label: '低延迟优先', on: '开启低延迟优先（nft DSCP 标记）', off: '关闭低延迟优先'},
+    weaknet: {id: 'weaknetToggle', command: 'weaknet', key: 'WEAKNET', label: '弱网优化', on: '开启弱网优化（TCP 参数）', off: '关闭弱网优化并恢复原值'}
   };
   function memoryState(value) {
     if (value === 'on') return '运行中';
@@ -467,6 +471,8 @@
     setText('reclaimNow', memoryState(state.DAMON_RECLAIM_NOW));
     setText('lruSortNow', memoryState(state.DAMON_LRU_SORT_NOW));
     setText('cakeNow', memoryState(state.CAKE_NOW));
+    setText('netprioNow', memoryState(state.NETPRIO_NOW));
+    setText('weaknetNow', memoryState(state.WEAKNET_NOW));
     var version = state.TCP_CONGESTION === 'bbr3' ? 'bbr3' : state.TCP_CONGESTION === 'bbr' ? 'bbr' : (state.BBR_VERSION === 'bbr' ? 'bbr' : 'bbr3');
     var avail = state.TCP_AVAILABLE || '';
     if (avail) {
@@ -690,7 +696,7 @@
     $('lruSortToggle').addEventListener('change', function (event) {
       toggleMemory('lruSort', event.target.checked);
     });
-    ['cake'].forEach(function (kind) {
+    ['cake', 'netprio', 'weaknet'].forEach(function (kind) {
       $(memorySwitches[kind].id).addEventListener('change', function (event) {
         toggleMemory(kind, event.target.checked);
       });

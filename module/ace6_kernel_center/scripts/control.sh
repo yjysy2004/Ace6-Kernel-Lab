@@ -2,6 +2,9 @@
 # Fixed-action control helper for the Ace6 Kernel Center WebUI.
 CONF=/data/adb/ace6_kernel_center.conf
 MARK=/data/adb/ace6_kernel_center.ntsync
+WEAKNET_PREV=/data/adb/ace6_kernel_center.weaknet.prev
+MODDIR=${0%/*}/..
+NFT="$MODDIR/bin/nft"
 
 get_conf() {
     [ -f "$CONF" ] || return 0
@@ -327,6 +330,10 @@ status() {
         *) printf 'CAKE_NOW=off\n' ;;
     esac
     printf 'CAKE_SETTING=%s\n' "$(get_conf CAKE)"
+    printf 'NETPRIO_NOW=%s\n' "$(netprio_now)"
+    printf 'NETPRIO_SETTING=%s\n' "$(get_conf NETPRIO)"
+    printf 'WEAKNET_NOW=%s\n' "$(weaknet_now)"
+    printf 'WEAKNET_SETTING=%s\n' "$(get_conf WEAKNET)"
     printf 'STATUS_END=yes\n'
 }
 
@@ -399,6 +406,100 @@ cake() {
             ;;
         *) echo 'INVALID_CAKE_VALUE'; exit 2 ;;
     esac
+}
+
+
+netprio_now() {
+    if [ ! -x "$NFT" ]; then
+        chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true
+    fi
+    [ -x "$NFT" ] || { echo missing; return 0; }
+    "$NFT" list table inet ace6_prio >/dev/null 2>&1 && echo on || echo off
+}
+
+netprio() {
+    case "$1" in on|off) ;; *) echo 'INVALID_NETPRIO_VALUE'; exit 2 ;; esac
+    if [ "$1" = "off" ]; then
+        [ -x "$NFT" ] && "$NFT" delete table inet ace6_prio >/dev/null 2>&1 || true
+        set_conf NETPRIO off
+        echo 'NETPRIO=off'
+        return 0
+    fi
+    if [ ! -x "$NFT" ]; then
+        chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true
+    fi
+    [ -x "$NFT" ] || { echo 'NETPRIO_NFT_MISSING'; exit 1; }
+    "$NFT" list table inet ace6_prio >/dev/null 2>&1 && "$NFT" delete table inet ace6_prio >/dev/null 2>&1
+    "$NFT" -f - >/dev/null 2>&1 <<'NFTEOF' || { echo 'NETPRIO_FAILED'; exit 1; }
+table inet ace6_prio {
+    chain output {
+        type filter hook output priority mangle; policy accept;
+        udp dport 53 ip dscp set ef accept
+        udp dport 53 ip6 dscp set ef accept
+        udp dport { 3074, 3478-3480, 4380, 27015-27030 } ip dscp set ef accept
+        udp dport { 3074, 3478-3480, 4380, 27015-27030 } ip6 dscp set ef accept
+        udp dport != { 443, 80 } ip dscp set af41 accept
+        udp dport != { 443, 80 } ip6 dscp set af41 accept
+    }
+}
+NFTEOF
+    "$NFT" list table inet ace6_prio >/dev/null 2>&1 || { echo 'NETPRIO_VERIFY_FAILED'; exit 1; }
+    set_conf NETPRIO on
+    echo 'NETPRIO=on'
+}
+
+WEAKNET_KEYS='tcp_mtu_probing tcp_syn_retries tcp_retries2 tcp_fastopen tcp_slow_start_after_idle tcp_plb_enabled tcp_plb_idle_retransmit_rounds tcp_plb_retransmit_threshold'
+weaknet_target() {
+    case "$1" in
+        tcp_mtu_probing) echo 1 ;;
+        tcp_syn_retries) echo 4 ;;
+        tcp_retries2) echo 12 ;;
+        tcp_fastopen) echo 3 ;;
+        tcp_slow_start_after_idle) echo 0 ;;
+        tcp_plb_enabled) echo 1 ;;
+        tcp_plb_idle_retransmit_rounds) echo 2 ;;
+        tcp_plb_retransmit_threshold) echo 3 ;;
+    esac
+}
+weaknet_path() { echo "/proc/sys/net/ipv4/$1"; }
+weaknet_now() {
+    any=0; match=1
+    for k in $WEAKNET_KEYS; do
+        f=$(weaknet_path "$k"); [ -e "$f" ] || continue
+        any=1
+        [ "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" = "$(weaknet_target "$k")" ] || match=0
+    done
+    [ "$any" = 1 ] || { echo missing; return 0; }
+    [ "$match" = 1 ] && echo on || echo off
+}
+weaknet() {
+    case "$1" in on|off) ;; *) echo 'INVALID_WEAKNET_VALUE'; exit 2 ;; esac
+    if [ "$1" = "on" ]; then
+        if [ ! -f "$WEAKNET_PREV" ]; then
+            : > "$WEAKNET_PREV"
+            for k in $WEAKNET_KEYS; do
+                f=$(weaknet_path "$k"); [ -e "$f" ] || continue
+                printf '%s=%s\n' "$k" "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" >> "$WEAKNET_PREV"
+            done
+        fi
+        for k in $WEAKNET_KEYS; do
+            f=$(weaknet_path "$k"); [ -e "$f" ] || continue
+            echo "$(weaknet_target "$k")" > "$f" 2>/dev/null || true
+        done
+        set_conf WEAKNET on
+        echo 'WEAKNET=on'
+    else
+        if [ -f "$WEAKNET_PREV" ]; then
+            while IFS='=' read -r k v; do
+                [ -n "$k" ] || continue
+                f=$(weaknet_path "$k"); [ -e "$f" ] || continue
+                [ -n "$v" ] && echo "$v" > "$f" 2>/dev/null || true
+            done < "$WEAKNET_PREV"
+            rm -f "$WEAKNET_PREV" 2>/dev/null || true
+        fi
+        set_conf WEAKNET off
+        echo 'WEAKNET=off'
+    fi
 }
 
 ntsync() {
@@ -481,5 +582,7 @@ case "$1" in
     ntsync) ntsync "$2" ;;
     damon_reclaim) damon_reclaim "$2" ;;
     damon_lru_sort) damon_lru_sort "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort on|off'; exit 2 ;;
+    netprio) netprio "$2" ;;
+    weaknet) weaknet "$2" ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off'; exit 2 ;;
 esac
