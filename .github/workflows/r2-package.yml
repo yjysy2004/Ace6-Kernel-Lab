@@ -6,10 +6,12 @@ on:
         description: 'R2 build run id (artifact ace6-r2-daily-root-ANALYSIS-ONLY-DO-NOT-FLASH-1)'
         type: string
         required: true
+        default: '52701561141'
       version:
-        description: 'package version, e.g. v1.0.5'
+        description: 'package version, e.g. v1.0.7'
         type: string
         required: true
+        default: 'v1.0.6'
       publish:
         description: 'create/update GitHub release (pre-release)'
         type: boolean

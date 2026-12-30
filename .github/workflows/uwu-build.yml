@@ -218,6 +218,12 @@ jobs:
           test -L "$SRC/kernel/drivers/kernelsu"
           ls -l "$SRC/kernel/drivers/kernelsu"
 
+      - name: Fix fanotify_fdinfo for SUSFS 3-arg callback
+        run: |
+          set -euo pipefail
+          python3 -B "$PWD/baseline/fix_fanotify_susfs.py" "$SRC/kernel/fs/notify/fdinfo.c"
+          grep -n -A4 'fanotify_fdinfo' "$SRC/kernel/fs/notify/fdinfo.c" | head -12
+
       - name: Apply HMBIRD patch (experimental)
         if: inputs.hmbird
         run: |
@@ -258,6 +264,23 @@ jobs:
             exit 1
           fi
 
+      - name: Apply BBRv3 backport
+        run: |
+          set -euo pipefail
+          set +e
+          patch -d "$SRC/kernel" -p1 --fuzz=3 --batch --forward < "$PWD/baseline/bbrv3.patch" \
+            > "$OUT/bbrv3-patch.log" 2>&1
+          rc=$?
+          set -e
+          tail -30 "$OUT/bbrv3-patch.log"
+          if [ "$rc" != 0 ] || find "$SRC/kernel" -name '*.rej' | grep -q .; then
+            echo "BBRv3 patch has rejects" >&2
+            find "$SRC/kernel" -name '*.rej' -print
+            exit 1
+          fi
+          sed -i 's#/\* Caller made space either from:->#/* Caller made space either from:#' "$SRC/kernel/net/ipv4/tcp_input.c"
+          echo "BBRv3 backport applied with fuzz"
+
       - name: Add HMBIRD v2 compatibility exports
         if: inputs.hmbird != true
         run: |
@@ -292,6 +315,13 @@ jobs:
           echo 'obj-y += hmbird_compat.o' >> "$SRC/kernel/drivers/Makefile"
           grep -n 'ktm_hmbird' "$SRC/kernel/drivers/hmbird_compat.c"
 
+      - name: Apply ABI layout guards (NF_TABLES / IPVLAN)
+        run: |
+          set -euo pipefail
+          python3 -B "$PWD/baseline/fix_abi_layout.py" "$SRC/kernel"
+          grep -n -A12 'ABI guard (ace6)' "$SRC/kernel/include/net/net_namespace.h"
+          grep -n -A5 'config IPVLAN_L3S' "$SRC/kernel/drivers/net/Kconfig"
+
       - name: Configure kernel (FinaSU + SUSFS)
         run: |
           set -euo pipefail
@@ -301,6 +331,8 @@ jobs:
           grep -q '^CONFIG_HEADERS_INSTALL=y$' "$OUT/.config" || echo 'CONFIG_HEADERS_INSTALL=y' >> "$OUT/.config"
           if [ "${{ inputs.hmbird }}" = "true" ]; then echo 'CONFIG_HMBIRD_SCHED=y' >> "$OUT/.config"; fi
           if [ "${{ inputs.r2feat }}" = "true" ]; then cat "$PWD/uwu/r2-features.config" >> "$OUT/.config"; fi
+          cat "$PWD/uwu/bbrv3.config" >> "$OUT/.config"
+          cat "$PWD/uwu/roadmap.config" >> "$OUT/.config"
           export PATH="$TOOLBIN:$PATH"
           command -v clang
           clang --version | head -2

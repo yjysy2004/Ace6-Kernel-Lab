@@ -1,5 +1,8 @@
 # OnePlus Ace 6 · R1 双 Recovery 基线
 
+> **main 分支是历史快照**：最新开发在 `r2-features`（R2）与 `uwu-6.6.142`（uwu）分支。当前预发布：R2 `r2-daily-root-v1.0.6`、uwu `uwu-6.6.142-finasu-v0.5`，均为单一 AK3 单包（内核 + Kernel Center v2.2.1 + ChargeKit v1.1.19）；正式 Latest 为 `r2-daily-root-v1.0.2`。2026-12-30 起不再单独发模块包；KSM/ZSWAP/MPTCP/FANOTIFY/CGROUP_PIDS 因 ABI 不编入；IPVLAN 保留 L2/L3，L3S 用 veth+bridge（模块自带脚本）替代。详见 r2-features/uwu 分支的 README 与 Releases。
+
+
 PLQ110 / ossi / SM8750。诊断工程，不是可刷内核。只构建 ARM64 Image，保留 HMBIRD、模块版本检查、CFI 和签名保护；不增加第三方 Root 或修改厂商分区。
 
 ## 构建和判读
