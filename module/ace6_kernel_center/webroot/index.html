@@ -50,7 +50,7 @@
     </details>
     <details class="card" id="attributionPanel">
       <summary>归因 · 设备持有者 / 模块依赖 / 挂载 / BPF·BTF / 应用占用</summary>
-      <p class="hint">只读 /proc 与 sysfs，展开时采样一次。“持有”是此刻快照，不保证历史或操作成功；全局共享功能（BBR、PSI、MGLRU、ZRAM 等）无法归因到单个应用。</p>
+      <p class="hint">只读 /proc 与 sysfs，展开时一次采样（单次 `attribution` 调用）。“持有”是此刻快照，不保证历史或操作成功；全局共享功能（BBR、PSI、MGLRU、ZRAM 等）无法归因到单个应用。</p>
       <pre id="attributionReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
     <section class="card">
@@ -122,7 +122,7 @@
 
     <details class="card" id="moduleGuide">
       <summary>功能模块 · 展开查看每项用途</summary>
-      <p class="hint">按功能分组，默认折叠。展开只显示本地说明，不读取内核或触发配对核验，也不会启用任何功能。</p>
+      <p class="hint">按功能分组，默认折叠。展开只显示本地说明，不读取内核，也不会启用任何功能；是否编入以“当前内核能力”的实际 config 为准。</p>
       <p class="hint" id="guideCount"></p>
       <div id="guideList"></div>
     </details>

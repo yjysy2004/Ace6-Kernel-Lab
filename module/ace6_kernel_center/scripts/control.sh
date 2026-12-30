@@ -83,7 +83,6 @@ usage_report() {
          END {if(!found) print "ZRAM 交换：未观察到"}' /proc/swaps 2>/dev/null || echo '交换：未知'
     awk '{print "ZRAM 失败读 / 失败写计数：" $1 " / " $2 "（0 表示正常）"}' /sys/block/zram0/io_stat 2>/dev/null || echo 'ZRAM I/O：未知'
     awk -F'[: ]+' '/^[ ]*wlan[0-9]+:/ {sub(/^ +/,"");print $1 " 收 / 发包：" $3 " / " $11 " · 错误 " $4 " / " $12}' /proc/net/dev 2>/dev/null
-    awk '$1 ~ /^(veth|bridge|wireguard|kvm|ntsync|ntfs3|squashfs|cifs|qca_cld3_kiwi_v2)$/ {print "模块 " $1 " 引用数 " $3}' /proc/modules 2>/dev/null
     for u in /sys/class/udc/*/state; do
         if [ -r "$u" ]; then printf 'USB gadget：%s\n' "$(cat "$u")"; fi
     done
@@ -131,7 +130,7 @@ perapp_report() {
                 $1=="anon" { anon += $2; f=1 }
                 END { if (f) printf "%s|%d|%d|%d\n", uid, swap, anon, zswap }
             ' $files 2>/dev/null
-        done | sort -t'|' -k2,2nr -k3,3nr | head -n 8 | while IFS='|' read -r uid swap anon zswap; do
+        done | sort -t'|' -k2,2nr | head -n 8 | while IFS='|' read -r uid swap anon zswap; do
             [ "${swap:-0}" -gt 0 ] || [ "${anon:-0}" -gt 0 ] || continue
             name=''
             [ -r "$MAP" ] && name=$(awk -v u="$uid" '$2 == u { print $1; exit }' "$MAP" 2>/dev/null)
@@ -193,6 +192,24 @@ mounts_report() {
     done
     echo '---'
     echo '独立挂载命名空间单独列出；挂载归因只列 ntfs3/cifs/squashfs/外置存储/非系统 FUSE 等，按挂载点+类型去重，最多 20 条。'
+    printf 'REPORT_END=yes\n'
+}
+
+attribution_report() {
+    echo '【设备持有者 who】'
+    who | grep -v '^REPORT_END=yes$'
+    echo
+    echo '【模块依赖 modules】'
+    modules_report | grep -v '^REPORT_END=yes$'
+    echo
+    echo '【挂载 mounts】'
+    mounts_report | grep -v '^REPORT_END=yes$'
+    echo
+    echo '【BPF / BTF】'
+    bpf_report | grep -v '^REPORT_END=yes$'
+    echo
+    echo '【应用占用 perapp】'
+    perapp_report | grep -v '^REPORT_END=yes$'
     printf 'REPORT_END=yes\n'
 }
 
@@ -394,7 +411,8 @@ bridge_proc() {
 case "$1" in
     usage) usage_report ;;
     who) who ;;
-    modules|modholders) modules_report ;;
+    modules) modules_report ;;
+    attribution) attribution_report ;;
     mounts) mounts_report ;;
     bpf) bpf_report ;;
     perapp) perapp_report ;;
@@ -422,5 +440,5 @@ case "$1" in
     ntsync) ntsync "$2" ;;
     damon_reclaim) damon_reclaim "$2" ;;
     damon_lru_sort) damon_lru_sort "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off|who|modules|mounts|bpf|perapp'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off'; exit 2 ;;
 esac
