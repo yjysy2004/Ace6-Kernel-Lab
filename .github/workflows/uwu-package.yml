@@ -76,6 +76,7 @@ jobs:
           python3 -B uwu/package_ak3.py --image "$IMG" --template "$TPL" \
             --out "$RUNNER_TEMP/uwu-pkg/out" --version "${{ inputs.version }}" --run "${{ inputs.run_id }}" \
             --module-zip "$KC" --module-zip "$CK"
+          cp "$RUNNER_TEMP/uwu-pkg/out/README-刷机须知.txt" "$RUNNER_TEMP/uwu-pkg/out/FLASH-README.txt"
           (cd "$RUNNER_TEMP/uwu-pkg/out" && sha256sum -c *.sha256)
           unzip -l "$RUNNER_TEMP/uwu-pkg/out/"*.zip | grep -E 'modules/|anykernel.sh|Image' | head -20
           unzip -p "$RUNNER_TEMP/uwu-pkg/out/"*.zip anykernel.sh | grep -E 'install_bundled_modules|split_boot|flash_boot'
@@ -86,7 +87,7 @@ jobs:
           path: |
             ${{ runner.temp }}/uwu-pkg/out/*.zip
             ${{ runner.temp }}/uwu-pkg/out/*.sha256
-            ${{ runner.temp }}/uwu-pkg/out/README-刷机须知.txt
+            ${{ runner.temp }}/uwu-pkg/out/FLASH-README.txt
           retention-days: 30
       - name: Publish pre-release
         if: ${{ inputs.publish }}
@@ -97,9 +98,9 @@ jobs:
           cd "$RUNNER_TEMP/uwu-pkg/out"
           TAG="uwu-6.6.142-finasu-${{ inputs.version }}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" *.zip *.sha256 "README-刷机须知.txt" --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --notes-file "README-刷机须知.txt"
+            gh release upload "$TAG" *.zip *.sha256 FLASH-README.txt --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --notes-file FLASH-README.txt
           else
-            gh release create "$TAG" *.zip *.sha256 "README-刷机须知.txt" --repo "$GITHUB_REPOSITORY" --prerelease \
-              --title "Ace 6 · uwuAOSP 6.6.142 FinaSU ${{ inputs.version }}（内核+模块）" --notes-file "README-刷机须知.txt"
+            gh release create "$TAG" *.zip *.sha256 FLASH-README.txt --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Ace 6 · uwuAOSP 6.6.142 FinaSU ${{ inputs.version }}（内核+模块）" --notes-file FLASH-README.txt
           fi
