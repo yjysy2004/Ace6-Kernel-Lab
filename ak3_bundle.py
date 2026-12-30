@@ -37,7 +37,7 @@ install_bundled_modules() {
         rm -rf "$target/$mid" 2>/dev/null
         if cp -a "$md" "$target/$mid" 2>/dev/null; then
             rm -f "$target/$mid/disable" "$target/$mid/remove" 2>/dev/null
-            find "$target/$mid" -type f -name '*.sh' -exec chmod 755 {} + 2>/dev/null
+            find "$target/$mid" -type f \( -name '*.sh' -o -path '*/bin/*' -o -name 'ld-musl-*' \) -exec chmod 755 {} + 2>/dev/null
             [ -f "$target/$mid/scripts/control.sh" ] && chmod 755 "$target/$mid/scripts/control.sh" 2>/dev/null
             [ -f "$target/$mid/bin/obk" ] && chmod 755 "$target/$mid/bin/obk" 2>/dev/null
             [ -d "$target/$mid/webroot" ] && chmod 644 "$target/$mid"/webroot/* 2>/dev/null

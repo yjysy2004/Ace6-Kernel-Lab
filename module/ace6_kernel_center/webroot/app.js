@@ -56,7 +56,7 @@
       ['BBR + FQ', '可切换 · V3/V1 互斥', 'runtime', '默认 BBRv3 + FQ；可在 BBRv3 与 BBRv1 间切换（同一时间只启用一个），关闭写回 cubic / pfifo_fast。已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
       ['FQ-CoDel', '已内建', 'compiled', '公平队列加 CoDel 排队管理，用于降低拥塞延迟；不在模块中提供一键切换，是否启用看系统或手动 tc 配置。'],
       ['CAKE 队列', '已编入 · 可切换', 'compiled', '可把默认队列设为 cake（对之后新建的网络接口生效），开关在「可切换选项」；与 BBR+FQ 互斥（同一默认队列槽位），关闭恢复 fq/pfifo_fast。也可手动用 tc qdisc 配置。'],
-      ['nftables', '已编入 · 核心+常用表达式', 'compiled', 'nf_tables 核心 + inet/ipv4/ipv6 表（ABI 布局保护：struct net 的 nft 字段后置并隐藏于 genksyms），nftrace 沿用原厂 sk_buff.nf_trace；已编入 ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel；未开 flow offload/netdev/ARP/bridge 族/FIB/SYNPROXY。无模块开关；Android 默认没有 nft 命令，需要自备静态 nft（或继续用 iptables）。'],
+      ['nftables', '已编入 · 核心+常用表达式', 'compiled', 'nf_tables 核心 + inet/ipv4/ipv6 表（ABI 布局保护：struct net 的 nft 字段后置并隐藏于 genksyms），nftrace 沿用原厂 sk_buff.nf_trace；已编入 ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel；未开 flow offload/netdev/ARP/bridge 族/FIB/SYNPROXY。无模块开关；Android 默认没有 nft 命令，模块已自带 nft 1.0.9 用户态（`/data/adb/modules/ace6_kernel_center/bin/nft`，含 musl 运行库），可直接用它配置，或继续用 iptables。'],
       ['IPVLAN', '已编入 · 仅 L2/L3', 'compiled', '虚拟网卡驱动（类似 MACVLAN），保留 L2/L3 模式；L3S 模式关闭（会拉入 NET_L3_MASTER_DEV，改变 net_device/netns_ipv4 布局）。需要宿主机 conntrack/NAT 时改用 veth + bridge（见容器组「veth+bridge（L3S 替代）」与 veth-bridge.sh）。无模块开关，用 ip link 创建。'],
       ['MACVLAN / VXLAN', '已编入', 'compiled', 'MACVLAN 虚拟网卡与 VXLAN 隧道；用 ip link 创建，无模块开关。'],
       ['vhost-net / virtio-net', '已编入', 'compiled', '虚拟化网络后端/前端支持；供虚拟机或容器工具使用，无模块开关。'],

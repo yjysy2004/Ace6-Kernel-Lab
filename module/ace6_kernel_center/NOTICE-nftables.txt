@@ -1,0 +1,12 @@
+Bundled userspace tools (Alpine Linux 3.20 aarch64 packages, unmodified):
+- nftables 1.0.9-r2 (GPL-2.0-or-later) - bin/nft.bin, lib/libnftables.so.1
+- libnftnl 1.2.6-r0 (GPL-2.0-or-later) - lib/libnftnl.so.11
+- libmnl 1.0.5-r2 (LGPL-2.1-or-later) - lib/libmnl.so.0
+- libreadline 8.2.10-r0 (GPL-3.0-or-later) - lib/libreadline.so.8
+- ncurses (libncursesw) 6.4_p20240420-r2 (MIT) - lib/libncursesw.so.6
+- gmp 6.3.0-r1 (LGPL-3.0-or-later / GPL-2.0-or-later) - lib/libgmp.so.10
+- jansson 2.14-r4 (MIT) - lib/libjansson.so.4
+- musl 1.2.5-r4 (MIT) - lib/ld-musl-aarch64.so.1
+Source: https://dl-cdn.alpinelinux.org/alpine/v3.20/main/aarch64/
+These binaries are only used for nftables userspace commands; the kernel
+support is compiled into the paired AnyKernel3 kernel image.
