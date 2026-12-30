@@ -319,6 +319,7 @@ jobs:
           if [ "${{ inputs.hmbird }}" = "true" ]; then echo 'CONFIG_HMBIRD_SCHED=y' >> "$OUT/.config"; fi
           if [ "${{ inputs.r2feat }}" = "true" ]; then cat "$PWD/uwu/r2-features.config" >> "$OUT/.config"; fi
           cat "$PWD/uwu/bbrv3.config" >> "$OUT/.config"
+          cat "$PWD/uwu/roadmap.config" >> "$OUT/.config"
           export PATH="$TOOLBIN:$PATH"
           command -v clang
           clang --version | head -2
