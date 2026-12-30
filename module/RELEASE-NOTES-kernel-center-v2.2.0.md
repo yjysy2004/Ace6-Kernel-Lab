@@ -1,11 +1,7 @@
-# Ace6 内核功能中心 v2.2.0（KSM / ZSWAP / MPTCP 开关）
+# Ace6 内核功能中心 v2.2.0（新增内核配置与开关）
 
-- 新增三个运行时开关（面板 + 控制台命令）：
-  - `ksm on|off` → `/sys/kernel/mm/ksm/run` (1/0)
-  - `zswap on|off` → `/sys/module/zswap/parameters/enabled` (Y/N)
-  - `mptcp on|off` → `/proc/sys/net/mptcp/enabled` (1/0)
-  写入后回读校验、保存 `*_SETTING`，`service.sh` 下次开机恢复；不可用/不可写时明确报 `*_UNAVAILABLE` / `*_FAILED`。
-- 当前状态新增 KSM / ZSWAP / MPTCP；功能列表增加 roadmap 新增配置（KSM、ZSWAP、MPTCP、NFS、ISO9660、UDF、Btrfs、XFS、NBD、fanotify、CAKE、MACVLAN、IPVLAN、VXLAN、nftables、PIDs cgroup、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303 串口、USB 串口/ACM/FTDI、Landlock、块 I/O 延迟控制）。
-- 功能说明新增 MPTCP 一项（共 43 项）。
-- 无运行时接口的功能（文件系统、nftables、PIDs cgroup、USB 串口等）只做编入/状态显示，不提供假开关。
+- 新增 KSM / ZSWAP / MPTCP 三个运行时开关（写 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`，回读、保存、开机恢复）。
+  **注意：这三个会改变 `struct mm_struct` / `struct mem_cgroup` / `struct sock` 布局，导致 3000+ 个原厂模块符号 CRC 不匹配；当前内核构建为保原厂 ABI 未编入它们，页面会显示未编入/不可用。**
+- 其余新增配置已随内核编入并显示：NFS、ISO9660、UDF、Btrfs、XFS、NBD、fanotify、CAKE 队列、MACVLAN、IPVLAN、VXLAN、nftables（inet/ipv4/ipv6）、PIDs cgroup、vhost-net、virtio-net、USB/IP（core/vhci/host）、CH341/CP210X/PL2303 串口、USB 串口/ACM/FTDI 内建、Landlock、块 I/O 延迟控制。
+- 随内核 AK3 一起打包发布，不再单独发模块 ZIP。
 - 仓库发布模拟通过后再转正式。
