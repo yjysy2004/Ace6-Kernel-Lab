@@ -127,6 +127,7 @@ jobs:
             echo "- Stock 6.6.118 内核（原 R2 daily-root）：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU v2.2.3）。"
             echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
+            echo "- ChargeKit v1.1.20-ace6.31：PPS 输入改用 VBUS×电池侧电流估算（WIRED ibus 噪声不再当 mA），协议/握手优先 adapter_power；当前 PPS 握手 55W、实际约 40–45W。"
             echo "- Kernel Center v2.5.0：新增 nft 容器 NAT 开关（inet ace6_nat）、端口转发 DNAT 表单（inet ace6_fwd）与 binfmt_misc 注册助手（QEMU x86_64/Box64）；guide 63 项；包含 v2.4.0 UID 优先级/网络诊断/挂载助手/推荐工具、v2.3.0 低延迟与弱网、v2.2.7 权限与 v2.2.5/2.2.6 修复。"
             echo "- 安装顺序：先刷任一内核 AK3 → 重启 → 安装两个模块 ZIP → 重启；校验 \`SHA256SUMS\`。"
             echo "- Stock 6.6.118（原 R2 daily-root）离线门禁：原厂导出 9116/9116、驱动依赖 3272/3272；uwuAOSP：vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided。离线通过不代表真机通过。"
