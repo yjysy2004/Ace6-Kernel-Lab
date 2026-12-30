@@ -127,7 +127,7 @@ jobs:
             echo "- R2 内核：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU v2.2.3）。"
             echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
-            echo "- Kernel Center v2.2.5 修复：`status` 输出加入 CAKE 字段后 WebUI 仍按旧末行 `NTSYNC_SETTING=` 校验，导致“未读取到/点不动”；改为独立 `STATUS_END=yes` 结束标记。并移除 KSM/ZSWAP/MPTCP 无效开关/状态（只在说明标注未编入）；securityfs 不可读时回退 CONFIG_LSM 并标注“活动列表未读取”，Landlock/BPF 分开显示，MGLRU 显示已启用/未启用，DAMON/NTSYNC/KVM/Landlock 指南徽标按实际 config 更新。"
+            echo "- Kernel Center v2.2.5 修复：status 输出加入 CAKE 字段后 WebUI 仍按旧末行 NTSYNC_SETTING= 校验，导致未读取到/点不动；改为独立 STATUS_END=yes 结束标记。并移除 KSM/ZSWAP/MPTCP 无效开关/状态（只在说明标注未编入）；securityfs 不可读时回退 CONFIG_LSM 并标注活动列表未读取，Landlock/BPF 分开显示，MGLRU 显示已启用/未启用，DAMON/NTSYNC/KVM/Landlock 指南徽标按实际 config 更新。"
             echo "- 安装顺序：先刷任一内核 AK3 → 重启 → 安装两个模块 ZIP → 重启；校验 \`SHA256SUMS\`。"
             echo "- R2 离线门禁：原厂导出 9116/9116、驱动依赖 3272/3272；uwu：vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided。离线通过不代表真机通过。"
             echo
