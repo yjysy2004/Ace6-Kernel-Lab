@@ -252,9 +252,24 @@ case "$1" in
     metrics) metrics ;;
     status) status ;;
     snapshot) snapshot ;;
-    bbr) bbr "$2" ;;
+    bbr) bbr "$2" "${3:-}" ;;
+    bbr_version)
+        want="$2"
+        avail="$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+        case "$want" in
+            v3|bbr3) target=bbr3 ;;
+            v1|bbr) target=bbr ;;
+            *) echo 'INVALID_BBR_VERSION'; exit 2 ;;
+        esac
+        case " $avail " in
+            *" $target "*) ;;
+            *) echo "${target}_UNAVAILABLE"; exit 1 ;;
+        esac
+        set_conf BBR_VERSION "$target"
+        echo "BBR_VERSION=$target"
+        ;;
     ntsync) ntsync "$2" ;;
     damon_reclaim) damon_reclaim "$2" ;;
     damon_lru_sort) damon_lru_sort "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|bbr on|off|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|ntsync on|off|damon_reclaim on|off|damon_lru_sort on|off'; exit 2 ;;
 esac

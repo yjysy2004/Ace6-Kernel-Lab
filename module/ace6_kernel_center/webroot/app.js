@@ -206,7 +206,13 @@
       if (!b3 && sel.value === 'bbr3') sel.value = 'bbr';
       if (!b1 && sel.value === 'bbr') sel.value = 'bbr3';
     }
-    if (!$('bbrToggle').checked) sel.value = b3 ? 'bbr3' : 'bbr';
+    if (!$('bbrToggle').checked) {
+      var pick = savedBBRVersion;
+      if (pick !== 'bbr' && pick !== 'bbr3') pick = b3 ? 'bbr3' : 'bbr';
+      if (pick === 'bbr3' && !b3) pick = b1 ? 'bbr' : pick;
+      if (pick === 'bbr' && !b1) pick = b3 ? 'bbr3' : pick;
+      sel.value = pick;
+    }
     if (!$('bbrToggle').checked && ((config.TCP_CONG_BBR === 'n' && config.TCP_CONG_BBR3 === 'n') || config.NET_SCH_FQ === 'n')) $('bbrToggle').disabled = true;
   }
 
@@ -548,8 +554,17 @@
       if (busy || unavailable) return;
       var prior = savedBBRVersion;
       if (!$('bbrToggle').checked) {
-        savedBBRVersion = version;
-        log('已选择 ' + version + '，开启 BBR+FQ 时生效');
+        try {
+          var saved = run(CONTROL + ' bbr_version ' + version).trim();
+          if (saved !== 'BBR_VERSION=' + version) throw new Error(saved || '未收到确认');
+          savedBBRVersion = version;
+          log('已选择 ' + version + '，开启 BBR+FQ 时生效');
+          setText('actionMessage', '已选择 ' + version + '（开启 BBR+FQ 时生效）');
+        } catch (error) {
+          event.target.value = prior;
+          log('选择 ' + version + ' 失败：' + error.message);
+          toast('操作失败，请查看页面提示');
+        }
         return;
       }
       if (!window.confirm('切换 BBR 版本为 ' + version + ' / fq，并保存开机设置？')) {
