@@ -97,3 +97,9 @@ R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早
 
 - [uwuAOSP / ReSukiSU 内核对比与后续适配](docs/ace6-kernel-lab/06-uwu-aosp.md)
   记录与 `resukisu_gki_kernel_oneplus_ktm_uwu` 的基线、Root、功能和构建验证差异，以及后续独立适配路线。当前 R2 不因该文档改变；R2 功能基线是后续 uwuAOSP 适配的同步清单。
+
+## 2026-12-30 新增内核选项与 ABI 排除项
+
+已编入（内建 `=y`，随 boot-only AK3 一起生效）：NFS_FS、ISO9660_FS、UDF_FS、BTRFS_FS、XFS_FS、BLK_DEV_NBD、NF_TABLES（inet/ipv4/ipv6）、NET_SCH_CAKE、MACVLAN、IPVLAN、VXLAN、VHOST_NET、VIRTIO_NET、FANOTIFY、CGROUP_PIDS、SECURITY_LANDLOCK、BLK_CGROUP_IOLATENCY、USB_SERIAL（内建）+ FTDI_SIO/CH341/CP210X/PL2303、USB_ACM、USBIP_CORE/USBIP_VHCI_HCD/USBIP_HOST；详见 `uwu/roadmap.config`。
+
+**保持关闭（ABI 原因）：** `KSM` 给 `struct mm_struct` 加 3 个字段；`ZSWAP` 给 `struct mem_cgroup` 加 `zswap_max` 与 objcg 记账；`MPTCP` 给 `struct proto` 加 `forward_alloc_get` 指针。实测三项同时开启时 vendor ABI 从 4871/0 退化为 **1727 匹配 / 3144 不匹配**，原厂 991 个 vendor 模块会因 CRC 不符加载失败，R2 的 9116 项门禁也会失败，故不编入。替代：ZSWAP ↔ ZRAM+ZRAM writeback+hybridswap；KSM ↔ ZRAM/MGLRU/Scene 增强 LMK；MPTCP 手机无场景。
