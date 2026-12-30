@@ -9,8 +9,12 @@ import sys
 HERE = Path(__file__).resolve().parent
 MODULE_ID = 'ace6_kernel_center'
 SOURCE = HERE / MODULE_ID
-EXECUTABLES = ('customize.sh', 'service.sh', 'uninstall.sh', 'scripts/control.sh', 'scripts/veth-bridge.sh')
-FILES = ('module.prop', *EXECUTABLES, 'webroot/index.html', 'webroot/style.css',
+EXECUTABLES = ('customize.sh', 'service.sh', 'uninstall.sh', 'scripts/control.sh', 'scripts/veth-bridge.sh',
+               'bin/nft', 'bin/nft.bin', 'lib/ld-musl-aarch64.so.1')
+PAYLOAD = ('NOTICE-nftables.txt', 'lib/libnftables.so.1', 'lib/libreadline.so.8',
+           'lib/libncursesw.so.6', 'lib/libgmp.so.10', 'lib/libjansson.so.4',
+           'lib/libmnl.so.0', 'lib/libnftnl.so.11')
+FILES = ('module.prop', *EXECUTABLES, *PAYLOAD, 'webroot/index.html', 'webroot/style.css',
          'webroot/app.js', 'README.md')
 
 
@@ -43,7 +47,11 @@ def validate_source():
     if any(part in {'system', 'zygisk', 'system.prop', 'sepolicy.rule'} for part in actual):
         raise ValueError('module must not inject system files or policy')
     for name in EXECUTABLES:
-        subprocess.run(['sh', '-n', str(SOURCE / name)], check=True)
+        if name.endswith('.sh') or name == 'bin/nft':
+            subprocess.run(['sh', '-n', str(SOURCE / name)], check=True)
+    for name in ('bin/nft.bin', 'lib/ld-musl-aarch64.so.1'):
+        if not (SOURCE / name).read_bytes().startswith(b'\x7fELF'):
+            raise ValueError('expected ELF binary: ' + name)
     for name in ('webroot/index.html', 'webroot/style.css', 'webroot/app.js'):
         text = (SOURCE / name).read_text(encoding='utf-8')
         if re.search(r'https?://', text):

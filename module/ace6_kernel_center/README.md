@@ -41,7 +41,7 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
-v2.2.1：新增 veth+bridge 容器网络现成脚本（IPVLAN L3S 替代）；nftables 常用表达式说明更新；
+v2.2.1：新增 veth+bridge 容器网络现成脚本（IPVLAN L3S 替代）；nftables 常用表达式说明更新；模块自带 nft 1.0.9 用户态（bin/nft + lib/ musl 库）；
 
 v2.2.0：新增 CAKE 默认队列开关；KSM/ZSWAP/MPTCP 开关保留但因 ABI 未编入（显示不可用）；nftables 与 IPVLAN（L2/L3）通过 ABI 布局保护编入；FANOTIFY/CGROUP_PIDS 未编入；功能说明扩充到 57 项；不再单独发模块包（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
 
@@ -152,3 +152,18 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 - 默认：网桥 `br-ace6`，宿主 `192.168.66.1/24`，容器 `192.168.66.2/24`；多容器用第二个参数指定容器 IP（如 `192.168.66.3/24`）。
 - `up` 会创建网桥、veth 对（`vh<PID>` / `vc<PID>`），把容器端移入 `/proc/<PID>/ns/net` 并配置地址与默认路由；`nat on` 开启 `ip_forward` 并添加 MASQUERADE / FORWARD 放行规则（`nat off` 移除规则，`ip_forward` 保持原值）；`down` 删除宿主侧 veth（网桥保留）。
 - 容器 DNS、`/etc/resolv.conf`、rootfs 由容器运行时负责；脚本依赖原厂 `/system/bin/ip`、`nsenter`、`iptables`，未实机验证，SELinux/路由表异常时看报错。
+
+
+## 自带 nft 用户态（v2.2.1）
+
+- Android 默认没有 `nft` 命令；模块已打包 Alpine 3.20 aarch64 的 `nftables 1.0.9`（`bin/nft.bin`）及 musl 运行库（`lib/`），由 `bin/nft` 包装脚本调用。
+- 用法（root）：
+  ```
+  NFT=/data/adb/modules/ace6_kernel_center/bin/nft
+  $NFT list ruleset
+  $NFT add table inet test
+  $NFT add chain inet test input '{ type filter hook input priority 0; policy accept; }'
+  ```
+  或临时把模块 `bin` 加入 PATH：`export PATH=/data/adb/modules/ace6_kernel_center/bin:$PATH`。
+- 支持的表达式：ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 等（flow offload、netdev/ARP/bridge 族、FIB、SYNPROXY 未开）。
+- 第三方二进制说明见 `NOTICE-nftables.txt`；未在真机验证，若 SELinux/内核接口报错请反馈。
