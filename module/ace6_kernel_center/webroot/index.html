@@ -75,7 +75,7 @@
       <div class="toggle-row">
         <div class="toggle-copy">
           <strong>BBR + FQ</strong>
-          <p>开启后按所选版本写 bbr3 或 bbr，再写 fq；关闭恢复 cubic / pfifo_fast。BBRv3 与 BBRv1 互斥，默认 BBRv3；已建立的连接不一定马上换算法。</p>
+          <p>开启后按所选版本写 bbr3 或 bbr；CAKE 关闭时同时写 fq，关闭 BBR 恢复 cubic / pfifo_fast。CAKE 开启时默认队列由 CAKE 接管（cake 替换 fq），切换 BBR 不会覆盖 cake。BBRv3 与 BBRv1 互斥，默认 BBRv3；已建立的连接不一定马上换算法。</p>
           <label class="select-row" for="bbrVersion">BBR 版本
             <select id="bbrVersion" aria-label="BBR 版本">
               <option value="bbr3" selected>BBRv3（默认）</option>
@@ -91,7 +91,7 @@
       <div class="toggle-row">
         <div class="toggle-copy">
           <strong>CAKE 默认队列</strong>
-          <p>把默认队列设为 cake（对之后新建的网络接口生效），关闭恢复 fq / pfifo_fast。与 BBR+FQ 共用默认队列槽位：先关 BBR+FQ 再开 CAKE；已建立的接口不会自动换队列。</p>
+          <p>开启后直接把默认队列设为 cake：可单独开启（拥塞控制保持当前值，如 cubic），也可在 BBR+FQ 开启后叠加（把 fq 替换为 cake，BBR 保持不变）；关闭恢复 fq（BBR 开启时）或 pfifo_fast。对之后新建的网络接口生效，已建立的接口不会自动换队列。</p>
         </div>
         <label class="switch" aria-label="CAKE 默认队列开关">
           <input id="cakeToggle" type="checkbox">

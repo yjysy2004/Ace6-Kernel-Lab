@@ -354,20 +354,24 @@ bbr() {
             esac
             echo "$target" > /proc/sys/net/ipv4/tcp_congestion_control || {
                 echo 'BBR_FAILED'; exit 1; }
-            echo fq > /proc/sys/net/core/default_qdisc || {
-                echo 'FQ_FAILED'; exit 1; }
+            # BBR and CAKE are independent: only set fq when CAKE is not active.
+            if [ "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null | tr -d ' \r\n')" != "cake" ]; then
+                echo fq > /proc/sys/net/core/default_qdisc || {
+                    echo 'FQ_FAILED'; exit 1; }
+            fi
             set_conf BBR on
             set_conf BBR_VERSION "$target"
-            set_conf CAKE off
             echo 'BBR=on'
             ;;
         off)
             echo cubic > /proc/sys/net/ipv4/tcp_congestion_control || {
                 echo 'CUBIC_FAILED'; exit 1; }
-            echo pfifo_fast > /proc/sys/net/core/default_qdisc || {
-                echo 'QDISC_FAILED'; exit 1; }
+            # Keep cake if CAKE is active; otherwise restore pfifo_fast.
+            if [ "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null | tr -d ' \r\n')" != "cake" ]; then
+                echo pfifo_fast > /proc/sys/net/core/default_qdisc || {
+                    echo 'QDISC_FAILED'; exit 1; }
+            fi
             set_conf BBR off
-            set_conf CAKE off
             echo 'BBR=off'
             ;;
         *) echo 'INVALID_BBR_VALUE'; exit 2 ;;

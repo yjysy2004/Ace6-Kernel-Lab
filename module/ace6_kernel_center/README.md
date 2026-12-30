@@ -139,7 +139,7 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 
 ## 开关与功能说明（v2.2.0）
 
-- **有模块开关**：BBR+FQ、CAKE 默认队列（与 BBR+FQ 互斥）、NTSYNC 节点、DAMON 回收/排序。KSM/ZSWAP/MPTCP 未编入且不提供开关，只在说明中标注原因。
+- **有模块开关**：BBR+FQ、CAKE 默认队列（可单独开启，也可在 BBR+FQ 上叠加：开启 CAKE 会把 fq 替换为 cake，关闭按 BBR 状态恢复 fq/pfifo_fast）、NTSYNC 节点、DAMON 回收/排序。KSM/ZSWAP/MPTCP 未编入且不提供开关，只在说明中标注原因。
 - **状态读取**：`/sys/kernel/security/lsm` 不可读时用 `CONFIG_LSM` 作为默认列表并明确标注“活动列表未读取”；MGLRU 显示“已启用/未启用”；DAMON/NTSYNC/KVM/Landlock 的 guide 徽标按实际 config 更新。
 - **编入但无模块开关**（由 mount / ip / nft / tc / usbip / 插入设备使用）：NFS、CIFS/SMB、Btrfs、XFS、ISO9660、UDF、NBD、io.latency、MACVLAN、IPVLAN（仅 L2/L3）、VXLAN、vhost-net、virtio-net、USB/IP、USB 串口（FTDI/CH341/CP210X/PL2303）、USB ACM、nftables 核心 + inet/ipv4/ipv6、Landlock。
 - **未编入（ABI）**：KSM、ZSWAP、MPTCP、FANOTIFY、CGROUP_PIDS；IPVLAN L3S 关闭；nftables 附加表达式、flow offload、netdev 族、FIB、SYNPROXY 后续补开。

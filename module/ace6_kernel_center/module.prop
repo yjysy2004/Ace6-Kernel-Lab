@@ -1,6 +1,6 @@
 id=ace6_kernel_center
 name=Ace6 内核功能中心
-version=v2.2.5
-versionCode=22005
+version=v2.2.6
+versionCode=22006
 author=云卷云舒意
 description=搜索当前内核配置，查看编译能力与运行状态，折叠查看功能用途；安全切换 BBRv3/BBRv1（互斥）、FQ、CAKE 默认队列、NTSYNC 节点与 DAMON 开关；未编入项只在说明中标注，不提供无效开关；自带 veth-bridge 脚本与 nft 工具。

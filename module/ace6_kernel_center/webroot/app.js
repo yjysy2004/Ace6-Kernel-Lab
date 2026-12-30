@@ -53,9 +53,9 @@
       ['KVM / Gunyah', '按构建 · 需 /dev/kvm', 'absent', 'KVM 配置因内核构建而异；即使编入，没有 /dev/kvm 也不能当作硬件加速可用；Gunyah 兼容性另项研究。']
     ]],
     ['网络与连接', [
-      ['BBR + FQ', '可切换 · V3/V1 互斥', 'runtime', '默认 BBRv3 + FQ；可在 BBRv3 与 BBRv1 间切换（同一时间只启用一个），关闭写回 cubic / pfifo_fast。已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
+      ['BBR + FQ', '可切换 · V3/V1 互斥', 'runtime', 'BBR 是 TCP 拥塞控制，FQ/CAKE 是队列规则：可在 BBRv3 与 BBRv1 间切换，也可在 BBR+FQ 开启后再开 CAKE，此时 cake 会直接替换 fq（BBR 保持不变）；CAKE 关闭时开启 BBR 用 fq、关闭回 cubic / pfifo_fast。CAKE 开启期间切换 BBR 不会覆盖 cake。已建立的连接不一定立刻换算法，也不保证 UDP 游戏加速。'],
       ['FQ-CoDel', '已内建', 'compiled', '公平队列加 CoDel 排队管理，用于降低拥塞延迟；不在模块中提供一键切换，是否启用看系统或手动 tc 配置。'],
-      ['CAKE 队列', '已编入 · 可切换', 'compiled', '可把默认队列设为 cake（对之后新建的网络接口生效），开关在「可切换选项」；与 BBR+FQ 互斥（同一默认队列槽位），关闭恢复 fq/pfifo_fast。也可手动用 tc qdisc 配置。'],
+      ['CAKE 队列', '已编入 · 可切换', 'compiled', '可把默认队列设为 cake（对之后新建的网络接口生效）；可单独开启（拥塞控制保持 cubic/当前值），也可在 BBR+FQ 已开启时叠加——会把 fq 替换为 cake，BBR 保持不变；关闭 CAKE 恢复 fq（BBR 开启时）或 pfifo_fast。也可手动用 tc qdisc 配置。'],
       ['nftables', '已编入 · 核心+常用表达式', 'compiled', 'nf_tables 核心 + inet/ipv4/ipv6 表（ABI 布局保护：struct net 的 nft 字段后置并隐藏于 genksyms），nftrace 沿用原厂 sk_buff.nf_trace；已编入 ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel；未开 flow offload/netdev/ARP/bridge 族/FIB/SYNPROXY。无模块开关；Android 默认没有 nft 命令，模块已自带 nft 1.0.9 用户态（`/data/adb/modules/ace6_kernel_center/bin/nft`，含 musl 运行库），可直接用它配置，或继续用 iptables。'],
       ['IPVLAN', '已编入 · 仅 L2/L3', 'compiled', '虚拟网卡驱动（类似 MACVLAN），保留 L2/L3 模式；L3S 模式关闭（会拉入 NET_L3_MASTER_DEV，改变 net_device/netns_ipv4 布局）。需要宿主机 conntrack/NAT 时改用 veth + bridge（见容器组「veth+bridge（L3S 替代）」与 veth-bridge.sh）。无模块开关，用 ip link 创建。'],
       ['MACVLAN / VXLAN', '已编入', 'compiled', 'MACVLAN 虚拟网卡与 VXLAN 隧道；用 ip link 创建，无模块开关。'],
@@ -254,7 +254,7 @@
       if (pick === 'bbr' && !b1) pick = b3 ? 'bbr3' : pick;
       sel.value = pick;
     }
-    if (!$('bbrToggle').checked && ((config.TCP_CONG_BBR === 'n' && config.TCP_CONG_BBR3 === 'n') || config.NET_SCH_FQ === 'n')) $('bbrToggle').disabled = true;
+    if (!$('bbrToggle').checked && ((config.TCP_CONG_BBR === 'n' && config.TCP_CONG_BBR3 === 'n') || (config.NET_SCH_FQ === 'n' && config.NET_SCH_CAKE !== 'y'))) $('bbrToggle').disabled = true;
   }
 
   function onOpen(id, read) {
@@ -474,7 +474,7 @@
       if (version === 'bbr' && avail.indexOf('bbr') < 0) version = 'bbr3';
     }
     $('bbrVersion').value = savedBBRVersion = version;
-    var actualBBR = (state.TCP_CONGESTION === 'bbr3' || state.TCP_CONGESTION === 'bbr') && state.DEFAULT_QDISC === 'fq';
+    var actualBBR = (state.TCP_CONGESTION === 'bbr3' || state.TCP_CONGESTION === 'bbr');
     $('bbrToggle').checked = savedBBR = actualBBR;
     $('ntsyncToggle').checked = savedNtsync = state.NTSYNC_SETTING === 'on';
     Object.keys(memorySwitches).forEach(function (kind) {
@@ -502,14 +502,14 @@
       applyStatus(state);
       $('ntsyncToggle').disabled = state.NTSYNC_SETTING !== 'on' && state.NTSYNC_DRIVER !== 'yes';
       var noBBR = config.TCP_CONG_BBR === 'n' && config.TCP_CONG_BBR3 === 'n';
-      $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (noBBR || config.NET_SCH_FQ === 'n' || !state.TCP_CONGESTION || !state.DEFAULT_QDISC || state.CAKE_NOW === 'on');
+      $('bbrToggle').disabled = state.BBR_SETTING !== 'on' && (noBBR || (config.NET_SCH_FQ === 'n' && config.NET_SCH_CAKE !== 'y') || !state.TCP_CONGESTION || !state.DEFAULT_QDISC);
       Object.keys(memorySwitches).forEach(function (kind) {
         var meta = memorySwitches[kind];
         var now = state[meta.key + '_NOW'];
         $(meta.id).disabled = !(now === 'on' || now === 'off' || state[meta.key + '_SETTING'] === 'on');
       });
       // CAKE 与 BBR+FQ 共用默认队列槽位：BBR 开着时先关 BBR 再开 CAKE
-      if (state.CAKE_SETTING !== 'on') $('cakeToggle').disabled = $('cakeToggle').disabled || state.BBR_SETTING === 'on' || config.NET_SCH_CAKE === 'n';
+      if (state.CAKE_SETTING !== 'on') $('cakeToggle').disabled = $('cakeToggle').disabled || config.NET_SCH_CAKE === 'n';
     } catch (error) {
       applyStatus({});
       $('bbrToggle').disabled = $('ntsyncToggle').disabled = true;
@@ -536,11 +536,13 @@
       if (output !== 'BBR=' + expected) throw new Error(output || '未收到确认');
       actual = parseStatus(readState('status'));
       var wantCC = enabled ? version : 'cubic';
-      var ok = actual.TCP_CONGESTION === wantCC && actual.DEFAULT_QDISC === (enabled ? 'fq' : 'pfifo_fast') && actual.BBR_SETTING === expected;
+      var cakeOn = actual.CAKE_NOW === 'on' || actual.CAKE_SETTING === 'on';
+      var wantQ = cakeOn ? 'cake' : (enabled ? 'fq' : 'pfifo_fast');
+      var ok = actual.TCP_CONGESTION === wantCC && actual.DEFAULT_QDISC === wantQ && actual.BBR_SETTING === expected;
       if (!ok) throw new Error('回读不一致，请核对当前状态');
-      log('bbr ' + (enabled ? 'on ' + version : 'off') + ' 已回读确认');
-      setText('actionMessage', 'bbr ' + (enabled ? version + ' / fq' : 'off') + ' 已确认');
-      toast(enabled ? (version === 'bbr3' ? 'BBRv3 / FQ 已开启' : 'BBRv1 / FQ 已开启') : 'BBR/FQ 已关闭');
+      log('bbr ' + (enabled ? 'on ' + version : 'off') + ' 已回读确认' + (cakeOn ? '（CAKE 保持开启）' : ''));
+      setText('actionMessage', 'bbr ' + (enabled ? version : 'off') + ' 已确认' + (cakeOn ? '（CAKE 保持开启）' : ''));
+      toast(enabled ? (version === 'bbr3' ? 'BBRv3 已开启' : 'BBRv1 已开启') + (cakeOn ? '（配合 CAKE）' : ' / FQ') : ('BBR 已关闭' + (cakeOn ? '（CAKE 保持开启）' : '')));
     } catch (error) {
       log('bbr ' + (enabled ? 'on ' + version : 'off') + ' 未确认：' + error.message);
       setText('actionMessage', '操作失败：' + error.message);
@@ -556,7 +558,7 @@
     if (kind === 'bbr') {
       var version = $('bbrVersion').value || 'bbr3';
       var prior = savedBBR;
-      var effect = enabled ? '切换为 ' + version + ' / fq' : '设为 cubic / pfifo_fast';
+      var effect = enabled ? ('切换为 ' + version + (memorySwitches.cake.saved ? ' / CAKE' : ' / fq')) : ('设为 cubic' + (memorySwitches.cake.saved ? ' / CAKE' : ' / pfifo_fast'));
       if (!window.confirm(effect + '，并保存开机设置？')) {
         $('bbrToggle').checked = prior;
         log('bbr ' + (enabled ? 'on' : 'off') + ' 已取消'); return;
