@@ -1,6 +1,6 @@
 # 一加 Ace 6 内核实验手册｜R1 → R2 Beta3
 
-记录截至 2026-12-28（北京时间）。设备：PLQ110 / ossi / sun / SM8750，Android 17，4 KiB 页，虚拟 A/B。**只对应这次固件和仓库分支 `r2-features`**。换 OTA 后先重建基线，不把旧证书、偏移、CRC 或槽位当常量。
+记录截至 2026-12-30（北京时间）。设备：PLQ110 / ossi / sun / SM8750，Android 17，4 KiB 页，虚拟 A/B。**对应仓库统一后的 `main`（原 `r2-features` / `uwu-6.6.142` 已合并）；R2 与 uwu 共用主文档与模块。**换 OTA 后先重建基线，不把旧证书、偏移、CRC 或槽位当常量。
 
 **交接状态：** [Beta3 已预发布](https://github.com/yjysy2004/Ace6-Kernel-Lab/releases/tag/r2-daily-root-beta3)，使用第 9 轮的内核。先前 R2 能刷入、能进系统，用户反馈 REC 正常，确定的故障是 Wi-Fi 开关打不开；移动数据当时未确认。Beta3 的修复已通过离线检查，尚无本版实机结果。下一位接手者请先填[实机验收单](04-device.md)，不要把上一版的成功项直接勾上。
 
@@ -35,7 +35,7 @@
 
 - 原厂：`6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`。镜像摘要指从 boot 提取的 **Image**，不是整个分区文件。
 - Beta3：`6.6.118-android15-8-ace6-r2-daily-root-4k`。同档多轮共用此字符串，不能仅凭 `uname -r` 区分 Beta2 和 Beta3。保留安装包摘要和安装记录。
-- Beta3 标签 `r2-daily-root-beta3` 指向 `b2316d204c371fc5c32d246d68f19df34bbd81cf`。打包脚本和本文档在后续提交中，请从 `r2-features` 看，不要从标签寻找。
+- Beta3 标签 `r2-daily-root-beta3` 指向 `b2316d204c371fc5c32d246d68f19df34bbd81cf`。打包脚本和本文档在后续提交中，请从 `main` 看，不要从标签寻找。
 
 **2026-12-28 起的后续构建：** 真实内核改用原厂 release `6.6.118-android15-8-ge10635625ae9-abogki577807702-4k` 和原厂构建时间 `Fri Oct 23 14:59:05 UTC 2026`；管理器 `Kernel build` 改为 `v2.2.3-b044a462@云卷云舒意-ace6-r2-daily-root-4k`（老 AK3 的 `@三叶` 来自 FinaSU 本地分支名，这里用同名机制）。`ace6-r2-daily-root-4k` 作为构建品牌保留在 `build-info.txt`、包名和文档，不再出现在真实 `uname`。源数据和限制见 [01-build.md](01-build.md#版本串构建时间和管理器名字)。历史 Beta3 仍是旧字符串，不要混用。
 

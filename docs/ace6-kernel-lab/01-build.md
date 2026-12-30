@@ -28,8 +28,8 @@ python3 -B baseline/test_identity.py
 确认远端提交号是目标版本，且没有同提交的在途任务。以下命令会消耗 Actions 分钟数；**按需发一次**。不要误选旧 `main`，也不要把 `release-beta3` 当普通编译入口。
 
 ```bash
-gh workflow run r1.yml --ref r2-features -f mode=build -f profile=daily-root
-gh run list --workflow r1.yml --branch r2-features --limit 3 \
+gh workflow run r1.yml --ref main -f mode=build -f profile=daily-root
+gh run list --workflow r1.yml --branch main --limit 3 \
   --json databaseId,headSha,status,conclusion,url
 ```
 

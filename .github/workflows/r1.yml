@@ -3,13 +3,13 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: '只查版本 / 生成单项候选补丁 / 编译锁定基线'
+        description: '只查版本 / 生成单项候选补丁 / 编译锁定基线（刷机包请用 r2-package.yml）'
         type: choice
         required: true
         default: check
-        options: [check, update-finasu, update-fengchi, update-oneplus, build, release-beta3, release-v1]
+        options: [check, update-finasu, update-fengchi, update-oneplus, build]
       profile:
-        description: '功能组合（仅 build 生效；root 档内建 FinaSU 2.2.2 与完整 SUSFS）'
+        description: '功能组合（仅 build 生效；root 档内建 FinaSU v2.2.3 与完整 SUSFS）'
         type: choice
         required: false
         default: daily-root
@@ -20,47 +20,8 @@ concurrency:
   group: ace6-r1-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  beta3:
-    if: inputs.mode == 'release-beta3' && inputs.profile == 'daily-root' && github.ref == 'refs/heads/r2-features' && github.repository == 'yjysy2004/Ace6-Kernel-Lab'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Fetch pinned Beta2 installer and build 9 from this private repository
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          test "$(gh api "$repo" --jq .private)" = true
-          test "$(gh api "$repo/actions/runs/52210422696" --jq '[.head_sha,.conclusion,.run_attempt]|@tsv')" = $'b2316d204c371fc5c32d246d68f19df34bbd81cf\tsuccess\t1'
-          mkdir "$RUNNER_TEMP/beta3"
-          cd "$RUNNER_TEMP/beta3"
-          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/954204643" > installer.zip
-          gh api "$repo/actions/artifacts/18017191739/zip" > build.zip
-      - name: Verify inputs and repack without executing installer code
-        run: python3 -B baseline/package_beta3.py "$RUNNER_TEMP/beta3"
-      - name: Upload only the verified ZIP to the empty Beta3 draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/beta3"
-          file=Ace6-R2-daily-root-beta3-AnyKernel3.zip
-          sha=a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667
-          echo "$sha  $file" | sha256sum -c -
-          endpoint="repos/$GITHUB_REPOSITORY/releases/500288398"
-          gh api "$endpoint" | jq -e '.draft and .prerelease and .tag_name == "r2-daily-root-beta3" and (.assets | length == 0)'
-          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/zip' \
-            --data-binary "@$file" "https://uploads.github.com/$endpoint/assets?name=$file" | \
-            jq -e --arg hash "sha256:$sha" '.state == "uploaded" and .digest == $hash'
   upstream:
-    if: inputs.mode != 'build' && inputs.mode != 'release-beta3' && inputs.mode != 'release-v1'
+    if: inputs.mode != 'build'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -221,57 +182,3 @@ jobs:
           path: ${{ runner.temp }}/module/
           retention-days: 7
           if-no-files-found: error
-  v1:
-    if: inputs.mode == 'release-v1' && inputs.profile == 'daily-root' && github.ref == 'refs/heads/r2-features' && github.repository == 'yjysy2004/Ace6-Kernel-Lab'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      actions: read
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Verify run 12 kernel, build current module and package installer
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          test "$(gh api "$repo" --jq .private)" = true
-          test "$(gh api "$repo/actions/runs/52228826590" --jq '[.head_sha,.conclusion,.run_attempt]|@tsv')" = $'b5d9784719d7232c119144c32bdaf44b1be9ac40\tsuccess\t1'
-          mkdir "$RUNNER_TEMP/release-v1"
-          cd "$RUNNER_TEMP/release-v1"
-          kernel_id=$(gh api "$repo/actions/runs/52228826590/artifacts" --jq '.artifacts[]|select(.name|startswith("ace6-r2-daily-root-ANALYSIS-ONLY"))|.id' | head -n 1)
-          test -n "$kernel_id"
-          gh api "$repo/actions/artifacts/$kernel_id/zip" > kernel-artifact.zip
-          python3 -B "$GITHUB_WORKSPACE/module/build.py" --out module
-          (cd module && sha256sum -c module.sha256 && zip -q ../module-artifact.zip Ace6-Kernel-Center-v1.1.0.zip module.sha256)
-          gh api -H 'Accept: application/octet-stream' "$repo/releases/assets/955883335" > installer.zip
-          python3 -B "$GITHUB_WORKSPACE/baseline/package_release.py" \
-            --kernel-artifact kernel-artifact.zip \
-            --module-artifact module-artifact.zip \
-            --template installer.zip \
-            --out out
-          (cd out && sha256sum -c SHA256SUMS)
-      - name: Upload only verified assets to the V1.0.0 draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          cd "$RUNNER_TEMP/release-v1/out"
-          release_id=$(gh api "$repo/releases?per_page=100" --jq '.[]|select(.tag_name=="r2-daily-root-v1.0.0")|.id' | head -n 1)
-          test -n "$release_id"
-          gh api "$repo/releases/$release_id" | jq -e '.draft == true and .prerelease == false and .tag_name == "r2-daily-root-v1.0.0" and (.assets | length == 0)'
-          for file in Ace6-R2-daily-root-v1.0.0-AnyKernel3.zip Ace6-Kernel-Center-v1.1.0.zip SHA256SUMS; do
-            digest=$(sha256sum "$file" | cut -d' ' -f1)
-            existing=$(gh api "$repo/releases/$release_id" | jq -r --arg name "$file" '.assets[]|select(.name==$name)|.digest' | head -n 1)
-            if [ -n "$existing" ]; then
-              test "$existing" = "sha256:$digest"
-              continue
-            fi
-            curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
-              --data-binary "@$file" "https://uploads.github.com/$repo/releases/$release_id/assets?name=$file" | \
-              jq -e --arg name "$file" --arg hash "sha256:$digest" '.name == $name and .state == "uploaded" and .digest == $hash'
-          done

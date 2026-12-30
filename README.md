@@ -2,7 +2,7 @@
 
 PLQ110 / ossi / SM8750。产出两个内核线的可刷 AnyKernel3 单包（内核 + Kernel Center + ChargeKit）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.2.3 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；预发布包尚未真机验收，刷前备份 boot。
 
-**分支**：`main` 已合并 R2 与 uwu 两条线（原 `r2-features` / `uwu-6.6.142` 分支已合并/归档）；两个内核共用同一份 Kernel Center 模块、veth-bridge 脚本、nft 1.0.9 工具和文档。
+**分支**：`main` 已合并 R2 与 uwu 两条线（原 `r2-features` / `uwu-6.6.142` 分支已合并到 `main` 并删除）；两个内核共用同一份 Kernel Center 模块、veth-bridge 脚本、nft 1.0.9 工具和文档。
 
 ## 当前预发布（2026-12-30）
 

@@ -130,7 +130,7 @@ R2 daily-root、内核源码和 Release 不因本文档改变。
 
 ## 当前不做的事
 
-- 不把 uwuAOSP 快照直接合并进 R2 `r2-features`；
+- 不把 uwuAOSP 快照直接并入 R2 内核构建（统一仓库只是文件/工作流合并，两个内核配置与 ABI 门禁独立）；
 - 不把 6.6.142 与 6.6.118 的补丁直接互相覆盖；
 - 不把 R2 或 uwuAOSP 的 Root 换成 ReSukiSU；不在 uwuAOSP 上启用 ReSukiSU + FinaSU/SUSFS 双 Root；
 - 不把当前源码快照当可刷包，也不发布尚无构建证据的 uwuAOSP Release。
