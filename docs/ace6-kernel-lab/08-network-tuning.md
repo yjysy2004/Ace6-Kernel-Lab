@@ -55,3 +55,12 @@
 - **挂载助手 `scripts/mount-share.sh`**：SMB（`SMB_PASS` 环境变量）、NFS、ISO（losetup + iso9660）、btrfs/xfs/ext4/exfat/ntfs3、umount、list；需 root，SELinux/ROM 可能拒绝；未做真机远端挂载验证（仅语法/CLI 验证）。
 - **推荐工具/接入**：每条 guide 说明与 README 表格都补了工具建议（nft 用模块自带二进制、SMB/NFS 用 mount-share.sh/MiXplorer/Solid Explorer、USB 串口用 Serial USB Terminal/Termux、binfmt_misc 用 Box64/QEMU、NBD 需自备 nbd-client、KVM 用 QEMU 等）；未打包的第三方工具不自动安装。
 - 参考仓库与许可仍按 `baseline/refs.lock.json` 跟踪；UID 优先级受 VinNet 按应用 profile 启发，nft 规则/诊断属于本模块自有实现。
+
+
+## v2.5.0：nft 受控模板与 binfmt 注册
+
+- **容器 NAT（nft）**：开关写 `inet ace6_nat`（`ip saddr 192.168.66.0/24 oifname != "br-ace6" masquerade` + forward 放行）；对应 veth-bridge.sh 的 br-ace6/192.168.66.0/24；不要与 veth-bridge.sh `nat on` 的 iptables 规则同时开。真机建表/清除验证正常。
+- **端口转发（DNAT，IPv4）**：表单写 `inet ace6_fwd`（`tcp|udp dport <port> dnat ip to <ip>:<dport>`），严格校验参数，可清除；真机 set/clear 验证正常。
+- **binfmt_misc 注册**：QEMU x86_64 / Box64 两个固定 x86_64 ELF 魔数模板，解释器路径需可执行；命名 `ace6-qemu-x86_64` / `ace6-box64`；service.sh 开机恢复；错误路径会阻止 x86_64 ELF 执行（重启清除）。真机只验证非法路径拦截与脚本语法，未真实注册。
+- **USB/IP、NBD**：设备无 usbip/nbd-client；Linux usbip 通常需电脑端，NBD 需自备 nbd-client/Termux；诊断面板列出节点/文件系统与工具建议，不打包二进制。
+- guide 60→63 项，全部附推荐工具/接入；`baseline/refs.lock.json` 继续跟踪两个参考模块上游。

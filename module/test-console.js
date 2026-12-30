@@ -7,7 +7,7 @@ global.document={getElementById:id=>dom[id], createElement:elem, addEventListene
 const actions=[];
 let calls=0, tick, allow=false, success=false;
 let liveVersion='bbr3', selectedVersion='bbr3';
-const memoryKeys=['DAMON_RECLAIM','DAMON_LRU_SORT','CAKE','NETPRIO','WEAKNET'];
+const memoryKeys=['DAMON_RECLAIM','DAMON_LRU_SORT','CAKE','NETPRIO','WEAKNET','NFT_NAT'];
 const memorySetting=Object.fromEntries(memoryKeys.map(k=>[k,'']));
 const memoryRuntime=Object.fromEntries(memoryKeys.map(k=>[k,'off']));
 function memoryFields(){
@@ -24,19 +24,23 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   }
   const vsel=cmd.match(/ bbr_version (bbr3|bbr)$/);
   if (vsel) { if (!allow) return ''; selectedVersion=vsel[1]; return 'BBR_VERSION='+vsel[1]; }
+  const fwdCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh nft_forward (set|clear)(?: (tcp|udp) ([0-9]+) ([0-9.]+) ([0-9]+))?$/);
+  if (fwdCmd) { if (!allow) return ''; return fwdCmd[1] === 'clear' ? 'FWD=cleared' : 'FWD=set'; }
+  const bfCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh binfmt (register|remove) (qemu-x86_64|box64)(?: (\/[A-Za-z0-9._\/-]+))?$/);
+  if (bfCmd) { if (!allow) return ''; return bfCmd[1] === 'register' ? 'BINFMT=' + bfCmd[2] : 'BINFMT=off'; }
   const appsCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh netprio_apps ?([A-Za-z0-9._,]*)$/);
   if (appsCmd) { if (!allow) return ''; return 'NETPRIO_APPS=' + appsCmd[1]; }
-  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet) (on|off)$/);
+  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet|nft_nat) (on|off)$/);
   if (memory) {
     if (!allow) return '';
-    const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',cake:'CAKE',netprio:'NETPRIO',weaknet:'WEAKNET'}[memory[1]];
+    const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',cake:'CAKE',netprio:'NETPRIO',weaknet:'WEAKNET',nft_nat:'NFT_NAT'}[memory[1]];
     memorySetting[key]=memoryRuntime[key]=memory[2];
     return key+'='+memory[2];
   }
   const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|netdiag|who|modules|mounts|bpf|perapp|attribution|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
   assert(match);
   const action=match[1]; actions.push(action);
-  let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_SECURITY_LANDLOCK=y\nCONFIG_DAMON_RECLAIM=y\nCONFIG_DAMON_LRU_SORT=y\nCONFIG_KVM=n\nCONFIG_LSM="landlock,lockdown,yama,bpf"\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'NTSYNC_SETTING=\nBBR_SETTING=\nSTATUS_END=yes\n'}[action];
+  let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_SECURITY_LANDLOCK=y\nCONFIG_DAMON_RECLAIM=y\nCONFIG_DAMON_LRU_SORT=y\nCONFIG_KVM=n\nCONFIG_LSM="landlock,lockdown,yama,bpf"\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'NTSYNC_SETTING=\nBBR_SETTING=\nFWD_NOW=off\nBINFMT_NOW=off\nSTATUS_END=yes\n'}[action];
   if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
   if (action==='netdiag') data='netdiag fixture\nNETDIAG_END=yes\n';
   if (['usage','who','modules','mounts','bpf','perapp','attribution','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
@@ -46,7 +50,7 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
 }}};
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
-assert(dom.guideCount.textContent.includes('60 项'));
+assert(dom.guideCount.textContent.includes('63 项'));
 assert.equal(dom.bbrVersion.value,'bbr3');
 assert.equal(dom.kernelRelease.textContent,'未读取到');
 assert.equal(dom.guideList.children.length, 8);
@@ -85,7 +89,7 @@ dom.reclaimToggle.disabled=false; dom.reclaimToggle.checked=true; dom.reclaimTog
 assert(dom.history.textContent.includes('已回读确认')); assert.equal(dom.reclaimNow.textContent,'运行中');
 dom.lruSortToggle.disabled=false; dom.lruSortToggle.checked=true; dom.lruSortToggle.change({target:{checked:true}});
 assert.equal(dom.lruSortNow.textContent,'运行中');
-for (const [kind,toggle,now] of [['cake','cakeToggle','cakeNow'],['netprio','netprioToggle','netprioNow'],['weaknet','weaknetToggle','weaknetNow']]) {
+for (const [kind,toggle,now] of [['cake','cakeToggle','cakeNow'],['netprio','netprioToggle','netprioNow'],['weaknet','weaknetToggle','weaknetNow'],['nft_nat','nftNatToggle','nftnatNow']]) {
   dom[toggle].disabled=false; dom[toggle].checked=true; dom[toggle].change({target:{checked:true}});
   assert.equal(dom[now].textContent,'运行中');
   assert(dom.history.textContent.includes(kind+' on 已回读确认'));

@@ -65,6 +65,7 @@
       ['WireGuard / TUN', '已内建', 'compiled', '内核 WireGuard 和 TUN 设备，只有创建隧道或虚拟网卡时才参与；Android 官方客户端通常走用户态实现。'],
       ['Netfilter recent / LOG', '已内建 · 现有规则', 'compiled', '供 iptables / ip6tables 规则使用。模块只显示支持，不提供全局关闭，避免影响现有防火墙、VPN 或网络共享。'],
       ['低延迟优先（DSCP）', '可切换 · 默认关闭', 'manager', '用模块自带 nft 在 output 链给 DNS 与 UDP 游戏/语音标 DSCP：DNS、常见游戏/语音端口（3074、3478-3480、4380、27015-27030）标 EF，其他非 QUIC（UDP 443/80）UDP 标 AF41；不替换 wlan0 厂商 HTB/WMM 队列。建议同时开启 CAKE（diffserv 模式）让本机队列识别优先级；对路由器/AP/运营商不保证，不能控制其他设备。'],
+      ['端口转发（nft DNAT）', '可切换 · 手动', 'manager', '把本机某端口的入站 IPv4 流量 DNAT 到指定 IP:端口（如 2222 → 192.168.66.2:22）；写入独立表 inet ace6_fwd，可一键清除；只支持 IPv4，不碰厂商/netd 表。'],
       ['弱网优化', '可切换 · 默认关闭', 'manager', '信号差/丢包时设置 tcp_mtu_probing=1、tcp_syn_retries=4、tcp_retries2=12、tcp_fastopen=3、tcp_slow_start_after_idle=0，以及内核支持的 tcp_plb_*=1/2/3；关闭恢复开启前原值。只改善传输层恢复/排队，不改善射频信号，不替代 Wi-Fi 驱动/漫游/基站。']
     ]],
     ['文件系统与存储', [
@@ -83,8 +84,10 @@
       ['Droidspaces', '已支持', 'runtime', 'Android 上的 Linux 容器，需要 Droidspaces 模块和 rootfs；控制台只检查安装目录，不负责启动或停止容器。'],
       ['命名空间 / VETH / Bridge', '已内建', 'compiled', 'PID、用户、网络等隔离和虚拟网络，容器运行时按需使用；本模块不全局关闭。原厂已内建 VETH/BRIDGE，作为 IPVLAN L3S 的替代，配合模块自带 veth-bridge.sh 使用。'],
       ['veth+bridge（L3S 替代）', '已内建 · 现成脚本', 'compiled', 'IPVLAN L3S 已关闭；需要宿主机 conntrack/NAT 的容器场景改用 veth + bridge（原厂 VETH/BRIDGE 已内建）。模块自带脚本：sh /data/adb/modules/ace6_kernel_center/scripts/veth-bridge.sh up <容器PID>（默认网桥 br-ace6，宿主 192.168.66.1/24，容器 192.168.66.2/24；多容器可传不同容器 IP），需要外网再 nat on；用 down/nat off 清理。脚本未实机验证，先确认容器 PID 与路由。'],
+      ['容器 NAT（nft）', '可切换 · 默认关闭', 'manager', '用 nft 为 br-ace6 网段 192.168.66.0/24 做 MASQUERADE 与 FORWARD 放行，替代 veth-bridge.sh 的 iptables NAT；与 veth-bridge.sh nat on 不要同时开。固定网桥/suplent，不触碰 Android netd 表。'],
       ['PIDs cgroup', '未编入 · ABI 限制', 'absent', '限制 cgroup 内进程数量。当前未编入：开启会给 CGROUP_SUBSYS_COUNT 加一个控制器，使 struct css_set / struct cgroup 内数组变长，导致 vendor 模块 CRC 大面积不匹配。'],
       ['BINFMT_MISC', '已内建', 'compiled', '注册跨架构解释器，让 ARM64 内核运行其他架构程序；仍需用户态 QEMU、Box64 等解释器。'],
+      ['binfmt_misc 注册助手', '可切换 · 手动', 'manager', '用固定 x86_64 ELF 魔数注册 QEMU x86_64 或 Box64 解释器（BINFMT_MISC 已编入）；解释器路径需可执行（如 Termux 的 qemu-x86_64/box64）；重启后由 service.sh 重新注册，错误路径会阻止 x86_64 ELF 运行（重启可清除）。'],
       ['NTSYNC 设备节点', '可切换 · 默认关闭', 'manager', '为 Wine / Proton 的 NTSYNC 后端创建或删除 /dev/ntsync。驱动仍在内核中，SELinux 仍可能阻止应用访问。'],
       ['KVM', '按构建 · 需 /dev/kvm', 'absent', '内核含 CONFIG_KVM 时也只代表编译支持；没有可用 /dev/kvm 时不能判断 QEMU 硬件加速已就绪。']
     ]],
@@ -151,8 +154,11 @@
     'Droidspaces': "Droidspaces App",
     '命名空间 / VETH / Bridge': "Droidspaces；ip 命令",
     'veth+bridge（L3S 替代）': "模块 scripts/veth-bridge.sh",
+    '容器 NAT（nft）': "模块开关（nft 表 inet ace6_nat）+ veth-bridge.sh；不要与 veth-bridge.sh nat on 同时用",
+    '端口转发（nft DNAT）': "模块「nft 端口转发 / binfmt_misc」卡片（独立表 inet ace6_fwd）",
     'PIDs cgroup': "未编入、无开关；无需 App",
     'BINFMT_MISC': "Box64 / QEMU user（如 Termux 安装）+ binfmt_misc 注册；模块诊断可看",
+    'binfmt_misc 注册助手': "模块「nft 端口转发 / binfmt_misc」卡片；解释器用 Termux 的 qemu-x86_64 / box64",
     'NTSYNC 设备节点': "模块开关；Wine/Proton 类前端（如 Winlator/GameHub）",
     'KVM': "QEMU（Termux 等）；无 /dev/kvm 则不可用",
     'USB Gadget': "Android USB 网络共享/文件传输或 gadget 配置工具",
@@ -514,7 +520,8 @@
     lruSort: {id: 'lruSortToggle', command: 'damon_lru_sort', key: 'DAMON_LRU_SORT', label: 'DAMON 冷热排序', on: '开启 DAMON 冷热排序', off: '关闭 DAMON 冷热排序'},
     cake: {id: 'cakeToggle', command: 'cake', key: 'CAKE', label: 'CAKE 默认队列', on: '把默认队列设为 cake（可单独或配合 BBR）', off: '恢复默认队列 fq/pfifo_fast'},
     netprio: {id: 'netprioToggle', command: 'netprio', key: 'NETPRIO', label: '低延迟优先', on: '开启低延迟优先（nft DSCP 标记）', off: '关闭低延迟优先'},
-    weaknet: {id: 'weaknetToggle', command: 'weaknet', key: 'WEAKNET', label: '弱网优化', on: '开启弱网优化（TCP 参数）', off: '关闭弱网优化并恢复原值'}
+    weaknet: {id: 'weaknetToggle', command: 'weaknet', key: 'WEAKNET', label: '弱网优化', on: '开启弱网优化（TCP 参数）', off: '关闭弱网优化并恢复原值'},
+    nftnat: {id: 'nftNatToggle', command: 'nft_nat', key: 'NFT_NAT', label: '容器 NAT（nft）', on: '开启容器 NAT（br-ace6）', off: '关闭容器 NAT'}
   };
   function memoryState(value) {
     if (value === 'on') return '运行中';
@@ -545,6 +552,13 @@
     setText('netprioNow', memoryState(state.NETPRIO_NOW));
     setText('weaknetNow', memoryState(state.WEAKNET_NOW));
     if ($('netprioApps')) $('netprioApps').value = state.NETPRIO_APPS || '';
+    if ($('nftnatNow')) setText('nftnatNow', memoryState(state.NFT_NAT_NOW));
+    if ($('fwdNow')) setText('fwdNow', state.FWD_NOW === 'on' ? ('已启用：' + (state.FWD_PROTO || '?') + ' ' + (state.FWD_PORT || '?') + ' → ' + (state.FWD_TO_IP || '?') + ':' + (state.FWD_TO_PORT || '?')) : (state.FWD_NOW === 'missing' ? 'nft 不可用' : '未设置'));
+    if ($('fwdProto') && state.FWD_PROTO) $('fwdProto').value = state.FWD_PROTO;
+    if ($('fwdPort') && state.FWD_PORT) $('fwdPort').value = state.FWD_PORT;
+    if ($('fwdIp') && state.FWD_TO_IP) $('fwdIp').value = state.FWD_TO_IP;
+    if ($('fwdDport') && state.FWD_TO_PORT) $('fwdDport').value = state.FWD_TO_PORT;
+    if ($('binfmtNow')) setText('binfmtNow', state.BINFMT_NOW === 'on' ? ('已注册：' + [state.BINFMT_QEMU_X86_64 ? 'QEMU x86_64' : '', state.BINFMT_BOX64 ? 'Box64' : ''].filter(Boolean).join(' / ')) : '未注册');
     var version = state.TCP_CONGESTION === 'bbr3' ? 'bbr3' : state.TCP_CONGESTION === 'bbr' ? 'bbr' : (state.BBR_VERSION === 'bbr' ? 'bbr' : 'bbr3');
     var avail = state.TCP_AVAILABLE || '';
     if (avail) {
@@ -732,6 +746,41 @@
       setMemoryDisabled(true);
     }
     $('refreshButton').addEventListener('click', function () { refresh(); });
+    $('applyFwd').addEventListener('click', function () {
+      if (busy || unavailable) return;
+      var proto = $('fwdProto').value, port = $('fwdPort').value.trim(), ip = $('fwdIp').value.trim(), dport = $('fwdDport').value.trim();
+      if (!/^(tcp|udp)$/.test(proto) || !/^[0-9]{1,5}$/.test(port) || !/^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(ip) || !/^[0-9]{1,5}$/.test(dport)) { toast('端口转发参数不合法'); return; }
+      if (Number(port) < 1 || Number(port) > 65535 || Number(dport) < 1 || Number(dport) > 65535) { toast('端口需在 1-65535'); return; }
+      busy = true;
+      try { var out = run(CONTROL + ' nft_forward set ' + proto + ' ' + port + ' ' + ip + ' ' + dport).trim(); if (out !== 'FWD=set') throw new Error(out || '未收到确认'); log('端口转发已应用：' + proto + ' ' + port + ' → ' + ip + ':' + dport); setText('actionMessage', '端口转发已应用'); toast('端口转发已应用'); }
+      catch (error) { log('端口转发失败：' + error.message); setText('actionMessage', '操作失败：' + error.message); toast('操作失败，请查看页面提示'); }
+      finally { busy = false; refresh(); }
+    });
+    $('clearFwd').addEventListener('click', function () {
+      if (busy || unavailable) return;
+      busy = true;
+      try { var out = run(CONTROL + ' nft_forward clear').trim(); if (out !== 'FWD=cleared') throw new Error(out || '未收到确认'); log('端口转发已清除'); setText('actionMessage', '端口转发已清除'); toast('端口转发已清除'); }
+      catch (error) { log('清除端口转发失败：' + error.message); setText('actionMessage', '操作失败：' + error.message); toast('操作失败，请查看页面提示'); }
+      finally { busy = false; refresh(); }
+    });
+    $('applyBinfmt').addEventListener('click', function () {
+      if (busy || unavailable) return;
+      var kind = $('binfmtType').value, path = $('binfmtPath').value.trim();
+      if (!/^(qemu-x86_64|box64)$/.test(kind) || !/^\/[A-Za-z0-9._\/-]+$/.test(path)) { toast('请填写可执行解释器的绝对路径（不含空格）'); return; }
+      if (!window.confirm('注册 binfmt_misc（' + kind + ' → ' + path + '）？错误的解释器路径会导致 x86_64 ELF 无法运行，重启可清除。')) return;
+      busy = true;
+      try { var out = run(CONTROL + ' binfmt register ' + kind + ' ' + path).trim(); if (out !== 'BINFMT=' + kind) throw new Error(out || '未收到确认'); log('binfmt_misc 已注册：' + kind + ' → ' + path); setText('actionMessage', 'binfmt_misc 已注册'); toast('binfmt_misc 已注册'); }
+      catch (error) { log('binfmt_misc 注册失败：' + error.message); setText('actionMessage', '操作失败：' + error.message); toast('操作失败，请查看页面提示'); }
+      finally { busy = false; refresh(); }
+    });
+    $('removeBinfmt').addEventListener('click', function () {
+      if (busy || unavailable) return;
+      var kind = $('binfmtType').value;
+      busy = true;
+      try { var out = run(CONTROL + ' binfmt remove ' + kind + ' x').trim(); if (out !== 'BINFMT=off') throw new Error(out || '未收到确认'); log('binfmt_misc 已移除：' + kind); setText('actionMessage', 'binfmt_misc 已移除'); toast('binfmt_misc 已移除'); }
+      catch (error) { log('移除 binfmt_misc 失败：' + error.message); setText('actionMessage', '操作失败：' + error.message); toast('操作失败，请查看页面提示'); }
+      finally { busy = false; refresh(); }
+    });
     $('saveNetprioApps').addEventListener('click', function () {
       if (busy || unavailable) return;
       var apps = $('netprioApps').value.trim();
@@ -786,7 +835,7 @@
     $('lruSortToggle').addEventListener('change', function (event) {
       toggleMemory('lruSort', event.target.checked);
     });
-    ['cake', 'netprio', 'weaknet'].forEach(function (kind) {
+    ['cake', 'netprio', 'weaknet', 'nftnat'].forEach(function (kind) {
       $(memorySwitches[kind].id).addEventListener('change', function (event) {
         toggleMemory(kind, event.target.checked);
       });

@@ -140,6 +140,8 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 ## 开关与功能说明（v2.2.0）
 
 - **有模块开关**：BBR+FQ、CAKE 默认队列（可单独开启，也可在 BBR+FQ 上叠加：开启 CAKE 会把 fq 替换为 cake，关闭按 BBR 状态恢复 fq/pfifo_fast）、低延迟优先（nft DSCP；可按应用包名→UID 优先，需配合 CAKE 才有本机队列效果）、弱网优化（TCP 参数，可还原）、NTSYNC 节点、DAMON 回收/排序。
+- **nft 受控模板**：容器 NAT（`inet ace6_nat`，br-ace6/192.168.66.0/24；不要与 veth-bridge.sh 的 iptables nat on 同时用）；端口转发 DNAT（`inet ace6_fwd`，单条 IPv4 规则，可清除）；不触碰 Android netd 表。
+- **binfmt_misc 注册**：WebUI 选 QEMU x86_64/Box64 并填解释器绝对路径（如 Termux），写 `ace6-qemu-x86_64`/`ace6-box64`；固定 x86_64 ELF 魔数；重启由 service.sh 恢复；错误路径会阻止 x86_64 ELF 运行，重启可清除。
 - **网络诊断**：WebUI 展开「网络诊断」看 tc 队列、路由、ss、nft 表/规则、弱网参数、设备节点、binfmt_misc 与可挂载文件系统（只读）。
 - **挂载助手**：`scripts/mount-share.sh`（SMB/NFS/ISO/Btrfs/XFS/ext4/exfat/ntfs3；手动 CLI，需 root，SELinux 可能拒绝，失败看 dmesg）。KSM/ZSWAP/MPTCP 未编入且不提供开关，只在说明中标注原因。
 - **状态读取**：`/sys/kernel/security/lsm` 不可读时用 `CONFIG_LSM` 作为默认列表并明确标注“活动列表未读取”；MGLRU 显示“已启用/未启用”；DAMON/NTSYNC/KVM/Landlock 的 guide 徽标按实际 config 更新。
@@ -215,6 +217,9 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 | Netfilter recent / LOG | iptables/ip6tables + dmesg/logcat 查看日志 |
 | 低延迟优先（DSCP） | 模块开关（自带 nft）+ 建议开 CAKE；网络诊断看规则 |
 | 弱网优化 | 模块开关；网络诊断或 cat /proc/sys/net/ipv4/tcp_* 查看 |
+| 容器 NAT（nft） | 模块开关（inet ace6_nat）+ veth-bridge.sh；不要与 veth-bridge.sh nat on 同时用 |
+| 端口转发（nft DNAT） | 模块「nft 端口转发 / binfmt_misc」卡片（inet ace6_fwd） |
+| binfmt_misc 注册助手 | 模块「nft 端口转发 / binfmt_misc」卡片；解释器用 Termux 的 qemu-x86_64 / box64 |
 | F2FS 压缩 | 无需 App；由系统/文件属性与挂载策略管理 |
 | NTFS3 / exFAT | 系统文件管理器 / MiXplorer / Solid Explorer；或模块 mount-share.sh |
 | SquashFS / EROFS | 只读挂载（mount）；镜像工具 |

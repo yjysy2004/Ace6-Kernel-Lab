@@ -1,6 +1,6 @@
 id=ace6_kernel_center
 name=Ace6 内核功能中心
-version=v2.4.0
-versionCode=24000
+version=v2.5.0
+versionCode=25000
 author=云卷云舒意
-description=搜索内核配置并查看编译能力/运行状态；安全切换 BBR+CAKE（可叠加/单独）、NTSYNC、DAMON、低延迟优先（nft DSCP，可按应用 UID）、弱网优化（TCP 参数，可还原）；网络诊断与挂载助手；每项功能附推荐工具/接入；未编入项只说明不提供无效开关。
+description=搜索内核配置并查看编译能力/运行状态；切换 BBR+CAKE、NTSYNC、DAMON、低延迟优先（nft DSCP，可按应用 UID 与端口）、弱网优化、容器 NAT（nft）、端口转发、binfmt_misc 注册；网络诊断与挂载助手；每项功能附推荐工具/接入。

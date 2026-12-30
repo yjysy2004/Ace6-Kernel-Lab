@@ -336,6 +336,16 @@ status() {
     printf 'NETPRIO_UIDS=%s\n' "$(netprio_uids)"
     printf 'WEAKNET_NOW=%s\n' "$(weaknet_now)"
     printf 'WEAKNET_SETTING=%s\n' "$(get_conf WEAKNET)"
+    printf 'NFT_NAT_NOW=%s\n' "$(nft_nat_now)"
+    printf 'NFT_NAT_SETTING=%s\n' "$(get_conf NFT_NAT)"
+    printf 'FWD_NOW=%s\n' "$(nft_forward_now)"
+    printf 'FWD_PROTO=%s\n' "$(get_conf FWD_PROTO)"
+    printf 'FWD_PORT=%s\n' "$(get_conf FWD_PORT)"
+    printf 'FWD_TO_IP=%s\n' "$(get_conf FWD_TO_IP)"
+    printf 'FWD_TO_PORT=%s\n' "$(get_conf FWD_TO_PORT)"
+    printf 'BINFMT_NOW=%s\n' "$(binfmt_now)"
+    printf 'BINFMT_QEMU_X86_64=%s\n' "$(get_conf BINFMT_QEMU_X86_64)"
+    printf 'BINFMT_BOX64=%s\n' "$(get_conf BINFMT_BOX64)"
     printf 'STATUS_END=yes\n'
 }
 
@@ -483,6 +493,132 @@ netprio_apps() {
         netprio on >/dev/null 2>&1 || { echo 'NETPRIO_APPS_REAPPLY_FAILED'; exit 1; }
     fi
     echo "NETPRIO_APPS=$apps"
+}
+
+nft_nat_now() {
+    if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
+    [ -x "$NFT" ] || { echo missing; return 0; }
+    "$NFT" list table inet ace6_nat >/dev/null 2>&1 && echo on || echo off
+}
+nft_nat() {
+    case "$1" in on|off) ;; *) echo 'INVALID_NFT_NAT_VALUE'; exit 2 ;; esac
+    if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
+    [ -x "$NFT" ] || { echo 'NFT_NAT_NFT_MISSING'; exit 1; }
+    if [ "$1" = "off" ]; then
+        "$NFT" delete table inet ace6_nat >/dev/null 2>&1 || true
+        set_conf NFT_NAT off
+        echo 'NFT_NAT=off'
+        return 0
+    fi
+    tmp=/data/adb/ace6_kernel_center.nft.tmp
+    "$NFT" list table inet ace6_nat >/dev/null 2>&1 && "$NFT" delete table inet ace6_nat >/dev/null 2>&1
+    {
+        echo 'table inet ace6_nat {'
+        echo '    chain postrouting {'
+        echo '        type nat hook postrouting priority srcnat; policy accept;'
+        echo '        ip saddr 192.168.66.0/24 oifname != "br-ace6" masquerade'
+        echo '    }'
+        echo '    chain forward {'
+        echo '        type filter hook forward priority filter; policy accept;'
+        echo '        iifname "br-ace6" accept'
+        echo '        oifname "br-ace6" accept'
+        echo '    }'
+        echo '}'
+    } > "$tmp" 2>/dev/null || { echo 'NFT_NAT_TMP_FAILED'; exit 1; }
+    "$NFT" -f "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; echo 'NFT_NAT_FAILED'; exit 1; }
+    rm -f "$tmp" 2>/dev/null || true
+    "$NFT" list table inet ace6_nat >/dev/null 2>&1 || { echo 'NFT_NAT_VERIFY_FAILED'; exit 1; }
+    set_conf NFT_NAT on
+    echo 'NFT_NAT=on'
+}
+nft_forward_now() {
+    if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
+    [ -x "$NFT" ] || { echo missing; return 0; }
+    "$NFT" list table inet ace6_fwd >/dev/null 2>&1 && echo on || echo off
+}
+nft_forward() {
+    op="$1"
+    case "$op" in
+        clear)
+            if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
+            [ -x "$NFT" ] && "$NFT" delete table inet ace6_fwd >/dev/null 2>&1 || true
+            set_conf FWD_ON off
+            echo 'FWD=cleared'
+            return 0
+            ;;
+        set)
+            proto="$2"; port="$3"; ip="$4"; dport="$5"
+            case "$proto" in tcp|udp) ;; *) echo 'INVALID_FWD_PROTO'; exit 2 ;; esac
+            case "$port" in ''|*[!0-9]*) echo 'INVALID_FWD_PORT'; exit 2 ;; esac
+            { [ "$port" -ge 1 ] && [ "$port" -le 65535 ]; } 2>/dev/null || { echo 'INVALID_FWD_PORT'; exit 2; }
+            case "$ip" in [0-9]*.[0-9]*.[0-9]*.[0-9]*) ;; *) echo 'INVALID_FWD_IP'; exit 2 ;; esac
+            case "$dport" in ''|*[!0-9]*) echo 'INVALID_FWD_TO_PORT'; exit 2 ;; esac
+            { [ "$dport" -ge 1 ] && [ "$dport" -le 65535 ]; } 2>/dev/null || { echo 'INVALID_FWD_TO_PORT'; exit 2; }
+            if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
+            [ -x "$NFT" ] || { echo 'NFT_UNAVAILABLE'; exit 1; }
+            tmp=/data/adb/ace6_kernel_center.nft.tmp
+            "$NFT" list table inet ace6_fwd >/dev/null 2>&1 && "$NFT" delete table inet ace6_fwd >/dev/null 2>&1
+            {
+                echo 'table inet ace6_fwd {'
+                echo '    chain prerouting {'
+                echo '        type nat hook prerouting priority dstnat; policy accept;'
+                echo "        $proto dport $port dnat ip to $ip:$dport"
+                echo '    }'
+                echo '}'
+            } > "$tmp" 2>/dev/null || { echo 'FWD_TMP_FAILED'; exit 1; }
+            "$NFT" -f "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; echo 'FWD_FAILED'; exit 1; }
+            rm -f "$tmp" 2>/dev/null || true
+            "$NFT" list table inet ace6_fwd >/dev/null 2>&1 || { echo 'FWD_VERIFY_FAILED'; exit 1; }
+            set_conf FWD_ON on
+            set_conf FWD_PROTO "$proto"
+            set_conf FWD_PORT "$port"
+            set_conf FWD_TO_IP "$ip"
+            set_conf FWD_TO_PORT "$dport"
+            echo 'FWD=set'
+            ;;
+        *) echo 'INVALID_FWD_OP'; exit 2 ;;
+    esac
+}
+binfmt_key() {
+    case "$1" in qemu-x86_64) echo BINFMT_QEMU_X86_64 ;; box64) echo BINFMT_BOX64 ;; *) echo '' ;; esac
+}
+binfmt_now() {
+    [ -e /proc/sys/fs/binfmt_misc/register ] || { echo missing; return 0; }
+    found=0
+    [ -e /proc/sys/fs/binfmt_misc/ace6-box64 ] && found=1
+    [ -e /proc/sys/fs/binfmt_misc/ace6-qemu-x86_64 ] && found=1
+    [ "$found" = 1 ] && echo on || echo off
+}
+binfmt() {
+    op="$1"; kind="$2"; path="$3"
+    case "$kind" in qemu-x86_64|box64) ;; *) echo 'INVALID_BINFMT_KIND'; exit 2 ;; esac
+    name="ace6-$kind"
+    key=$(binfmt_key "$kind")
+    [ -n "$key" ] || { echo 'INVALID_BINFMT_KIND'; exit 2; }
+    if [ "$op" = "register" ]; then
+        [ -e /proc/sys/fs/binfmt_misc/register ] || { echo 'BINFMT_MISC_UNAVAILABLE'; exit 1; }
+        case "$path" in /*) ;; *) echo 'INVALID_BINFMT_PATH'; exit 2 ;; esac
+        [ -x "$path" ] || { echo 'BINFMT_INTERPRETER_NOT_EXECUTABLE'; exit 1; }
+        magic='\x7f\x45\x4c\x46\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x3e\x00'
+        mask='\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff'
+        if [ -e "/proc/sys/fs/binfmt_misc/$name" ]; then
+            printf '%s\n' '-1' > "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || true
+        fi
+        printf '%s\n' ":${name}:M:0:${magic}:${mask}:${path}:F" > /proc/sys/fs/binfmt_misc/register 2>/dev/null || { echo 'BINFMT_REGISTER_FAILED'; exit 1; }
+        [ -e "/proc/sys/fs/binfmt_misc/$name" ] || { echo 'BINFMT_VERIFY_FAILED'; exit 1; }
+        set_conf "$key" "$path"
+        echo "BINFMT=$kind"
+        return 0
+    fi
+    if [ "$op" = "remove" ]; then
+        if [ -e "/proc/sys/fs/binfmt_misc/$name" ]; then
+            printf '%s\n' '-1' > "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || true
+        fi
+        set_conf "$key" ""
+        echo 'BINFMT=off'
+        return 0
+    fi
+    echo 'INVALID_BINFMT_OP'; exit 2
 }
 
 WEAKNET_KEYS='tcp_mtu_probing tcp_syn_retries tcp_retries2 tcp_fastopen tcp_slow_start_after_idle tcp_plb_enabled tcp_plb_idle_retransmit_rounds tcp_plb_retransmit_threshold'
@@ -656,6 +792,9 @@ case "$1" in
     netprio) netprio "$2" ;;
     netprio_apps) netprio_apps "$2" ;;
     netdiag) netdiag ;;
+    nft_nat) nft_nat "$2" ;;
+    nft_forward) nft_forward "$2" "$3" "$4" "$5" "$6" ;;
+    binfmt) binfmt "$2" "$3" "$4" ;;
     weaknet) weaknet "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|binfmt register|remove <kind> <path>'; exit 2 ;;
 esac

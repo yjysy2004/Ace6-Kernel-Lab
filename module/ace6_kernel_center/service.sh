@@ -66,3 +66,14 @@ fi
 if [ "$(get_conf WEAKNET)" = "on" ]; then
     sh "$MODDIR/scripts/control.sh" weaknet on >/dev/null 2>&1 || true
 fi
+
+if [ "$(get_conf NFT_NAT)" = "on" ]; then
+    sh "$MODDIR/scripts/control.sh" nft_nat on >/dev/null 2>&1 || true
+fi
+if [ "$(get_conf FWD_ON)" = "on" ]; then
+    sh "$MODDIR/scripts/control.sh" nft_forward set "$(get_conf FWD_PROTO)" "$(get_conf FWD_PORT)" "$(get_conf FWD_TO_IP)" "$(get_conf FWD_TO_PORT)" >/dev/null 2>&1 || true
+fi
+for pair in "BINFMT_BOX64 box64" "BINFMT_QEMU_X86_64 qemu-x86_64"; do
+    key=${pair% *}; kind=${pair#* }; pth=$(get_conf "$key")
+    [ -n "$pth" ] && sh "$MODDIR/scripts/control.sh" binfmt register "$kind" "$pth" >/dev/null 2>&1 || true
+done

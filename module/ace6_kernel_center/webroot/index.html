@@ -53,6 +53,38 @@
       <p class="hint">只读 /proc 与 sysfs，展开时一次采样（单次 `attribution` 调用）。“持有”是此刻快照，不保证历史或操作成功；全局共享功能（BBR、PSI、MGLRU、ZRAM 等）无法归因到单个应用。</p>
       <pre id="attributionReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
+    <section class="card">
+      <h2>nft 端口转发 / binfmt_misc</h2>
+      <p class="hint">只写本模块自有表（ace6_fwd）和 ace6-* binfmt 条目，不碰厂商/netd 表；改动可一键清除/移除。</p>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>端口转发（DNAT，IPv4）</strong>
+          <p>把本机某端口的入站流量转发到内网 IPv4:端口（如 2222 → 192.168.66.2:22）；应用会重建 ace6_fwd 表，清除会删表。</p>
+          <label class="select-row" for="fwdProto">协议
+            <select id="fwdProto"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
+          </label>
+          <label class="select-row" for="fwdPort">外部端口 <input id="fwdPort" type="text" inputmode="numeric" placeholder="2222"></label>
+          <label class="select-row" for="fwdIp">目标 IP <input id="fwdIp" type="text" placeholder="192.168.66.2"></label>
+          <label class="select-row" for="fwdDport">目标端口 <input id="fwdDport" type="text" inputmode="numeric" placeholder="22"></label>
+          <button id="applyFwd" type="button">应用</button>
+          <button id="clearFwd" type="button">清除</button>
+          <p class="hint" id="fwdNow"></p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>binfmt_misc 注册（QEMU x86_64 / Box64）</strong>
+          <p>按固定 x86_64 ELF 魔数把程序交给解释器；解释器路径需可执行（如 Termux 的 qemu-x86_64 / box64）。重启后由 service.sh 重新注册；错误路径会阻止 x86_64 ELF 运行，重启可清除。</p>
+          <label class="select-row" for="binfmtType">类型
+            <select id="binfmtType"><option value="qemu-x86_64">QEMU x86_64</option><option value="box64">Box64</option></select>
+          </label>
+          <label class="select-row" for="binfmtPath">解释器路径 <input id="binfmtPath" type="text" placeholder="/data/data/com.termux/files/usr/bin/qemu-x86_64"></label>
+          <button id="applyBinfmt" type="button">注册</button>
+          <button id="removeBinfmt" type="button">移除</button>
+          <p class="hint" id="binfmtNow"></p>
+        </div>
+      </div>
+    </section>
     <details class="card" id="netPanel">
       <summary>网络诊断 · 队列 / 路由 / nft / 节点</summary>
       <p class="hint">只读 tc/ip/ss/nft 与 /proc；展开时读取一次。</p>
@@ -74,6 +106,7 @@
         <div><span>CAKE 默认队列</span><strong id="cakeNow">—</strong></div>
         <div><span>低延迟优先</span><strong id="netprioNow">—</strong></div>
         <div><span>弱网优化</span><strong id="weaknetNow">—</strong></div>
+        <div><span>容器 NAT</span><strong id="nftnatNow">—</strong></div>
       </div>
     </section>
 
@@ -124,6 +157,16 @@
           </label>
           <button id="saveNetprioApps" type="button">保存并应用</button>
         </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>容器 NAT（nft）<em>实验性</em></strong>
+          <p>用 nft 为 br-ace6 网段 192.168.66.0/24 做 MASQUERADE 与 FORWARD 放行；配合 veth-bridge.sh 使用；不要与 veth-bridge.sh 的 nat on（iptables）同时开启。不触碰 Android netd 表。</p>
+        </div>
+        <label class="switch" aria-label="容器 NAT 开关">
+          <input id="nftNatToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
