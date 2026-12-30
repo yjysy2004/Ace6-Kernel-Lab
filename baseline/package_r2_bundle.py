@@ -32,10 +32,10 @@ def main(args):
 **测试包，刷前先备份 boot，刷后重启验收。**
 
 - 内核提交：`{args.commit}`；构建运行：`#{args.build_run}`。
-- 随内核一起刷入模块：`ace6_kernel_center`（Kernel Center）与 `ace6_charge_kit`（ChargeKit）。
+- 随内核一起刷入模块：`ace6_kernel_center`（Kernel Center v2.2.1：含 veth+bridge 容器网络脚本 `scripts/veth-bridge.sh`、自带 nft 1.0.9 用户态 `bin/nft`）与 `ace6_charge_kit`（ChargeKit）。
   刷入时自动写入 `/data/adb/modules_update`（开机状态下）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
 - 仅替换当前活动槽 boot 内核；不改 vendor_boot / vendor_dlkm / dtbo / vbmeta。
-- 新增内核功能：NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护；附加表达式待后续补开）、IPVLAN（L2/L3）、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303、USB 串口/ACM/FTDI 内建、Landlock；KSM/ZSWAP/MPTCP/fanotify/CGROUP_PIDS 因原厂 ABI 未编入。
+- 新增内核功能：NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护）+ ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 表达式（未开 flow offload/netdev/ARP/bridge/FIB/SYNPROXY）、IPVLAN（L2/L3；L3S 关闭，用 veth+bridge 替代）、VETH/BRIDGE、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303、USB 串口/ACM/FTDI 内建、Landlock；KSM/ZSWAP/MPTCP/fanotify/CGROUP_PIDS 因原厂 ABI 未编入。
 - 离线门禁通过不代表真机通过；请先备份并自行验收充电、Wi-Fi、基带、存储。
 '''
     zip_name = f'Ace6-R2-daily-root-{args.version}-AnyKernel3.zip'
