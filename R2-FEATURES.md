@@ -1,6 +1,9 @@
 # Ace 6：选哪组功能，怎么判断有用
 
-推荐测 `daily-root`：它补足容器和 Windows 兼容层所需的内核能力，新增两种文件系统，并内建 FinaSU 2.2.2 与完整 SUSFS，同时包含旧 AK3 的 USER_NS、tmpfs 权限元数据和 netfilter 日志/recent 配置。需要 SMB 客户端时选 `full-root`。对应的 `daily`、`daily-nas` 作为非 root 对照档保留。
+> **2026-12-30 现状更新**：`daily-root` 现默认包含 CIFS/SMB；所有 profile 追加 `baseline/roadmap.config`（NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN/VXLAN/IPVLAN(L2/L3)、nftables 核心+常用表达式、vhost-net/virtio-net、USB/IP、USB 串口内建、Landlock、块 I/O 延迟控制、VETH/BRIDGE）；KSM/ZSWAP/MPTCP/FANOTIFY/CGROUP_PIDS 因原厂 ABI 不编入；NF_TABLES/IPVLAN/Btrfs 通过 ABI 布局保护保留；IPVLAN L3S 用 veth+bridge 替代（Kernel Center v2.2.1 自带 `scripts/veth-bridge.sh`，nft 1.0.9 也随模块提供）；Kernel Center + ChargeKit 随内核单包，不再单独发模块包；当前预发布 R2 v1.0.6 / uwu v0.5，正式 Latest 仍为 v1.0.2。下方 2026-12-28 的对照表保留为历史参考，以本节与 README 的 2026-12-30 节为准。
+
+
+推荐测 `daily-root`：它补足容器和 Windows 兼容层所需的内核能力，新增文件系统与网络功能，并内建 FinaSU 2.2.2 与完整 SUSFS，同时包含旧 AK3 的 USER_NS、tmpfs 权限元数据和 netfilter 日志/recent 配置。CIFS/SMB 客户端现已并入 `daily-root`；`full-root` 保留额外 `nas.config` 差异用于对照，`daily`/`daily-nas` 作为非 root 对照档保留。
 
 2026-12-28 起的后续构建把真实内核版本和构建时间对齐原厂 PLQ110 boot（`6.6.118-android15-8-ge10635625ae9-abogki577807702-4k`、`Fri Oct 23 14:59:05 UTC 2026`）。FinaSU 管理器 `Kernel build` 显示 `v2.2.2-28f435b1@云卷云舒意-ace6-r2-daily-root-4k`，原品牌 `ace6-r2-daily-root-4k` 保留在 `build-info.txt`、包名和文档。具体配置与限制见仓库 [README 的版本身份说明](README.md#版本身份与管理器显示)。
 
@@ -37,7 +40,9 @@
 - 一加公开树的 `MODULE_SCMVERSION` 依赖 `LOCALVERSION_AUTO`，是模块来源标记，非性能功能。`OPLUS_KSTACK_LAZY_MAP`、`OPLUS_VMALLOC_PARTIAL_MAP` 未找到可验证的对应实现。`ARM64_ERRATUM_4118414` 属于 TLB 勘误处理，需核对支持的 CPU 型号和上游实现，不通过添加空选项补齐。以上均不是已解决项。
 - 旧 AK3 与 R2 的配置对比中，网络主路径（Wi-Fi/rmnet 驱动）没有减少配置；R2 的 3272 个已扫描驱动依赖全部匹配。旧包相对 R2 多出的 netfilter 日志和 `recent` 匹配现在已并入 `daily`/`daily-root`；若实机仍出现 Wi-Fi/数据异常，需要内核日志与用户空间日志才能判断。
 
-## 验收，未完成前不发布
+## 验收清单（离线通过不等于实机验收）
+
+预发布包可在备份 boot 的前提下刷机验收；正式版需完成下列实机项。
 
 1. 确认当前固件、当前槽、OTA 合并状态和已验证的恢复路径。检查现有容器补丁、授权模块的自动加载冲突。不得在本机直接叠装，也不假定切槽能回退。工程不附安装脚本。
 2. 云端逐项查 3272 个去重依赖、9116 个原厂导出与 CRC、关键 BTF 字段、成品 IKCONFIG。通过这些检查也不等于完整 system_dlkm 兼容或签名加载通过。
