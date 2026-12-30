@@ -41,7 +41,7 @@ v1.5.4：BBR 增加 V3/V1 互斥选择，默认 BBRv3；保留 BBRv1。关闭 BB
 
 v2.0.0：Bridge 去掉 `/proc/ace6_health` 配对和 reader 生成，统一 `/proc`；模块与内核解耦。
 
-v2.2.0：新增 KSM / ZSWAP / MPTCP 三个运行时开关（受内核 ABI 限制，这三个未编入当前构建，开关会显示不可用/未编入；其余新增功能已编入）；新增 KSM / ZSWAP / MPTCP 三个运行时开关（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
+v2.2.0：新增 KSM / ZSWAP / MPTCP 三个运行时开关（受内核 ABI 限制，这三个未编入当前构建，开关会显示不可用/未编入；除 fanotify 外的其余新增功能已编入（nftables、IPVLAN L2/L3 通过 ABI 布局保护保留））；新增 KSM / ZSWAP / MPTCP 三个运行时开关（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
 
 v2.1.4：功能列表徽标按已读取的 config 动态计算（已编入/未编入/模块化/部分编入，未读到配置时沿用内置说明）；抽出 `beginAction()` 复用 BBR/NTSYNC/DAMON 的禁用与占用流程；`snapshot` 的已加载模块列表改为计数 + 前 80 项；`mounts` 过滤 PID 1 与系统挂载点。
 

@@ -100,17 +100,13 @@ R1.1 为 9115/9116。本轮 `ack-task-data.patch` 引入动态任务大小、早
 
 ## 2026-12-30 新增内核选项与 ABI 排除项
 
-已编入（内建 `=y`，随 boot-only AK3 一起生效）：
-- 文件系统/存储：NFS_FS、ISO9660_FS、UDF_FS、BTRFS_FS、XFS_FS、BLK_DEV_NBD
-- 网络：NF_TABLES（inet/ipv4/ipv6）、NET_SCH_CAKE、MACVLAN、IPVLAN、VXLAN、VHOST_NET、VIRTIO_NET
-- 事件/安全/容器：FANOTIFY、CGROUP_PIDS、SECURITY_LANDLOCK、BLK_CGROUP_IOLATENCY
-- USB：USB_SERIAL（内建）+ FTDI_SIO、CH341、CP210X、PL2303、USB_ACM、USBIP_CORE/USBIP_VHCI_HCD/USBIP_HOST
-- 详见 `baseline/roadmap.config`（uwu 分支为 `uwu/roadmap.config`）
+已编入（内建 `=y`，随 boot-only AK3 一起生效）：NFS_FS、ISO9660_FS、UDF_FS、BTRFS_FS、XFS_FS、BLK_DEV_NBD、NET_SCH_CAKE、MACVLAN、VXLAN、VHOST_NET、VIRTIO_NET、CGROUP_PIDS、SECURITY_LANDLOCK、BLK_CGROUP_IOLATENCY、USB_SERIAL（内建）+ FTDI_SIO/CH341/CP210X/PL2303、USB_ACM、USBIP_CORE/USBIP_VHCI_HCD/USBIP_HOST；详见 `baseline/roadmap.config`。
+
+**NF_TABLES（nftables，inet/ipv4/ipv6）与 IPVLAN（L2/L3）通过 ABI 布局保护保留：**
+- `NF_TABLES`：`struct net` 的 `nft` 字段后移到结构末尾（既有字段偏移不变）并在 `__GENKSYMS__` 视角隐藏，MODVERSIONS CRC 与原厂一致；`sk_buff.nf_trace` 原厂已有，nftrace 可用。补丁见 `baseline/fix_abi_layout.py`。
+- `IPVLAN`：`IPVLAN_L3S` 从 `select NET_L3_MASTER_DEV` 改为 `depends on NET_L3_MASTER_DEV`，L3S 关闭、`NET_L3_MASTER_DEV` 不启用，`struct net_device`/`netns_ipv4` 保持原样；IPVLAN L2/L3 照常可用。
+- 实测开启 `FANOTIFY + NF_TABLES + IPVLAN`（其余关闭）时 vendor ABI 为 3196 匹配 / 1675 不匹配；三者分别改 `fsnotify_group`+`ucounts` / `struct net` / `net_device`+`netns_ipv4`。
 
 **保持关闭（ABI 原因）：**
-- `KSM`：在 `struct mm_struct` 增加 `ksm_merging_pages / ksm_rmap_items / ksm_zero_pages` 三个字段，导致大量导出符号 CRC 变化。
-- `ZSWAP`：在 `struct mem_cgroup` 增加 `zswap_max`（并引入 objcg zswap 记账），改变 memcg 布局。
-- `MPTCP`：在 `struct proto` 增加 `forward_alloc_get` 函数指针，改变协议结构，CRC 影响面广。
-
-实测：uwu 构建同时打开这三项时，vendor 991 个模块的导入符号 ABI 检查从 **4871 匹配 / 0 不匹配** 退化为 **1727 匹配 / 3144 不匹配**。原厂 vendor 模块（Wi-Fi、基带、充电、相机等）会因 CRC 不符拒绝加载，R2 的 9116 项门禁也会失败，因此不编入。
-替代：ZSWAP 可由现有 ZRAM + ZRAM writeback + 厂商 hybridswap 覆盖；KSM 用 ZRAM/MGLRU/Scene 增强 LMK；MPTCP 手机无多路径场景。
+- `FANOTIFY`：`fsnotify_group` 私有 union 撑大 + `ucount_type` 加项，影响面大；手机基本用不到，不编入。
+- `KSM`（`mm_struct` +3 字段）、`ZSWAP`（`mem_cgroup` + `zswap_max`）、`MPTCP`（`proto` + `forward_alloc_get`）：同时开启时 vendor ABI 从 **4871/0** 退化为 **1727/3144**，原厂 991 个 vendor 模块会因 CRC 不符加载失败，R2 的 9116 项门禁也会失败。替代：ZSWAP ↔ ZRAM+ZRAM writeback+hybridswap；KSM ↔ ZRAM/MGLRU/Scene 增强 LMK；MPTCP 手机无场景。
