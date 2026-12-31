@@ -45,3 +45,8 @@
 - 审计指出 `NF_CT_EXT_SYNPROXY -> NF_CT_EXT_ACCT` 在运行时开启 conntrack accounting 时会冲突；旧方案不再推荐。
 - 新分支 `p1-nft-kabi` `21db59a`：移除 synproxy enum/ext 长度项，把 `struct nf_conn_synproxy`（12B）+ 4B magic 放入 `struct nf_conn` 尾部两个 `ANDROID_KABI_RESERVE`（16B）；`nfct_synproxy` 用 magic 判断存在性；不占 ACCT、不改 `nf_ct_ext` 布局。
 - run `52948457307` 构建中；KABI reserve 占用需评审（vendor 可能使用），并需运行时/真机验证。
+
+
+## KABI run 结果与最终候选（2026-12-31 更晚）
+- `p1-nft-kabi` `21db59a` run `52948457307`：**success，stock 9116/9116，all_scanned 3272/3272，features 7/checked 120，layout/GKI true**；Image `b2ee3010e54255d79588b43a489981cc64627b7a58d5146c828cef02ad5aa417`；ACCT 槽独立，KABI reserve 存状态+magic。
+- `p1-nft-kabi` 合入 main（`ba9be87`，behind=0、模块 v2.6.0、CI 非 main 不打包旧模块），run `52952968165` 最终确认中。
