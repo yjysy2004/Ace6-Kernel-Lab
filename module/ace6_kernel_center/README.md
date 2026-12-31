@@ -1,5 +1,6 @@
 # Ace6 内核功能中心（R2 / uwuAOSP 通用版）
 
+> v2.6.2：WebUI 改为 COUI / ColorOS 风格（浅色卡片、绿色强调、圆角层叠、深浅自适应）；保留五页导航、逐项进度/恢复/诊断与全部功能，不改后端逻辑。
 > v2.6.1：重写 BBR/CAKE 共享 default_qdisc 管理（保存原始 CC/qdisc、统一期望状态、写后回读、失败回滚、只按记录恢复）；weaknet 改为逐参数事务（缺失/失败/回读失败回滚，状态可 partial）；NAT/端口转发改为临时规则批处理 + 旧表恢复，IP 转发按 owner 共享并恢复；service/uninstall 只恢复模块拥有的设置。`control.sh diagnose`/`restore-all`/`ipfwd` 为只读诊断/恢复接口；旧输出行保留兼容。
 > v2.6.1 已把现有卡片归入五页导航（总览/性能/网络/监控/内核能力）与每项独立进度/单项恢复按钮，总览加只读诊断入口；旧控件 ID 与操作保留。仍未做真机验证与完整故障注入矩阵；详见 `RELEASE-NOTES-kernel-center-v2.6.1.md`。
 
