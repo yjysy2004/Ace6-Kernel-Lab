@@ -13,7 +13,8 @@ DAILY = ('droidspaces', 'ntsync', 'storage', 'legacy', 'memory-diagnostics')
 ROOT = ('finasu',)
 PROFILES = {'control': (), 'containers': ('droidspaces',), 'games': ('ntsync',),
             'storage': ('storage',), 'daily': DAILY, 'daily-nas': DAILY + ('nas',),
-            'daily-root': DAILY + ROOT, 'full-root': DAILY + ('nas',) + ROOT}
+            'daily-root': DAILY + ROOT, 'full-root': DAILY + ('nas',) + ROOT,
+            'p1-nft-bridge': DAILY + ROOT + ('p1-nft-bridge',)}
 REQUIRED = ('HMBIRD_SCHED ARM64_4K_PAGES IKCONFIG MODULE_SIG MODULE_SIG_PROTECT MODVERSIONS '
             'CFI_CLANG TRIM_UNUSED_KSYMS SECURITY_SELINUX GKI_DYNAMIC_TASK_STRUCT_SIZE '
             'USB_CONFIGFS_F_FS USB_F_FS USB_DWC3 BLK_DEV_DM DM_USER DM_SNAPSHOT DM_VERITY '
@@ -86,6 +87,8 @@ def report(profile, text):
     expected.update(dict.fromkeys(P0_DEPS, 'y'))
     if req.get('NTFS3_FS') == 'y':
         expected['NTFS3_FS_POSIX_ACL'] = 'y'
+    if 'p1-nft-bridge' in features:
+        expected.update(NF_TABLES_BRIDGE='y', NFT_BRIDGE_META='y', BRIDGE_NETFILTER='n')
     for option in ('SYSVIPC','PID_NS','IPC_NS','POSIX_MQUEUE','NTSYNC','NTFS3_FS','SQUASHFS','USER_NS'):
         expected.setdefault(option, 'n')
     if 'finasu' not in features:

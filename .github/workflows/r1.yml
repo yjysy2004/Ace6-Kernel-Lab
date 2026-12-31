@@ -13,7 +13,7 @@ on:
         type: choice
         required: false
         default: daily-root
-        options: [daily-root, full-root, daily, daily-nas, containers, games, storage, control]
+        options: [daily-root, full-root, daily, daily-nas, containers, games, storage, control, p1-nft-bridge]
 permissions:
   contents: read
 concurrency:
