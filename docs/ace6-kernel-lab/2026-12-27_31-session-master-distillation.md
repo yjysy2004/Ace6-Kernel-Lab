@@ -87,13 +87,13 @@
 | p1-flow-syn | bc96a55 | flow-full + synproxy guard 合并 | 52934723392 | **success 9116/9116，3272/3272，features 117，layout/GKI true**，Image `3447fdde6c410f928c4164ddcaecff2fa23f95dc3978ed5fa70da56e13e80bf3`；两 guard 互不干扰 |
 | p1-bridge-abi | d0f461f → b2f5daf | bridge：hooks_bridge 迁到隐藏 struct net 尾部；全树替换 10 处引用 | 52934848752 (d0f461f) / 52938083627 (b2f5daf) | 首轮编译失败（漏引用，非 ABI）；修复后 **success 9116/9116，3272/3272，features 7/checked 120，layout/GKI true**，Image `43dd2fae748fc19925e597a4a169a2e49aa4453cff1c5982a3c48df5c530cfd9` |
 | p1-nft-all | 096e62c → de97044 | bridge + flow + synproxy 三功能合并（synproxy 旧 ACCT 槽别名） | 52942374952 (096e62c) / 52943192257 (de97044) | 首轮输入校验失败（漏更新 features.py 哈希，非方案问题）；补哈希后 **success 9116/9116，3272/3272，features 7/checked 120，layout/GKI true**，Image `ae6d93f25446c4c6acd7861a9986edbb0b45585d718a92e2fc2d2351924a7987`；旧方案因 ACCT 运行时冲突风险不再推荐 |
-| p1-nft-kabi | 21db59a | 三功能合并；synproxy 改用 `struct nf_conn` 尾部 KABI reserve 存状态+magic，不再占 ACCT | 52948457307 | 构建中；目标为无 ACCT 冲突的正式候选 |
+| p1-nft-kabi | 21db59a → ba9be87 | 三功能合并；synproxy 用 `struct nf_conn` KABI reserve 存状态+magic，不占 ACCT；`ba9be87` 合入 main 并修 CI 依赖 | 52948457307 (21db59a) / 52952968165 (ba9be87) | **21db59a success 9116/9116，3272/3272，features 7/checked 120，layout/GKI true**，Image `b2ee3010e54255d79588b43a489981cc64627b7a58d5146c828cef02ad5aa417`；`ba9be87` 正在最终确认（已同步 main、模块 v2.6.0、无旧模块打包） |
 
 - 根因/解法：
   - flow：`NF_FLOW_TABLE` 加 `struct net.ft`（尾部隐藏）且给 `nf_tcp_net`/`nf_udp_net` 加 `offload_timeout`；把这些字段迁到隐藏 `struct netns_ft`（`offload_timeout_tcp/_udp`），改 `nf_flow_table_core.c`、`nf_conntrack_standalone.c`、`nf_conntrack_proto_tcp.c`、`nf_conntrack_proto_udp.c` 8 处引用；修 `(void)tn`；flow-full 通过。
   - synproxy：`NF_CT_EXT_SYNPROXY` 新增 enum 槽，`struct nf_ct_ext.offset[]` 变大；别名到 stock 未用的 `NF_CT_EXT_ACCT` 槽位（ACCT 默认关闭），保持 enum/struct 不变；通过。注意 ACCT 扩展开启时存在槽位冲突风险，属实验方案。
   - bridge：`netns_nf.hooks_bridge` 位于 `struct net.nf` 前部，改为 `struct net` 尾部隐藏 `kabi_hooks_bridge`（5 处引用）；待构建结果。
-- 全部为实验分支：**未合 main、未发布、未刷机（flash_approved:false / DO-NOT-FLASH）**；单功能与三功能合并（`p1-nft-all` `de97044`）均通过 9116/9116；`p1-nft-kabi` 正在验证不依赖 ACCT 槽的 synproxy KABI reserve 方案（解决审计指出的运行时冲突风险）；之后仍需真机 boot + 双 recovery 验证与发布评审。
+- 全部为实验分支：**未合 main、未发布、未刷机（flash_approved:false / DO-NOT-FLASH）**；`p1-nft-kabi`（KABI reserve 方案）已通过 9116/9116，ACCT 保持独立，作为最终候选；`p1-nft-all`（ACCT 别名）仅历史实验；待 `ba9be87`（已合 main）最终构建确认后进入真机 boot + 双 recovery 验证与评审。
 - 证据：[p1-nft-abi-evaluation-20261231.md](p1-nft-abi-evaluation-20261231.md)、输出 `P1-NFT-ABI研究报告.md`、`P1-NFT-bisect-20261231.md`、`Ace6-Kernel-P1-flow-full-syn-alias-构建结果.md`。
 
 ## 6. Kernel Center v2.6.0 → v2.6.1
@@ -123,7 +123,7 @@
 ## 8.1 审计修复进展（2026-12-31 晚）
 
 - **SYNPROXY ACCT 槽冲突（P0）**：新增 `p1-nft-kabi`（`21db59a`）——移除 `NF_CT_EXT_SYNPROXY` enum/ext 长度项，把 `struct nf_conn_synproxy`（12B）+ 4B magic 存入 `struct nf_conn` 尾部两个 `ANDROID_KABI_RESERVE`（16B），不占 ACCT、不改 `nf_ct_ext`/`nf_conn` 布局；`nfct_synproxy` 用 magic 判断是否存在，避免未初始化连接误判。run `52948457307` 构建中。旧 ACCT 别名方案（`p1-nft-all`）保留为历史实验，不再推荐。**注意：KABI reserve 占用需评审（vendor 可能使用保留字段），仍有真机/并发未验证。**
-- **实验分支与 main 分叉（P1）**：`r1.yml` 新增 `build_module`（默认 false）；非 main 分支不再自动打包 Kernel Center 模块（main 始终打包），避免实验构建产出旧 v2.5.0 模块；`r1` 文案由不存在的 `r2-package.yml` 改为 `ace6-release.yml`。P1 分支与 main 的合并/重基（17/10 分叉）待 KABI 验证后做，不直接整分支合 main。
+- **实验分支与 main 分叉（P1）**：`p1-nft-kabi` 已 `git merge main`（`ba9be87`），当前相对 main 的 behind=0，模块随 main 为 v2.6.0；`r1.yml` 去掉 `build` 对 `module` 的 `needs` 依赖（否则非 main 跳过 module 会连带跳过 build）；`r1.yml` 新增 `build_module`（默认 false）；非 main 分支不再自动打包 Kernel Center 模块（main 始终打包），避免实验构建产出旧 v2.5.0 模块；`r1` 文案由不存在的 `r2-package.yml` 改为 `ace6-release.yml`。P1 分支与 main 的合并/重基（17/10 分叉）待 KABI 验证后做，不直接整分支合 main。
 - **Release 工作流（P1）**：`ace6-release.yml` 默认 R2 run 从旧 `52707919896` 改为 `52898802865`（full-root），新增 `r2_profile`（默认 full-root），artifact 名按 profile 生成；uwu 默认 run 改为 `52892336277`（artifact `ace6-uwu-finasu-1` 已验证存在）；Kernel Center 版本从 `module.prop` 动态读取，移除硬编码 v2.5.0；发布说明提醒 GKI 签名未做密码学验证。
 - **GKI 签名标记（P1/P2）**：`gki_policy.py` 保留 `module_signatures_verified=False`，新增 `signature_verification='not_performed'`、`policy_scope=...`，明确 policy_match 只覆盖证书 blob/表/rfkill/vendor/config，不等于模块签名已验；真正密码学验证仍待补。
 - **配置覆盖警告（P2）**：尚未清理；`baseline/test_gki_policy.py` 2 tests 通过；workflow YAML 解析通过。
