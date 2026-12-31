@@ -102,7 +102,18 @@
 - main full-root run `52971852472`（`07a94d1`）正在验证 9116/120/override 0/模块 v2.6.0 打包；通过后“全功能内核”即成立。仍未刷机/发布。
 - 说明：P1 分支 `p1-nft-kabi` 保留作历史；Kernel Center 仍 main v2.6.0、v2.6.1 在测试 pre-release（未合 main）；ChargeKit v1.2.0 COUI 在独立仓库。
 
-## 6. Kernel Center v2.6.0 → v2.6.2
+## 5.3 v1.1.0 整套包（2026-12-31 23:01 CST）
+- 统一打包 run `52986156819`（main `4270a79`, `publish=false`）**success**，产物在 `Ace6-Kernel-Release-v1.1.0/`：
+  - `Ace6-Stock-6.6.118-FinaSU-v1.1.0-AnyKernel3.zip`（R2 full-root，run `52974419917`，FinaSU 2.3.0/33493，P0+P1 全功能）
+  - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.1.0-AnyKernel3.zip`（uwu run `52977448700`，FinaSU 2.3.0，ABI matched 4871/0 mismatched/707 vendor-provided，P0 23/23、HMBIRD absent）
+  - `Ace6-Kernel-Center-v2.6.3.zip`（COUI，P1 模板/指南 69/诊断；versionCode 26003）
+  - `Ace6-ChargeKit-v1.2.0-ace6.38.zip`（COUI；versionCode 41）
+  - `RELEASE-NOTES.md`、`SHA256SUMS`
+- 校验：SHA256SUMS 4 项全部 OK；AK3 内 module.prop 计数 0；模块 ZIP 内 module.prop 版本匹配 v2.6.3/v1.2.0-ace6.38；R2 9116/9116、features 120、uwu ABI 0 mismatch，均由发布工作流硬校验。
+- 未发布到 GitHub Release（`publish=false`）、未刷机；下一步：真机 boot/网络/充电/功能验收后再决定发布（双 Rec 按用户确认跳过）。
+- 仍待 P0：AERA FinaSU 2.3 资产/KriZygisk；GKI vendor .ko 真实验签（脚本/自测已有）；`DEFAULT_BBR3` choice 警告 1 条；真机验收。
+
+## 6. Kernel Center v2.6.0 → v2.6.3
 
 - 原 v2.6.0 未改；工作副本 `/root/ktm-klab-work/kc-2.6.1`；输出目录 `KernelCenter-v2.6.1/`；pre-release `kernel-center-v2.6.1-test`（模块 `e2577db3…`、源码 `a213b760…`）。
 - 实现：BBR/CAKE 共享 `default_qdisc`（保存原始 CC/qdisc、统一期望、回读、回滚、按原值恢复、不猜 cubic/pfifo_fast）；weaknet 逐参数事务/partial/幂等/回滚；NAT/FWD 原子替换+旧表恢复；IP 转发 owner 共享；service 只恢复启用项并写失败日志；uninstall `restore-all`；配置/状态原子写与 `state.tx` 中断恢复；统一结果协议（BBR/CAKE/weaknet/NAT/FWD/DAMON/NTSYNC/binfmt，旧行兼容）；五页 UI（总览/性能/网络/监控/内核能力）、每项独立进度/“恢复此项”、诊断摘要、原始值/验证/IP 转发、恢复按钮。
