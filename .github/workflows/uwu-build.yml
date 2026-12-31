@@ -349,6 +349,7 @@ jobs:
           if [ "${{ inputs.r2feat }}" = "true" ]; then cat "$PWD/uwu/r2-features.config" >> "$OUT/.config"; fi
           cat "$PWD/uwu/bbrv3.config" >> "$OUT/.config"
           cat "$PWD/uwu/roadmap.config" >> "$OUT/.config"
+          python3 -B "$PWD/baseline/dedupe_config.py" "$OUT/.config"
           export PATH="$TOOLBIN:$PATH"
           command -v clang
           clang --version | head -2
