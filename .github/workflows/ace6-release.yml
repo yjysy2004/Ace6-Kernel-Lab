@@ -127,7 +127,7 @@ jobs:
             echo "- Stock 6.6.118 内核（原 R2 daily-root）：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU v2.2.3）。"
             echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
-            echo "- ChargeKit v1.1.23-ace6.34（审计修复版）：修复 M1 状态写入失败回滚、M2 环境刷新失败严格跳过、M3 horae 恢复失败重试、L1 传感器异常日志去重、L2 冲突日志去重、L3 customize 保留失败提示、L4 service 级模拟测试与 device-check getprop 兜底；保留 v1.1.22 所有权/温控/原子配置/升级保留与 v1.1.21 兜底修复；Host 77 项 + service 21 项与 CI 通过；PLQ110 真机待验证。"
+            echo "- ChargeKit v1.1.24-ace6.35：运行时默认 SCREEN_RELAX=0/THERMAL_RELAX=0/STOP_HORAE=0（旧默认组合升级迁移；其他自定义保留）；WebUI新增电池/尾插温度、限流来源、温控状态、CP输入（输出节点未公开则标待核实）与运行状态/异常日志只读面板；DTBO卸载提醒；未修改任何UFCS/PPS/PD/QC/CP电流参数；协议/DTBO/持续功率真机测试待做。"
             echo "- Kernel Center v2.5.0：新增 nft 容器 NAT 开关（inet ace6_nat）、端口转发 DNAT 表单（inet ace6_fwd）与 binfmt_misc 注册助手（QEMU x86_64/Box64）；guide 63 项；包含 v2.4.0 UID 优先级/网络诊断/挂载助手/推荐工具、v2.3.0 低延迟与弱网、v2.2.7 权限与 v2.2.5/2.2.6 修复。"
             echo "- 安装顺序：先刷任一内核 AK3 → 重启 → 安装两个模块 ZIP → 重启；校验 \`SHA256SUMS\`。"
             echo "- Stock 6.6.118（原 R2 daily-root）离线门禁：原厂导出 9116/9116、驱动依赖 3272/3272；uwuAOSP：vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided。离线通过不代表真机通过。"
