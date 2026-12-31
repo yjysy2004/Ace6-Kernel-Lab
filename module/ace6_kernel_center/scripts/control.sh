@@ -971,7 +971,51 @@ table inet ace6_fib {
 }
 EOF
             ;;
-        *) echo 'usage: control.sh nft_template ingress|arp|fib'; exit 2 ;;
+        flowtable)
+            cat <<'EOF'
+# nft flowtable/offload 模板（需 CONFIG_NF_FLOW_TABLE=y + CONFIG_NFT_FLOW_OFFLOAD=y）
+# 只打印，不自动应用；devices 必须改成实际存在的网桥/网卡（示例 br-ace6）。
+# 仅对已建立连接生效；是否真正硬件卸载取决于驱动与设备。
+table inet ace6_flow {
+    flowtable ft {
+        hook ingress priority 0;
+        devices = { br-ace6 };
+    }
+    chain forward {
+        type filter hook forward priority filter; policy accept;
+        ip protocol { tcp, udp } flow add @ft
+    }
+}
+EOF
+            ;;
+        synproxy)
+            cat <<'EOF'
+# nft SYNPROXY 模板（需 CONFIG_NFT_SYNPROXY=y + CONFIG_NETFILTER_SYNPROXY=y + CONFIG_SYN_COOKIES=y）
+# 只打印，不自动应用；dport/接口按实际修改；仅用于需要抗 SYN 泛洪的对外 TCP 服务。
+table inet ace6_syn {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        ct state invalid drop
+        tcp flags syn tcp option maxseg size set rt mtu
+        tcp flags syn tcp dport 22 synproxy mss 1460 wscale 7 timestamp sack-perm
+    }
+}
+EOF
+            ;;
+        bridge)
+            cat <<'EOF'
+# nft bridge 族模板（需 CONFIG_NF_TABLES_BRIDGE=y + CONFIG_NFT_BRIDGE_META=y；BRIDGE_NETFILTER 未启用）
+# 只打印，不自动应用；按实际网桥/MAC/VLAN 修改；bridge 族是二层规则，普通 NAT 不依赖它。
+table bridge ace6_bridge {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        # 示例：仅允许 br-ace6 上指定源 MAC 的以太帧
+        # meta iifname "br-ace6" ether saddr 02:00:00:00:00:01 accept
+    }
+}
+EOF
+            ;;
+        *) echo 'usage: control.sh nft_template ingress|arp|fib|flowtable|synproxy|bridge'; exit 2 ;;
     esac
 }
 tc_template() {
@@ -1024,6 +1068,16 @@ restore_all() {
     rm -f "$CONF" "$STATE" "$MARK" "$WEAKNET_PREV" "$IPFWD_OWNERS" 2>/dev/null || true
     echo 'RESTORED=yes'; emit_result success yes no yes unknown none "已按记录恢复并清理模块自有项"
 }
+cfg_symbol() {
+    # read-only kernel config check; never guess normal when unavailable
+    if [ -r "$P/config.gz" ]; then
+        v=$(zcat "$P/config.gz" 2>/dev/null | grep -m1 "^CONFIG_$1=" | sed 's/.*=//')
+        if [ -n "$v" ]; then echo "$v"; return 0; fi
+        if zcat "$P/config.gz" 2>/dev/null | grep -q "^# CONFIG_$1 is not set"; then echo n; return 0; fi
+        echo missing; return 0
+    fi
+    echo unknown
+}
 diagnose() {
     cc=$(read_cc); qd=$(read_qdisc); avail=$(cat "$P/sys/net/ipv4/tcp_available_congestion_control" 2>/dev/null)
     printf 'CHECK|RESULT|VALUE|EXPECTED|EVIDENCE|FIX\n'
@@ -1033,6 +1087,15 @@ diagnose() {
     wn=$(weaknet_now); printf 'WEAKNET|%s|%s|on/partial/off/missing|sysctl|重新应用/检查内核参数\n' "$([ "$wn" = on ] && echo normal || ([ "$wn" = missing ] && echo unsupported || echo warning))" "$wn"
     nat=$(nft_nat_now); printf 'NFT_NAT|%s|%s|on/off/missing|nft table|检查 nft/规则\n' "$([ "$nat" = missing ] && echo unsupported || echo normal)" "$nat"
     printf 'IP_FORWARD|normal|%s|0/1|%s|由 NAT 开启时保存/恢复\n' "$(ipfwd_now)" "$P/sys/net/ipv4/ip_forward"
+    for pair in "NFT_FLOW_TABLE:NF_FLOW_TABLE" "NFT_FLOW_OFFLOAD:NFT_FLOW_OFFLOAD" "NFT_SYNPROXY:NFT_SYNPROXY" "NFT_BRIDGE:NF_TABLES_BRIDGE"; do
+        label=${pair%%:*}; sym=${pair#*:}; val=$(cfg_symbol "$sym")
+        case "$val" in
+            y) printf '%s|normal|%s|y|%s/config.gz|无\n' "$label" "$val" "$P" ;;
+            n) printf '%s|unsupported|%s|y|%s/config.gz|内核未编入该 P1 能力\n' "$label" "$val" "$P" ;;
+            unknown) printf '%s|unverifiable|未知|y|%s/config.gz 不可读|检查内核 IKCONFIG 或换用带该能力的内核\n' "$label" "$P" ;;
+            *) printf '%s|unverifiable|%s|y|%s/config.gz|配置项缺失，无法验证\n' "$label" "$val" "$P" ;;
+        esac
+    done
     printf 'DIAG_END=yes\n'
 }
 
@@ -1084,5 +1147,5 @@ case "$1" in
     diagnose) diagnose ;;
     weaknet) weaknet "$2" ;;
     weaknet_now) weaknet_now ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|nft_template ingress|arp|fib|tc_template|tools|ipfwd acquire|release <owner>|restore-all|diagnose|binfmt register|remove <kind> <path>'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|nft_template ingress|arp|fib|flowtable|synproxy|bridge|tc_template|tools|ipfwd acquire|release <owner>|restore-all|diagnose|binfmt register|remove <kind> <path>'; exit 2 ;;
 esac

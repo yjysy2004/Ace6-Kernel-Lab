@@ -1,5 +1,6 @@
 # Ace6 内核功能中心（R2 / uwuAOSP 通用版）
 
+> v2.6.3：Kernel Center 增加 P1 只读模板 `nft_template flowtable|synproxy|bridge`、诊断检查与 3 条指南（66→69 项）；不自动应用规则。
 > v2.6.2：WebUI 改为 COUI / ColorOS 风格（浅色卡片、绿色强调、圆角层叠、深浅自适应）；保留五页导航、逐项进度/恢复/诊断与全部功能，不改后端逻辑。
 > v2.6.1：重写 BBR/CAKE 共享 default_qdisc 管理（保存原始 CC/qdisc、统一期望状态、写后回读、失败回滚、只按记录恢复）；weaknet 改为逐参数事务（缺失/失败/回读失败回滚，状态可 partial）；NAT/端口转发改为临时规则批处理 + 旧表恢复，IP 转发按 owner 共享并恢复；service/uninstall 只恢复模块拥有的设置。`control.sh diagnose`/`restore-all`/`ipfwd` 为只读诊断/恢复接口；旧输出行保留兼容。
 > v2.6.1 已把现有卡片归入五页导航（总览/性能/网络/监控/内核能力）与每项独立进度/单项恢复按钮，总览加只读诊断入口；旧控件 ID 与操作保留。仍未做真机验证与完整故障注入矩阵；详见 `RELEASE-NOTES-kernel-center-v2.6.1.md`。
@@ -144,7 +145,7 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 ## 开关与功能说明（v2.2.0）
 
 - **有模块开关**：BBR+FQ、CAKE 默认队列（可单独开启，也可在 BBR+FQ 上叠加：开启 CAKE 会把 fq 替换为 cake，关闭按 BBR 状态恢复 fq/pfifo_fast）、低延迟优先（nft DSCP；可按应用包名→UID 优先，需配合 CAKE 才有本机队列效果）、弱网优化（TCP 参数，可还原）、NTSYNC 节点、DAMON 回收/排序。
-- **nft 受控模板**：容器 NAT（`inet ace6_nat`，br-ace6/192.168.66.0/24；不要与 veth-bridge.sh 的 iptables nat on 同时用）；端口转发 DNAT（`inet ace6_fwd`，单条 IPv4 规则，可清除）；P0 模板 `nft_template ingress|arp|fib` 只打印，不自动应用；不触碰 Android netd 表。
+- **nft 受控模板**：容器 NAT（`inet ace6_nat`，br-ace6/192.168.66.0/24；不要与 veth-bridge.sh 的 iptables nat on 同时用）；端口转发 DNAT（`inet ace6_fwd`，单条 IPv4 规则，可清除）；P0/P1 模板 `nft_template ingress|arp|fib|flowtable|synproxy|bridge` 只打印，不自动应用；不触碰 Android netd 表。
 - **binfmt_misc 注册**：WebUI 选 QEMU x86_64/Box64 并填解释器绝对路径（如 Termux），写 `ace6-qemu-x86_64`/`ace6-box64`；固定 x86_64 ELF 魔数；重启由 service.sh 恢复；错误路径会阻止 x86_64 ELF 运行，重启可清除。
 - **网络诊断**：WebUI 展开「网络诊断」看 tc 队列、路由、ss、nft 表/规则、弱网参数、设备节点、binfmt_misc 与可挂载文件系统（只读）；`tools` 查看 nbd-client/usbip/mount.nfs4/setfacl/tc/nft 是否存在；`tc_template` 只读查看 flower 示例。
 - **可靠性（v2.6.1）**：`STATE` 记录 `ORIG_TCP_CC`/`ORIG_QDISC`/`ORIG_IP_FORWARD`；`control.sh bbr|cake` 共享期望队列（CAKE 优先，其次 BBR 的 fq，关闭时回原始值），写入失败回滚；`weaknet` 单参数备份/回读/回滚；`nft_nat`/`nft_forward` 通过 `nft -f` 批量替换并在失败时恢复旧表；`restore-all` 供卸载恢复；`diagnose` 只读输出 CHECK|RESULT|VALUE|EXPECTED|EVIDENCE|FIX。

@@ -234,6 +234,17 @@ rmdir "$T/proc/sys/net/core/default_qdisc"; printf 'fq_codel\n' > "$T/proc/sys/n
 rmdir "$T/proc/sys/net/ipv4/tcp_mtu_probing"; printf '0\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"
 rmdir "$T/proc/sys/net/ipv4/ip_forward"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
 out=$(run restore-all); echo "$out" | grep -q 'RESTORED=yes' && ok || bad "combined restore retry failed"
+
+# P1 read-only templates (no rules applied)
+for t in flowtable synproxy bridge; do
+    out=$(run nft_template "$t"); echo "$out" | grep -q 'table ' && ok || bad "nft_template $t missing table"
+done
+out=$(run nft_template flowtable); echo "$out" | grep -q 'flowtable ft' && ok || bad "flowtable template body"
+out=$(run nft_template synproxy); echo "$out" | grep -q 'synproxy mss' && ok || bad "synproxy template body"
+out=$(run nft_template bridge); echo "$out" | grep -q 'table bridge' && ok || bad "bridge template body"
+# P1 diagnostics: config unreadable must be unverifiable, never normal
+printf 'unknown_gz=1\n' > "$T/proc/config.gz"
+out=$(run diagnose); echo "$out" | grep -q 'NFT_FLOW_TABLE|unverifiable' && ok || bad "P1 diag should be unverifiable without IKCONFIG"
 # diagnose read-only
 out=$(run diagnose); echo "$out" | grep -q 'DIAG_END=yes' && ok || bad "diagnose"
 echo "control host simulation: $pass passed, $fail failed"

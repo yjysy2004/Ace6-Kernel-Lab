@@ -30,3 +30,12 @@
 
 - WebUI 改为 COUI / ColorOS 风格：浅色卡片、绿色强调、圆角层叠、深浅自适应、移动端优先；保留五页导航、逐项状态/进度/恢复/诊断和全部功能，不改后端行为。
 - 版本 v2.6.2 / versionCode 26002。
+
+---
+
+# v2.6.3（P1 模板/指南/诊断）
+
+- 新增只读模板 `nft_template flowtable|synproxy|bridge`；不自动应用规则。
+- 诊断新增 `NFT_FLOW_TABLE/NFT_FLOW_OFFLOAD/NFT_SYNPROXY/NFT_BRIDGE` 检查：只在 IKCONFIG 明确为 y 时标 normal，读不到时标 unverifiable，不把“未验证”当正常。
+- 功能指南 66→69 项（flow offload / SYNPROXY / bridge 族），并修正 P0 说明中“P1 未编入”的旧文案。
+- 测试：validate 通过、console 通过（69 项）、test-control **101 passed**（新增 7 项 P1 模板/诊断断言）；版本 v2.6.3 / versionCode 26003。
