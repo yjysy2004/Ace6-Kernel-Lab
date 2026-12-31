@@ -50,3 +50,7 @@
 ## KABI run 结果与最终候选（2026-12-31 更晚）
 - `p1-nft-kabi` `21db59a` run `52948457307`：**success，stock 9116/9116，all_scanned 3272/3272，features 7/checked 120，layout/GKI true**；Image `b2ee3010e54255d79588b43a489981cc64627b7a58d5146c828cef02ad5aa417`；ACCT 槽独立，KABI reserve 存状态+magic。
 - `p1-nft-kabi` 合入 main（`ba9be87`，behind=0、模块 v2.6.0、CI 非 main 不打包旧模块），run `52952968165` 最终确认中。
+
+
+## 最终候选（已同步 main）
+- `p1-nft-kabi` `9774de5` run `52953768335`：**success，stock 9116/9116，3272/3272，features 7/checked 120，layout/GKI true**，Image `81dce57858a4c84595a152b50e76202fcbbc7e844cf9523764993acee40faac2`；module job 按预期 skipped（非 main 不打包旧模块）；双 recovery 已由用户确认此前测过，不再要求。

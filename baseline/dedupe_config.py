@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ASSIGN = re.compile(r'^(CONFIG_[A-Za-z0-9_]+)=')
-NOTSET = re.compile(r'^# (CONFIG_[A-Za-z0-9_]+) is not set$')
+NOTSET = re.compile(r'^# (CONFIG_[A-Za-z0-9_]+) is not set(?:\s+#.*)?\s*$')
 
 
 def main(path):
@@ -23,6 +23,8 @@ def main(path):
         if m:
             sym = m.group(1)
             last[sym] = i
+            if NOTSET.match(line):
+                line = f'# {sym} is not set'
         parsed.append((line, m.group(1) if m else None))
     out = [line for i, (line, sym) in enumerate(parsed) if sym is None or last[sym] == i]
     if len(out) != len(lines):
