@@ -133,6 +133,7 @@ if [[ ! -e $OUT/.config ]]; then
   [[ -f "$HERE/roadmap.config" ]] && cat "$HERE/roadmap.config" >> "$OUT/.config"
   "$SRC/scripts/config" --file "$OUT/.config" --disable LOCALVERSION_AUTO --set-str LOCALVERSION "$STOCK_LOCALVERSION" \
     --set-str SYSTEM_TRUSTED_KEYS plq110-stock.pem
+  python3 "$HERE/dedupe_config.py" "$OUT/.config"
   cut -f1 "$HERE/stock-exports.tsv" > "$OUT/abi_symbollist.raw"
 fi
 cut -f1 "$HERE/stock-exports.tsv" | cmp - "$OUT/abi_symbollist.raw"
