@@ -52,7 +52,6 @@ jobs:
           retention-days: 7
   build:
     if: inputs.mode == 'build'
-    needs: module
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     env:
