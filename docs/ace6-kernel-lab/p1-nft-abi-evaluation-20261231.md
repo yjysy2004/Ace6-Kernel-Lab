@@ -39,3 +39,9 @@
 - `p1-bridge-abi` `b2f5daf`（run `52938083627`）：**success，stock 9116/9116，all_scanned 3272/3272，features 7/checked 120（含 3 项 bridge 断言），layout/GKI true**；Image SHA256 `43dd2fae748fc19925e597a4a169a2e49aa4453cff1c5982a3c48df5c530cfd9`。
 - 首轮 `d0f461f` 编译失败是漏改 `nf_queue.c`/`br_input.c`/`nfnetlink_hook.c` 引用，非 ABI；改为全树替换 10 处后通过。
 - 三功能合并分支 `p1-nft-all` `096e62c`：run `52942374952` 输入校验失败（漏更新 features.py 哈希，非 ABI）；补哈希 `de97044` 后 run `52943192257`：**success，stock 9116/9116，all_scanned 3272/3272，features 7/checked 120，layout/GKI true，Image `ae6d93f25446c4c6acd7861a9986edbb0b45585d718a92e2fc2d2351924a7987`**。
+
+
+## 审计修复：synproxy 改用 KABI reserve（2026-12-31 晚）
+- 审计指出 `NF_CT_EXT_SYNPROXY -> NF_CT_EXT_ACCT` 在运行时开启 conntrack accounting 时会冲突；旧方案不再推荐。
+- 新分支 `p1-nft-kabi` `21db59a`：移除 synproxy enum/ext 长度项，把 `struct nf_conn_synproxy`（12B）+ 4B magic 放入 `struct nf_conn` 尾部两个 `ANDROID_KABI_RESERVE`（16B）；`nfct_synproxy` 用 magic 判断存在性；不占 ACCT、不改 `nf_ct_ext` 布局。
+- run `52948457307` 构建中；KABI reserve 占用需评审（vendor 可能使用），并需运行时/真机验证。
