@@ -166,6 +166,23 @@ def main(src_root):
         ])
         print('abi guard: flow offload_timeout fields moved to hidden netns_ft tail')
 
+    # P1 synproxy: NF_CT_EXT_SYNPROXY adds an enum slot and grows
+    # struct nf_ct_ext.offset[]; alias it to the stock ACCT slot (ACCT is
+    # runtime-disabled by default) so enum values/struct layout stay stock.
+    ext_h = src / 'include/net/netfilter/nf_conntrack_extend.h'
+    if ext_h.exists():
+        t = ext_h.read_text()
+        old = '#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)\n\tNF_CT_EXT_SYNPROXY,\n#endif\n'
+        new = ('#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)\n'
+               '/* ABI guard (ace6/P1 synproxy): reuse unused ACCT extension slot;\n'
+               ' * keeps enum nf_ct_ext_id and struct nf_ct_ext layout stock. */\n'
+               '#define NF_CT_EXT_SYNPROXY NF_CT_EXT_ACCT\n'
+               '#endif\n')
+        if old in t:
+            t = t.replace(old, new, 1)
+            ext_h.write_text(t)
+            print('abi guard: synproxy extension aliased to stock ACCT slot')
+
 if __name__ == '__main__':
     if len(sys.argv) != 2:
         raise SystemExit('usage: fix_abi_layout.py <kernel-src-root>')
