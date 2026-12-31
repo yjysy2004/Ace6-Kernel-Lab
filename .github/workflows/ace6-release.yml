@@ -3,15 +3,20 @@ on:
   workflow_dispatch:
     inputs:
       r2_run_id:
-        description: 'R2 build run id (artifact ace6-r2-daily-root-ANALYSIS-ONLY-DO-NOT-FLASH-1)'
+        description: 'R2 build run id (artifact ace6-r2-<r2_profile>-ANALYSIS-ONLY-DO-NOT-FLASH-1)'
         type: string
         required: true
-        default: '52707919896'
+        default: '52898802865'
+      r2_profile:
+        description: 'R2 build profile (must match the run artifact; full-root/daily-root/...)'
+        type: string
+        required: true
+        default: 'full-root'
       uwu_run_id:
         description: 'uwu build run id (artifact ace6-uwu-finasu-1)'
         type: string
         required: true
-        default: '52707929677'
+        default: '52892336277'
       version:
         description: 'release version label, e.g. v1.0.9'
         type: string
@@ -66,11 +71,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           R2_RUN: ${{ inputs.r2_run_id }}
+          R2_PROFILE: ${{ inputs.r2_profile }}
           UWU_RUN: ${{ inputs.uwu_run_id }}
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/rel/r2kernel" "$RUNNER_TEMP/rel/uwukernel" "$RUNNER_TEMP/rel/template"
-          gh run download "$R2_RUN" --repo "$GITHUB_REPOSITORY" -n ace6-r2-daily-root-ANALYSIS-ONLY-DO-NOT-FLASH-1 -D "$RUNNER_TEMP/rel/r2kernel"
+          gh run download "$R2_RUN" --repo "$GITHUB_REPOSITORY" -n "ace6-r2-${R2_PROFILE}-ANALYSIS-ONLY-DO-NOT-FLASH-1" -D "$RUNNER_TEMP/rel/r2kernel"
           (cd "$RUNNER_TEMP/rel/r2kernel" && zip -q -r "$RUNNER_TEMP/rel/r2kernel.zip" .)
           gh run download "$UWU_RUN" --repo "$GITHUB_REPOSITORY" -n ace6-uwu-finasu-1 -D "$RUNNER_TEMP/rel/uwukernel"
           grep -q '"mismatched": 0' "$RUNNER_TEMP/rel/uwukernel/abi-report.txt"
@@ -108,10 +114,13 @@ jobs:
       - name: Assemble unified release page assets
         env:
           R2_RUN: ${{ inputs.r2_run_id }}
+          R2_PROFILE: ${{ inputs.r2_profile }}
           UWU_RUN: ${{ inputs.uwu_run_id }}
           VER: ${{ inputs.version }}
         run: |
           set -euo pipefail
+          KC_VERSION=$(sed -n 's/^version=//p' module/ace6_kernel_center/module.prop | head -1)
+          test -n "$KC_VERSION"
           mkdir -p "$RUNNER_TEMP/rel/final"
           cp "$RUNNER_TEMP/rel/r2out/"Ace6-Stock-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/uwuout/"Ace6-uwuAOSP-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
@@ -124,17 +133,17 @@ jobs:
             echo
             echo "**测试包，刷前先备份 boot，刷后重启验收。** 本页同时放两种内核与配套模块，版本对应；内核 AK3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。"
             echo
-            echo "- Stock 6.6.118 内核（原 R2 daily-root）：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
+            echo "- Stock 6.6.118 内核（R2 ${R2_PROFILE}）：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU v2.2.3）。"
             echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
             echo "- ChargeKit v1.1.26-ace6.37：PPS 10.95A 软件入口/120W 标签（高温/IBAT 保留 6500）；新增 DTBO 备份 SHA256 清单、还原前校验/还原后状态校验、卸载 DTBO 状态提示；配置 schema 2 迁移/损坏回退/迁移日志；2S 功率标为估算并显示原始电压；Host 77+21+PPS+DTBO guard 测试通过；真机 PPS/APDO/11V/DTBO 未测试。"
-            echo "- Kernel Center v2.5.0：新增 nft 容器 NAT 开关（inet ace6_nat）、端口转发 DNAT 表单（inet ace6_fwd）与 binfmt_misc 注册助手（QEMU x86_64/Box64）；guide 63 项；包含 v2.4.0 UID 优先级/网络诊断/挂载助手/推荐工具、v2.3.0 低延迟与弱网、v2.2.7 权限与 v2.2.5/2.2.6 修复。"
+            echo "- Kernel Center ${KC_VERSION}：版本从同次构建的 module.prop 读取（不再硬编码）；含 veth-bridge、mount-share、nft 模板/自有表、诊断与归因；具体功能以模块 ZIP 内 README 为准。"
             echo "- 安装顺序：先刷任一内核 AK3 → 重启 → 安装两个模块 ZIP → 重启；校验 \`SHA256SUMS\`。"
-            echo "- Stock 6.6.118（原 R2 daily-root）离线门禁：原厂导出 9116/9116、驱动依赖 3272/3272；uwuAOSP：vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided。离线通过不代表真机通过。"
+            echo "- Stock 6.6.118（R2 ${R2_PROFILE}）离线门禁：原厂导出 9116/9116、驱动依赖 3272/3272；uwuAOSP：vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided。离线通过不代表真机通过；GKI policy 的签名项未做密码学验证（见 gki-policy.json 的 signature_verification 字段）。"
             echo
             echo "---"
             echo
-            echo "## Stock 6.6.118 说明（原 R2 daily-root）"
+            echo "## Stock 6.6.118 说明（R2 ${R2_PROFILE}）"
             echo
             cat "$RUNNER_TEMP/rel/r2out/RELEASE-NOTES.md"
             echo
