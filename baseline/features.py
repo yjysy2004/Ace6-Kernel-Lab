@@ -87,6 +87,8 @@ def report(profile, text):
     expected.update(dict.fromkeys(P0_DEPS, 'y'))
     if req.get('NTFS3_FS') == 'y':
         expected['NTFS3_FS_POSIX_ACL'] = 'y'
+    # P1 experiment branch: assert experimental option in final config
+    expected.update(NF_TABLES_BRIDGE='y', NFT_BRIDGE_META='y', BRIDGE_NETFILTER='n')
     if 'p1-nft-bridge' in features:
         expected.update(NF_TABLES_BRIDGE='y', NFT_BRIDGE_META='y', BRIDGE_NETFILTER='n')
     for option in ('SYSVIPC','PID_NS','IPC_NS','POSIX_MQUEUE','NTSYNC','NTFS3_FS','SQUASHFS','USER_NS'):
