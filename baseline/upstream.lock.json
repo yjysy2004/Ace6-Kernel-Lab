@@ -11,12 +11,12 @@
     "blob": "1eb55c68d65d7c96aa1fa5144f3da17373e6bbb6"
   },
   "finasu": {
-    "ref": "b044a4626e2877296747018138ed328c0006a7fa",
-    "tag": "v2.2.3",
+    "ref": "34e9932bf49b947e40475aea4b28d512b0a89777",
+    "tag": "v2.3.0",
     "uapi": 7,
-    "version_code": 33475,
-    "apk": "FinaSU_v2.2.3_33475-release.apk",
-    "sha256": "8bc2cf2505a3f74cc3ae2b2c13b5c24ac88ef39070858888149109c790e8741c",
+    "version_code": 33493,
+    "apk": "FinaSU_v2.3.0_33493-release.apk",
+    "sha256": "d8733274721493cf10f91cbe754080de3cea0469aeef6030087f0e128b71d441",
     "signer_sha256": "2d89b50aaf1db013c2b6738f973f48b62ea21a3a8d7216bfec3521065d448458",
     "signer_size": 716
   }
