@@ -90,7 +90,7 @@ jobs:
           TPL=$(find "$RUNNER_TEMP/rel/template" -name '*.zip' -type f | head -1)
           COMMIT=$(sed -n 's/^Commit: //p' "$RUNNER_TEMP/rel/r2kernel/DO-NOT-FLASH.txt")
           KC=$(find "$RUNNER_TEMP/kc" -name 'Ace6-Kernel-Center-*.zip' -type f | head -1)
-          CK=$(find chargekit/dist -name 'Ace6-ChargeKit-*.zip' -type f | head -1)
+          CK=$(find chargekit/dist -name 'Ace6-ChargeKit-*.zip' ! -name '*-source.zip' -type f | head -1)
           UWU_IMG=$(cat "$RUNNER_TEMP/rel/uwu_image_path")
           test -n "$TPL"; test -n "$COMMIT"; test -n "$KC"; test -n "$CK"; test -n "$UWU_IMG"
           python3 -B baseline/package_r2_bundle.py \
