@@ -87,7 +87,8 @@
   - `p1-nft-synproxy` (`a1b88cb`)：9106/9116，10 changed；`SYN_COOKIES` 单独安全（`p1-syn-cookie` success），10 项来自 `NETFILTER_SYNPROXY`/`NFT_SYNPROXY`；阻塞。
   - `p1-flow-core`：先去掉 `NFT_FLOW_OFFLOAD` 仍 8137/979；随后把 `offload_timeout` 迁到隐藏尾部的 `struct netns_ft` 并改 8 处引用（`b75229a`），修编译 `(void)tn`（`30509c5`）；run `52929260882` **success**：stock **9116/9116**、all_scanned 3272/3272、features 117、layout/GKI true、Image SHA256 `8770b3a4d77e8253ef691664a62852ac8a5d9574f40b55f59ac2e5d3b09b5dbf`。
   - `p1-bridge-family`：仅写 `NETFILTER_FAMILY_BRIDGE=y` 不生效（无提示 bool），success 但无符号；说明它由 `NF_TABLES_BRIDGE` select。
-- 结论：**flow core 的 ABI guard 方案验证通过**，可作候选；`NFT_FLOW_OFFLOAD` 尚未重新启用验证；bridge/synproxy 仍阻塞；全部未合 main、未发布、未刷机（flash_approved: false）。
+- **后续突破**：`p1-flow-full`（`bbaf087`，重新启用 `NFT_FLOW_OFFLOAD=y`）run `52932095606` **success 9116/9116**，Image SHA256 `f4193c0dfe5065f70b6d8ea1154c78f6047f4d06d4929ecd07b8d5876df71785`；`p1-syn-alias`（`2106917`，`NF_CT_EXT_SYNPROXY` 别名到 stock ACCT 槽）run `52932566381` **success 9116/9116**，Image SHA256 `d49dd832e88661fb99d9b59ed2fba0be1a3d7c699ecc4a88c29d375cfe26442c`；组合 `p1-flow-syn`（`bc96a55`）run `52934723392` 进行中。
+- 结论：flow（含 offload）与 synproxy 的 ABI guard 均已通过 9116；仅 bridge 的 `hooks_bridge` 结构阻塞；全部未合 main、未发布、未刷机（flash_approved: false）。
 - 报告：`P1-NFT-ABI研究报告.md`、`P1-NFT-bisect-20261231.md`、`Ace6-Kernel-P1-flow-core-构建结果.md`、`docs/ace6-kernel-lab/p1-nft-abi-evaluation-20261231.md`。
 
 ## 7. R2 非 root profile 最终验证（本会话结果）

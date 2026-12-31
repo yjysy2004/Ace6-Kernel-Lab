@@ -20,3 +20,11 @@
 - guard：把两个 `offload_timeout` 迁到隐藏尾部的 `struct netns_ft`（`offload_timeout_tcp`/`_udp`），改 `nf_flow_table_core.c`、`nf_conntrack_standalone.c`、`nf_conntrack_proto_tcp.c`、`nf_conntrack_proto_udp.c` 共 8 处引用；修 `(void)tn;` 编译警告。
 - `p1-flow-core` run `52929260882`（commit `30509c5`）：**success，stock 9116/9116，changed 0，features 117，layout/GKI true**，Image SHA256 `8770b3a4d77e8253ef691664a62852ac8a5d9574f40b55f59ac2e5d3b09b5dbf`。
 - 当前状态：flow core 可作候选；`NFT_FLOW_OFFLOAD` 仍关闭、未重新启用验证；bridge `hooks_bridge`、synproxy 10 项 CRC 仍阻塞；全部未合 main、未发布、未刷机。
+
+
+## flow-full / syn-alias 结果（2026-12-31 晚）
+- `p1-flow-full` `bbaf087`（run `52932095606`，`NF_FLOW_TABLE=y` + `NFT_FLOW_OFFLOAD=y`，带 offload_timeout 迁移）：**success，stock 9116/9116，all_scanned 3272/3272，features 117，layout/GKI true**；Image SHA256 `f4193c0dfe5065f70b6d8ea1154c78f6047f4d06d4929ecd07b8d5876df71785`。
+- `p1-syn-alias` `2106917`（run `52932566381`，`NFT_SYNPROXY=y`，`NF_CT_EXT_SYNPROXY` 别名到 stock ACCT 槽位）：**success，stock 9116/9116，all_scanned 3272/3272，features 117，layout/GKI true**；Image SHA256 `d49dd832e88661fb99d9b59ed2fba0be1a3d7c699ecc4a88c29d375cfe26442c`。
+- 两条均 `flash_approved:false`、DO-NOT-FLASH；需真机 boot/双 recovery 验证。
+- 组合分支 `p1-flow-syn` `bc96a55`（flow-full + synproxy guard）：run `52934723392` 进行中，用于确认两个 guard 不互相干扰。
+- 仅剩 bridge（`hooks_bridge` 结构）未解。
