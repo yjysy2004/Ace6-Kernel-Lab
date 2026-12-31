@@ -50,11 +50,8 @@
 
 ## 2026-12-31 追加
 
-- [全会话蒸馏（12-27→12-31）：AERA、ChargeKit、内核与 Kernel Center](2026-12-27_31-full-session-distillation.md)
-- [另一会话：旧 AK3 功能盘点、R2 起步与 Kernel Center 起源（12-27~12-28）](2026-12-27_28-kernel-feature-inventory-session.md)
-- [12-31 内核/ABI/模块蒸馏](2026-12-31-session-distillation.md)
-- [R2 非 root ABI guard 修复与四 profile 验证](r2-nonroot-control-20261231.md)
-- [P1 NFT ABI 评估](p1-nft-abi-evaluation-20261231.md)
-- [Kernel Center v2.6.1 实现记录](kernel-center-v2.6.1-implementation-notes.md)
+- [**Ace6 项目会话总蒸馏（12-27→12-31）：AERA Recovery、ChargeKit、内核与 Kernel Center**](2026-12-27_31-session-master-distillation.md)（已合并 Rec/内核/模块全部内容）
+- 证据报告：[R2 非 root ABI guard 与四 profile](r2-nonroot-control-20261231.md)、[P1 NFT ABI 评估](p1-nft-abi-evaluation-20261231.md)
+- 设计档案：[60 组功能候选](ace6-candidates.md)、[运行时决定](runtime-decisions.md)
 
-当日结果：`control`/`storage`/`containers`/`games` 四个 R2 profile 均通过 9116/9116 与 layout/GKI；P1 bridge/flow/synproxy 仍未过 ABI 门禁，独立分支与实验记录保留，未合入 `main`。
+当日结果：R2 `control`/`storage`/`containers`/`games` 四个 profile 均通过 9116/9116 与 layout/GKI；P1 flow（含 offload）与 synproxy 均已通过 9116，bridge 实验构建中；所有 P1 分支独立、未合 `main`、未发布。
