@@ -126,6 +126,12 @@
 - 本总蒸馏替代此前拆分文件：`2026-12-27_31-full-session-distillation.md`、`2026-12-27_28-kernel-feature-inventory-session.md`、`2026-12-31-session-distillation.md`、`kernel-center-v2.6.1-implementation-notes.md`（已合并删除，旧副本仍在输出目录/历史提交中）。
 - 复现：`gh workflow run r1.yml --repo yjysy2004/Ace6-Kernel-Lab --ref <branch> -f mode=build -f profile=<...>`；`gh run view <id> --json status,conclusion,jobs`；下载 `ace6-r2-<profile>-diagnostics-1` 查看 features/image-abi/task-layout/gki-policy。
 
+## 8.0 后续增量（2026-12-31 晚）
+- Kernel Center **v2.6.3**：P1 只读模板/诊断/指南 69 项；test-control 101 passed；已合 main（`1ba4908`）。
+- ABI guard 回归：新增 `baseline/test_abi_guards.py`（6 项静态回归）并进 CI；`baseline/verify_module_signatures.py` 实现 PKCS#7 模块签名校验与 `--self-test`，CI 跑自测；真实 vendor .ko 校验需提供模块目录（尚未做）。
+- ChargeKit **v1.2.0-ace6.38** COUI 新 UI 已推 ChargeKit `55f1e96`，未发 Release。
+- 待做：uwu FinaSU 2.3 构建（`52977448700` 进行中）→ 统一打包；AERA FinaSU 2.3 资产/KriZygisk；Perfetto 限时采集；USB/IP/NBD 用户态工具；KSM 按用户要求暂缓。
+
 ## 8.1 审计修复进展（2026-12-31 晚）
 
 - **SYNPROXY ACCT 槽冲突（P0）**：新增 `p1-nft-kabi`（`21db59a`）——移除 `NF_CT_EXT_SYNPROXY` enum/ext 长度项，把 `struct nf_conn_synproxy`（12B）+ 4B magic 存入 `struct nf_conn` 尾部两个 `ANDROID_KABI_RESERVE`（16B），不占 ACCT、不改 `nf_ct_ext`/`nf_conn` 布局；`nfct_synproxy` 用 magic 判断是否存在，避免未初始化连接误判。run `52948457307` 构建中。旧 ACCT 别名方案（`p1-nft-all`）保留为历史实验，不再推荐。**注意：按 `android_kabi.h`，`ANDROID_KABI_RESERVE` 是给 LTS 回移预留的 padding（非 vendor 接口；partner 回移需 `ANDROID_KABI_BACKPORT_OK` 标记，`nf_conn` 这两个未标）；`ANDROID_OEM_DATA(1)` 未使用。主要风险是未来 LTS 回移/升级若也要用这两个字段会冲突，vendor 不应使用；仍需真机/并发验证。**
