@@ -14,4 +14,5 @@
   - `uwu/check_features.py`：P0 23/23、依赖 23/23、forbidden 0、`hmbird_sched=absent`。
   - vendor ABI：matched 4871 / mismatched 0 / missing vendor-provided 707 / unexplained 0。
   - `r2feat=true`、`hmbird=false` 策略断言通过；3 个 HMBIRD compat 导出保留。
-- 未执行：R2 full-root 等其他 profile 构建；真机刷入与 NFSv4/ACL/nft/tc/CIFS/DAMON 实测；这些不标记通过。
+- R2 full-root（NAS 配置）：[run 52898802865](https://github.com/yjysy2004/Ace6-Kernel-Lab/actions/runs/52898802865) `success`：features 117 项、differences `{}`；9116/9116、3272/3272；layout/GKI 通过；Image SHA256 `2a12dfce...`。
+- 未执行：R2 control/containers/games/storage 等其余 profile 单独构建；真机刷入与 NFSv4/ACL/nft/tc/CIFS/DAMON 实测；这些不标记通过。
