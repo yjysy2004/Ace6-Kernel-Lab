@@ -20,3 +20,18 @@
   - features profile containers 78 项，`differences={}`；stock **9116/9116**，all_scanned 3272/3272；layout/GKI `true`
   - Image SHA256 `6168f7b31edf7c4dbcaf7f49fa03339323378badc041fa27365e3b1f503826f1`
   - 后续 `games` run `52917503508` 已触发（in-progress）。
+
+## R2 games 验证
+- run `52917503508`（commit `d55c27b`）：**success**
+  - features profile games 66 项，`differences={}`；stock **9116/9116**，all_scanned 3272/3272；layout/GKI `true`
+  - Image SHA256 `5b41299b97c761831f3c69f6d6ee9ac779b643a63d771712555fc4d57e29a660`
+
+## R2 四 profile 汇总
+| profile | run | 结果 | features | stock | all_scanned | layout/GKI | Image SHA256 |
+|---|---|---|---|---|---|---|---|
+| control | 52909085968 | success | 65 | 9116/9116 | 3272/3272 | true/true | e111f35e… |
+| storage | 52912174944 | success | 75 | 9116/9116 | 3272/3272 | true/true | c9388534… |
+| containers | 52913858422 | success | 78 | 9116/9116 | 3272/3272 | true/true | 6168f7b3… |
+| games | 52917503508 | success | 66 | 9116/9116 | 3272/3272 | true/true | 5b41299b… |
+
+结论：`fix_abi_layout.py` 移出 `WITH_FINASU` 后，四个非 root profile 全部满足 9116/9116 与 layout/GKI；R2 非 root ABI 修复完成。
