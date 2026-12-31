@@ -60,12 +60,27 @@ jobs:
           set -euo pipefail
           node module/test-console.js
           python3 -B module/validate.py
+          sh module/tests/test-control.sh
           python3 -B module/build.py --out "$RUNNER_TEMP/kc"
+          KC_VER=$(sed -n 's/^version=//p' module/ace6_kernel_center/module.prop | head -1)
+          test -n "$KC_VER"
+          KC_ZIP=$(find "$RUNNER_TEMP/kc" -name 'Ace6-Kernel-Center-*.zip' ! -name '*-source.zip' -type f | head -1)
+          test -n "$KC_ZIP"
+          unzip -p "$KC_ZIP" module.prop | grep -qx "version=$KC_VER"
+          echo "$KC_VER" > "$RUNNER_TEMP/kc_version"
+          echo "Kernel Center module verified: $KC_VER"
           ls -l "$RUNNER_TEMP/kc"
       - name: Build ChargeKit module
         run: |
           set -euo pipefail
           bash chargekit/build.sh
+          CK_VER=$(sed -n 's/^version=//p' chargekit/src/module/module.prop | head -1)
+          test -n "$CK_VER"
+          CK_ZIP=$(find chargekit/dist -name 'Ace6-ChargeKit-*.zip' ! -name '*-source.zip' -type f | head -1)
+          test -n "$CK_ZIP"
+          unzip -p "$CK_ZIP" module.prop | grep -qx "version=$CK_VER"
+          echo "$CK_VER" > "$RUNNER_TEMP/ck_version"
+          echo "ChargeKit module verified: $CK_VER"
           ls -l chargekit/dist
       - name: Download R2 + uwu kernel artifacts and AK3 template
         env:
@@ -77,6 +92,21 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/rel/r2kernel" "$RUNNER_TEMP/rel/uwukernel" "$RUNNER_TEMP/rel/template"
           gh run download "$R2_RUN" --repo "$GITHUB_REPOSITORY" -n "ace6-r2-${R2_PROFILE}-ANALYSIS-ONLY-DO-NOT-FLASH-1" -D "$RUNNER_TEMP/rel/r2kernel"
+          gh run download "$R2_RUN" --repo "$GITHUB_REPOSITORY" -n "ace6-r2-${R2_PROFILE}-diagnostics-1" -D "$RUNNER_TEMP/rel/r2diag"
+          python3 - "$RUNNER_TEMP/rel/r2diag" <<'PY'
+          import json, sys
+          from pathlib import Path
+          d = Path(sys.argv[1])
+          abi = json.load(open(d / 'image-abi.json'))
+          assert abi['stock']['total'] == 9116 and abi['stock']['equal'] == 9116 and not abi['stock'].get('changed'), abi['stock']
+          assert abi['all_scanned']['total'] == 3272 and abi['all_scanned']['equal'] == 3272 and not abi['all_scanned'].get('changed'), abi['all_scanned']
+          feat = json.load(open(d / 'features.json'))
+          assert feat.get('feature_match') is True and not feat.get('differences'), feat
+          assert json.load(open(d / 'task-layout.json')).get('layout_match') is True
+          assert json.load(open(d / 'gki-policy.json')).get('policy_match') is True
+          print('R2 gates verified: stock 9116/9116, scanned 3272/3272, features/layout/GKI ok')
+          PY
+          (cd "$RUNNER_TEMP/rel/r2diag" && sha256sum -c image.sha256)
           (cd "$RUNNER_TEMP/rel/r2kernel" && zip -q -r "$RUNNER_TEMP/rel/r2kernel.zip" .)
           gh run download "$UWU_RUN" --repo "$GITHUB_REPOSITORY" -n ace6-uwu-finasu-1 -D "$RUNNER_TEMP/rel/uwukernel"
           grep -q '"mismatched": 0' "$RUNNER_TEMP/rel/uwukernel/abi-report.txt"
@@ -121,11 +151,18 @@ jobs:
           set -euo pipefail
           KC_VERSION=$(sed -n 's/^version=//p' module/ace6_kernel_center/module.prop | head -1)
           test -n "$KC_VERSION"
+          CK_VERSION=$(sed -n 's/^version=//p' chargekit/src/module/module.prop | head -1)
+          test -n "$CK_VERSION"
+          MODULE_COMMIT=$(git rev-parse --short HEAD)
+          R2_COMMIT=$(sed -n 's/^Commit: //p' "$RUNNER_TEMP/rel/r2kernel/DO-NOT-FLASH.txt")
+          test -n "$R2_COMMIT"
           mkdir -p "$RUNNER_TEMP/rel/final"
           cp "$RUNNER_TEMP/rel/r2out/"Ace6-Stock-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/uwuout/"Ace6-uwuAOSP-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/r2out/"Ace6-Kernel-Center-*.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/r2out/"Ace6-ChargeKit-*.zip "$RUNNER_TEMP/rel/final/"
+          unzip -p "$RUNNER_TEMP/rel/final/"Ace6-Kernel-Center-*.zip module.prop | grep -qx "version=$KC_VERSION"
+          unzip -p "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-*.zip module.prop | grep -qx "version=$CK_VERSION"
           KC_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-Kernel-Center-*.zip)
           CK_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-*.zip)
           {
@@ -135,7 +172,7 @@ jobs:
             echo
             echo "- Stock 6.6.118 内核（R2 ${R2_PROFILE}）：从构建 run #${R2_RUN} 打包（FinaSU v2.2.3 / 33475 / UAPI 7）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU v2.2.3）。"
-            echo "- 模块：Kernel Center（\`${KC_NAME}\`，含 veth-bridge 脚本与自带 nft 1.0.9）与 ChargeKit（\`${CK_NAME}\`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
+            echo "- 模块：Kernel Center ${KC_VERSION}（\`${KC_NAME}\`）与 ChargeKit ${CK_VERSION}（\`${CK_NAME}\`），由 main 提交 ${MODULE_COMMIT} 构建；内核产物来自 run #${R2_RUN}（commit ${R2_COMMIT}）；模块 ZIP 内 module.prop 版本已校验。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
             echo "- ChargeKit v1.1.26-ace6.37：PPS 10.95A 软件入口/120W 标签（高温/IBAT 保留 6500）；新增 DTBO 备份 SHA256 清单、还原前校验/还原后状态校验、卸载 DTBO 状态提示；配置 schema 2 迁移/损坏回退/迁移日志；2S 功率标为估算并显示原始电压；Host 77+21+PPS+DTBO guard 测试通过；真机 PPS/APDO/11V/DTBO 未测试。"
             echo "- Kernel Center ${KC_VERSION}：版本从同次构建的 module.prop 读取（不再硬编码）；含 veth-bridge、mount-share、nft 模板/自有表、诊断与归因；具体功能以模块 ZIP 内 README 为准。"
             echo "- 安装顺序：先刷任一内核 AK3 → 重启 → 安装两个模块 ZIP → 重启；校验 \`SHA256SUMS\`。"
