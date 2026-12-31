@@ -120,21 +120,20 @@ def main(src_root):
 } __randomize_layout;'''
             ns = ns[:anchor.start()] + tail + ns[anchor.end():]
             ns_h.write_text(ns)
-        files = [
-            'include/linux/netfilter.h',
-            'net/netfilter/core.c',
-            'net/bridge/br_netfilter_hooks.c',
-        ]
         n = 0
-        for rel in files:
-            f = src / rel
-            if not f.exists():
-                continue
-            ft = f.read_text()
-            c = ft.count('net->nf.hooks_bridge')
-            if c:
-                f.write_text(ft.replace('net->nf.hooks_bridge', 'net->kabi_hooks_bridge'))
-                n += c
+        for pat in ('*.c', '*.h'):
+            for f in src.rglob(pat):
+                if not f.is_file() or '.git' in f.parts:
+                    continue
+                try:
+                    ft = f.read_text(errors='ignore')
+                except Exception:
+                    continue
+                c = ft.count('net->nf.hooks_bridge')
+                if c:
+                    f.write_text(ft.replace('net->nf.hooks_bridge', 'net->kabi_hooks_bridge'))
+                    n += c
+                    print(f'abi guard bridge: patched {f.relative_to(src)} ({c})')
         print(f'abi guard: bridge hooks_bridge moved to hidden net tail ({n} refs)')
 
 if __name__ == '__main__':
