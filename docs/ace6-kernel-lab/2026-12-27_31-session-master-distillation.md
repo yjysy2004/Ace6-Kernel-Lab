@@ -84,14 +84,14 @@
 | p1-flow-core | 30509c5 | NF_FLOW_TABLE，无 offload；offload_timeout 迁尾部 + `(void)tn` | 52929260882 | **success 9116/9116**，Image `8770b3a4…` |
 | p1-flow-full | bbaf087 | NF_FLOW_TABLE + NFT_FLOW_OFFLOAD，带完整 guard | 52932095606 | **success 9116/9116，3272/3272，features 117，layout/GKI true**，Image `f4193c0dfe5065f70b6d8ea1154c78f6047f4d06d4929ecd07b8d5876df71785` |
 | p1-syn-alias | 2106917 | NFT_SYNPROXY；NF_CT_EXT_SYNPROXY 别名到 stock ACCT 槽 | 52932566381 | **success 9116/9116，3272/3272，features 117，layout/GKI true**，Image `d49dd832e88661fb99d9b59ed2fba0be1a3d7c699ecc4a88c29d375cfe26442c` |
-| p1-flow-syn | bc96a55 | flow-full + synproxy guard 合并 | 52934723392 | 本文件写入时 in_progress |
-| p1-bridge-abi | d0f461f | bridge：hooks_bridge 迁到隐藏 struct net 尾部并改 5 处引用 | 52934848752 | 本文件写入时 in_progress |
+| p1-flow-syn | bc96a55 | flow-full + synproxy guard 合并 | 52934723392 | **success 9116/9116，3272/3272，features 117，layout/GKI true**，Image `3447fdde6c410f928c4164ddcaecff2fa23f95dc3978ed5fa70da56e13e80bf3`；两 guard 互不干扰 |
+| p1-bridge-abi | d0f461f → b2f5daf | bridge：hooks_bridge 迁到隐藏 struct net 尾部；全树替换引用 | 52934848752 (d0f461f) / 52938083627 (b2f5daf) | 首轮编译失败：漏了 nf_queue.c/br_input.c/nfnetlink_hook.c 的引用（非 ABI 失败）；已改自动全树替换并重跑，待结果 |
 
 - 根因/解法：
   - flow：`NF_FLOW_TABLE` 加 `struct net.ft`（尾部隐藏）且给 `nf_tcp_net`/`nf_udp_net` 加 `offload_timeout`；把这些字段迁到隐藏 `struct netns_ft`（`offload_timeout_tcp/_udp`），改 `nf_flow_table_core.c`、`nf_conntrack_standalone.c`、`nf_conntrack_proto_tcp.c`、`nf_conntrack_proto_udp.c` 8 处引用；修 `(void)tn`；flow-full 通过。
   - synproxy：`NF_CT_EXT_SYNPROXY` 新增 enum 槽，`struct nf_ct_ext.offset[]` 变大；别名到 stock 未用的 `NF_CT_EXT_ACCT` 槽位（ACCT 默认关闭），保持 enum/struct 不变；通过。注意 ACCT 扩展开启时存在槽位冲突风险，属实验方案。
   - bridge：`netns_nf.hooks_bridge` 位于 `struct net.nf` 前部，改为 `struct net` 尾部隐藏 `kabi_hooks_bridge`（5 处引用）；待构建结果。
-- 全部为实验分支：**未合 main、未发布、未刷机（flash_approved:false / DO-NOT-FLASH）**；需真机 boot + 双 recovery 验证，以及 flow+syn+bridge guard 互不干扰的合并验证。
+- 全部为实验分支：**未合 main、未发布、未刷机（flash_approved:false / DO-NOT-FLASH）**；flow+syn 组合已证明互不干扰；bridge 引用已补全重跑中；之后需真机 boot + 双 recovery 验证。
 - 证据：[p1-nft-abi-evaluation-20261231.md](p1-nft-abi-evaluation-20261231.md)、输出 `P1-NFT-ABI研究报告.md`、`P1-NFT-bisect-20261231.md`、`Ace6-Kernel-P1-flow-full-syn-alias-构建结果.md`。
 
 ## 6. Kernel Center v2.6.0 → v2.6.1
@@ -120,7 +120,7 @@
 
 ## 9. 未完成/未验证（不标通过）
 
-1. P1 bridge：`p1-bridge-abi` 结果待确认；flow-syn 组合待确认；`NFT_FLOW_OFFLOAD`/synproxy 的 ACCT 槽别名方案仍需评审（ACCT 开启时冲突风险）。
+1. P1 bridge：`p1-bridge-abi`（`b2f5daf`）重跑结果待确认；flow-syn 组合已通过；synproxy 的 ACCT 槽别名方案仍需评审（ACCT 开启时冲突风险）。
 2. 真机：新内核刷入/启动/AVB、双 recovery、NFSv4/ACL、nft/tc/CIFS/DAMON、SELinux 策略、NFS/CIFS 服务器挂载；ChargeKit DTBO/PPS/APDO/11V 完整回归。
 3. AERA：4G/5G 跳变、运营商显示两项已知问题；UI 主程序仍预编译。
 4. Kernel Center UI 逐项彻底重写、`EFFECTIVE` 业务实测；SELinux/NFS-CIFS 环境项。

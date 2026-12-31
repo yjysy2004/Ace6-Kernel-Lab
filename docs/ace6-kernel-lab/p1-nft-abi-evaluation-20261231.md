@@ -28,3 +28,8 @@
 - 两条均 `flash_approved:false`、DO-NOT-FLASH；需真机 boot/双 recovery 验证。
 - 组合分支 `p1-flow-syn` `bc96a55`（flow-full + synproxy guard）：run `52934723392` 进行中，用于确认两个 guard 不互相干扰。
 - 仅剩 bridge（`hooks_bridge` 结构）未解。
+
+
+## flow-syn / bridge 更新（2026-12-31 更晚）
+- `p1-flow-syn` `bc96a55`（run `52934723392`）：**success，stock 9116/9116，all_scanned 3272/3272，features 117，layout/GKI true**；Image SHA256 `3447fdde6c410f928c4164ddcaecff2fa23f95dc3978ed5fa70da56e13e80bf3`；验证 flow offload_timeout guard 与 synproxy ACCT 槽别名互不干扰。
+- `p1-bridge-abi` `d0f461f`（run `52934848752`）：编译失败，`nf_queue.c` 等仍引用 `net->nf.hooks_bridge`；全树自动替换后 `b2f5daf` 重跑 run `52938083627`，待结果。bridge 方案尚未被证伪。
