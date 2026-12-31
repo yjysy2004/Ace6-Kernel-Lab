@@ -106,7 +106,7 @@ jobs:
           assert json.load(open(d / 'gki-policy.json')).get('policy_match') is True
           print('R2 gates verified: stock 9116/9116, scanned 3272/3272, features/layout/GKI ok')
           PY
-          (cd "$RUNNER_TEMP/rel/r2diag" && sha256sum -c image.sha256)
+          (cd "$RUNNER_TEMP/rel/r2kernel" && sha256sum -c "$RUNNER_TEMP/rel/r2diag/image.sha256")
           (cd "$RUNNER_TEMP/rel/r2kernel" && zip -q -r "$RUNNER_TEMP/rel/r2kernel.zip" .)
           gh run download "$UWU_RUN" --repo "$GITHUB_REPOSITORY" -n ace6-uwu-finasu-1 -D "$RUNNER_TEMP/rel/uwukernel"
           grep -q '"mismatched": 0' "$RUNNER_TEMP/rel/uwukernel/abi-report.txt"
