@@ -64,3 +64,8 @@
 ## 最终候选通过（2026-12-31 晚）
 - `p1-nft-kabi` `a15fcfd` run `52957200608`：**success，stock 9116/9116，all_scanned 3272/3272，features 7/checked 120，layout/GKI true**，Image `3a2111c052425eae75e0c31fbaf3c893f49f0403cf762531f19c420e47eda393`；override reassigning **0 条**（仅剩 1 条 DEFAULT_BBR3 choice warning）；module/upstream skipped（非 main）。
 - 双 recovery 用户已确认此前测过，不再要求；仍未合 main、未发布、未刷机（flash_approved:false）。
+
+
+## P1 合并 main（2026-12-31 晚）
+- `p1-nft-kabi` 合入 main（merge `40941d8`，清理 `07a94d1`），main 同时包含 P0 + bridge + flow/offload + synproxy；main full-root run `52971852472` 验证中。
+- 仍未发布/刷机；Kernel Center 仍 v2.6.0 main / v2.6.1 测试 pre-release。

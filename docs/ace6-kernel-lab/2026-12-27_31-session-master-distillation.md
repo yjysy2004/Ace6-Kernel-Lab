@@ -96,6 +96,12 @@
 - 全部为实验分支：**未合 main、未发布、未刷机（flash_approved:false / DO-NOT-FLASH）**；`p1-nft-kabi`（KABI reserve 方案）已通过 9116/9116，ACCT 保持独立，作为最终候选；`p1-nft-all`（ACCT 别名）仅历史实验；最终候选已通过，可进入打包/真机 boot 验证与评审；**双 recovery 已由用户确认此前测过可用，不再作为本轮待验证项**。
 - 证据：[p1-nft-abi-evaluation-20261231.md](p1-nft-abi-evaluation-20261231.md)、输出 `P1-NFT-ABI研究报告.md`、`P1-NFT-bisect-20261231.md`、`Ace6-Kernel-P1-flow-full-syn-alias-构建结果.md`。
 
+## 5.1 P1 合并 main（全功能同包）
+- 2026-12-31 晚：`p1-nft-kabi`（flow offload + bridge + synproxy KABI reserve，含 flow offload_timeout / bridge hooks_bridge 迁移 guard）整体合入 main（merge commit `40941d8`，随后清理实验注释/旧 p1 片段 `07a94d1`）。
+- main 现同时包含 P0 与 P1 全部功能；`baseline/features.py` 断言 7 项/checked 120；`p1-nft-flow.config` 历史片段移除。
+- main full-root run `52971852472`（`07a94d1`）正在验证 9116/120/override 0/模块 v2.6.0 打包；通过后“全功能内核”即成立。仍未刷机/发布。
+- 说明：P1 分支 `p1-nft-kabi` 保留作历史；Kernel Center 仍 main v2.6.0、v2.6.1 在测试 pre-release（未合 main）；ChargeKit v1.2.0 COUI 在独立仓库。
+
 ## 6. Kernel Center v2.6.0 → v2.6.1
 
 - 原 v2.6.0 未改；工作副本 `/root/ktm-klab-work/kc-2.6.1`；输出目录 `KernelCenter-v2.6.1/`；pre-release `kernel-center-v2.6.1-test`（模块 `e2577db3…`、源码 `a213b760…`）。
