@@ -22,6 +22,11 @@ CONTAINER = ('NAMESPACES NET_NS PID_NS UTS_NS IPC_NS SYSVIPC POSIX_MQUEUE DEVTMP
              'TMPFS OVERLAY_FS VETH BRIDGE NF_NAT BINFMT_MISC BLK_DEV_LOOP').split()
 FINASU = ('KSU KSU_SUSFS KSU_HOOK_SUSFS_INLINE KPROBES KALLSYMS_ALL EXT4_FS HEADERS_INSTALL '
           'THREAD_INFO_IN_TASK COMPAT').split()
+P0_COMMON = ('NFS_V4 NFS_V4_1 NFS_V4_2 BTRFS_FS_POSIX_ACL XFS_POSIX_ACL NFT_XFRM '
+             'NFT_DUP_IPV4 NFT_DUP_IPV6 NFT_FIB_IPV4 NFT_FIB_IPV6 NF_TABLES_NETDEV '
+             'NF_TABLES_ARP NET_CLS_FLOWER NET_ACT_CTINFO NET_ACT_TUNNEL_KEY '
+             'NET_ACT_VLAN NET_SCH_PIE NET_SCH_ETS').split()
+P0_DEPS = ('SUNRPC_BACKCHANNEL NF_DUP_IPV4 NF_DUP_IPV6 NFT_FIB').split()
 
 
 def parse(text):
@@ -75,7 +80,12 @@ def report(profile, text):
         expected['COMPAT'] = 'y'
     if 'finasu' in features:
         expected.update(dict.fromkeys(FINASU, 'y'))
-    expected.update(requested(profile))
+    req = requested(profile)
+    expected.update(req)
+    expected.update(dict.fromkeys(P0_COMMON, 'y'))
+    expected.update(dict.fromkeys(P0_DEPS, 'y'))
+    if req.get('NTFS3_FS') == 'y':
+        expected['NTFS3_FS_POSIX_ACL'] = 'y'
     for option in ('SYSVIPC','PID_NS','IPC_NS','POSIX_MQUEUE','NTSYNC','NTFS3_FS','SQUASHFS','USER_NS'):
         expected.setdefault(option, 'n')
     if 'finasu' not in features:
