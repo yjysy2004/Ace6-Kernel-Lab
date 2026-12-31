@@ -1,5 +1,7 @@
 # 2026-12-31 会话蒸馏：Ace6 内核、ABI 实验与 Kernel Center v2.6.1
 
+> 全会话主线见 `2026-12-27_31-full-session-distillation.md`（含 AERA Recovery 与 ChargeKit）。
+>
 > 范围：本日 Ace6 R2/uwu 内核 P0、R2 非 root profile、P1 NFT 三功能 ABI 实验、Kernel Center v2.6.1 模块、真机只读/写冒烟、CI 与交付。所有数字来自本日 GitHub Actions 产物与本地测试；未做的明确标未做。
 
 ## 1. 环境与基线
@@ -42,7 +44,7 @@
 | p1-nft-bridge | d641cd1 | NF_TABLES_BRIDGE + NFT_BRIDGE_META | 52902558959 | failure，stock 8137/9116，979 changed |
 | p1-nft-flow | e7bcd1b | NF_FLOW_TABLE + NFT_FLOW_OFFLOAD | 52900576423 | failure，8137/9116，979 |
 | p1-nft-synproxy | a1b88cb | NFT_SYNPROXY | 52900591463 | failure，9106/9116，10 changed |
-| p1-flow-core | 30509c5（最新；前 b75229a/3a31481） | NF_FLOW_TABLE，关闭 NFT_FLOW_OFFLOAD | 52924801976（无 offload）→ 8137/979；52929260882（字段迁移后）本轮结束时 in_progress | bisect + 修复尝试 |
+| p1-flow-core | 30509c5（最新；前 b75229a/3a31481） | NF_FLOW_TABLE，关闭 NFT_FLOW_OFFLOAD | 52924801976（无 offload）→ 8137/979；52929260882（字段迁移后）**success**：stock 9116/9116，changed 0，features 117，layout/GKI true，Image `8770b3a4d77e8253ef691664a62852ac8a5d9574f40b55f59ac2e5d3b09b5dbf` | bisect + 修复尝试 |
 | p1-syn-cookie | 94c9be7 | 仅 SYN_COOKIES=y | 52924808982 | **success** 9116/9116，features 117 |
 | p1-bridge-family | d2e1cc7 | 仅写 NETFILTER_FAMILY_BRIDGE=y | 52924816080 | success 但 config-delta 无该符号（无提示 bool，单独写无效） |
 
@@ -52,7 +54,7 @@
 2. **flow**：`NF_FLOW_TABLE` 改两处布局：
    - `struct net.ft`（`netns_ft`）——已由 `fix_abi_layout.py` 移到 `struct net` 尾部并 `__GENKSYMS__` 隐藏；
    - **`include/net/netns/conntrack.h` 的 `nf_tcp_net`/`nf_udp_net` 增加 `offload_timeout`**——此前未 guard，是 979 的另一个来源。
-   - `p1-flow-core` 把 `offload_timeout` 字段迁移到尾部隐藏的 `struct netns_ft`，并改 `nf_flow_table_core.c`、`nf_conntrack_standalone.c`、`nf_conntrack_proto_tcp.c`、`nf_conntrack_proto_udp.c` 的 8 处引用；第一次构建因 `get_timeout` 的 `tn` 未使用触发 `-Werror`，已补 `(void)tn;` 并重跑 `run 52929260882`（本轮结束时仍在编译，结果未确认）。
+   - `p1-flow-core` 把 `offload_timeout` 字段迁移到尾部隐藏的 `struct netns_ft`，并改 `nf_flow_table_core.c`、`nf_conntrack_standalone.c`、`nf_conntrack_proto_tcp.c`、`nf_conntrack_proto_udp.c` 的 8 处引用；第一次构建因 `get_timeout` 的 `tn` 未使用触发 `-Werror`，已补 `(void)tn;` 并重跑 `run 52929260882`；**已 success：stock 9116/9116，changed 0，features 117，layout/GKI true**，Image SHA256 `8770b3a4d77e8253ef691664a62852ac8a5d9574f40b55f59ac2e5d3b09b5dbf`。flown core 可作候选；`NFT_FLOW_OFFLOAD` 尚未重新启用验证。
 3. **synproxy**：`SYN_COOKIES` 单独开启通过 9116，说明 10 项 CRC 来自 `NETFILTER_SYNPROXY`/`NFT_SYNPROXY` 分支本身；10 项为：
    `__skb_flow_dissect`、`__skb_flow_get_ports`、`__skb_get_hash`、`nf_conntrack_find_get`、`nf_ct_delete`、`nf_ct_get_tuplepr`、`skb_flow_dissect_ct`、`skb_flow_dissect_hash`、`skb_flow_dissect_meta`、`skb_flow_dissect_tunnel_info`。
    还需源码级字段/结构定位；当前阻塞。
@@ -97,7 +99,7 @@
 
 ## 6. 未完成 / 需要决策
 
-- `p1-flow-core` 最新 run `52929260882` 结果待确认；若通过，再考虑 `NFT_FLOW_OFFLOAD` 是否恢复及结构 guard 清理。
+- `p1-flow-core` run `52929260882` 已 **success**（9116/9116）；下一步再验证 `NFT_FLOW_OFFLOAD` 重新启用，及 bridge/synproxy 结构 guard。
 - bridge 的 `hooks_bridge` 结构级重排、synproxy 的 10 项 CRC 尚未修；当前不可合 main。
 - 模块 v2.6.1 测试预发布不是正式发布；SELinux/NFS-CIFS 真机项受限。
 - ChargeKit 与内核刷机均未在本轮进行；设备仍运行旧内核/旧模块。

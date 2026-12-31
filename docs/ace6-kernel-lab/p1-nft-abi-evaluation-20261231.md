@@ -12,3 +12,11 @@
 | `p1-nft-synproxy` (`a1b88cb`) | `NFT_SYNPROXY=y` | 9106/9116，10 项变化 | `__skb_get_hash`、`__skb_flow_dissect*`、`nf_conntrack_find_get`/`nf_ct_*`；需结构级 guard 研究，当前阻塞。 |
 
 结论：P1 不以“直接开配置”进日用；需要结构级 guard 且通过 9116/0 后才谈。当前只保留独立分支与评估记录。
+
+
+## flow-core 后续突破（2026-12-31 晚间更新）
+- bisect：关闭 `NFT_FLOW_OFFLOAD` 后仍 8137/9116、979；`SYN_COOKIES` 单独启用通过 9116。
+- 定位：`NF_FLOW_TABLE` 除 `struct net.ft` 外，还在 `netns/conntrack.h` 给 `nf_tcp_net`/`nf_udp_net` 加入 `offload_timeout`，改变 `struct net` 布局。
+- guard：把两个 `offload_timeout` 迁到隐藏尾部的 `struct netns_ft`（`offload_timeout_tcp`/`_udp`），改 `nf_flow_table_core.c`、`nf_conntrack_standalone.c`、`nf_conntrack_proto_tcp.c`、`nf_conntrack_proto_udp.c` 共 8 处引用；修 `(void)tn;` 编译警告。
+- `p1-flow-core` run `52929260882`（commit `30509c5`）：**success，stock 9116/9116，changed 0，features 117，layout/GKI true**，Image SHA256 `8770b3a4d77e8253ef691664a62852ac8a5d9574f40b55f59ac2e5d3b09b5dbf`。
+- 当前状态：flow core 可作候选；`NFT_FLOW_OFFLOAD` 仍关闭、未重新启用验证；bridge `hooks_bridge`、synproxy 10 项 CRC 仍阻塞；全部未合 main、未发布、未刷机。
