@@ -46,6 +46,32 @@ def main(src_root):
 #endif
 } __randomize_layout;'''
         text = text[:anchor.start()] + tail + text[anchor.end():]
+    # P1 flowtable experiment: NF_FLOW_TABLE adds struct netns_ft ft in the middle
+    # of struct net; move it to the tail and hide from genksyms as well.
+    ft_re = re.compile(
+        r'#if IS_ENABLED\(CONFIG_NF_FLOW_TABLE\)\n'
+        r'\s*struct netns_ft\s+ft;\n#endif\n')
+    if ft_re.search(text):
+        text, n = ft_re.subn('', text, count=1)
+        assert n == 1
+        anchor = re.search(r'\n\} __randomize_layout;', text)
+        if not anchor:
+            raise SystemExit('abi guard: struct net closing brace not found (ft)')
+        ft_tail = '''
+	/* ABI guard (ace6/P1 flow): keep stock field offsets; append ft at tail
+	 * and hide it from genksyms. */
+#if IS_ENABLED(CONFIG_NF_FLOW_TABLE)
+#ifndef __GENKSYMS__
+	struct netns_ft		ft;
+#endif
+#endif
+} __randomize_layout;'''
+        text = text[:anchor.start()] + ft_tail + text[anchor.end():]
+        print('abi guard: struct net ft field moved to tail (hidden from genksyms)')
+    elif 'struct netns_ft\t\tft;' in text:
+        print('abi guard: struct net ft field already moved')
+    else:
+        print('abi guard: struct net ft field not present; skipped')
     ns_path.write_text(text)
     print('abi guard: struct net nft field moved to tail (hidden from genksyms)')
 
