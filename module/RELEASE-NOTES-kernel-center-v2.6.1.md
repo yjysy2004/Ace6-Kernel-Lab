@@ -1,0 +1,25 @@
+# Kernel Center v2.6.1
+
+基于 v2.6.0 独立副本（原始 v2.6.0 未改动，校验清单 `v2.6.0-source.sha256`）。
+
+## 已修复并通过 Host 测试
+- **BBR/CAKE 共享队列**：首次修改记录原始 `tcp_congestion_control`/`default_qdisc` 到状态文件；BC 共用期望值（CAKE on → cake；否则 BBR on → fq；都关 → 原始 qdisc）；不再写死 cubic/pfifo_fast；写后回读、失败回滚、配置原子写入；`bbr off`/`cake off` 按原始值恢复。
+- **weaknet**：逐参数检查存在性、备份、写入、回读；部分缺失支持并输出 `WEAKNET_MISSING`；写入/回读失败回滚所有已改参数且不保存 on；关闭恢复原值；`weaknet_now` 区分 on/partial/off/missing。
+- **NAT/端口转发**：`nft -f` 批量替换自有表，失败恢复旧表；仅删除自有表 `ace6_nat/ace6_fwd`；IPv4 严格校验；IP 转发增加 owner 共享文件与原始值恢复，veth-bridge 的 NAT 共用 owner；NAT 关闭不误关其他依赖的 IP 转发。
+- **service/uninstall**：移除无条件 cubic/fq/pfifo_fast；只恢复配置明确启用的功能并记录失败日志；uninstall 调用 `restore-all`，清理自有规则/节点/配置/临时文件，不碰其他模块规则和用户文件。
+- **诊断/状态**：新增 `diagnose`（只读）与 `restore-all`；功能命令保留旧输出并追加 `STATUS/SUPPORTED/ENABLED/VERIFIED/EFFECTIVE/ERROR_CODE/MESSAGE` 协议行。
+- **WebUI 五页整理**：新增总览/性能/网络/监控/内核能力页签，按页显隐现有卡片；总览含只读诊断按钮，`diagnose` 输出 `CHECK|RESULT|VALUE|EXPECTED|EVIDENCE|FIX`；所有旧控件 ID 保留，旧控制台/开关仍可用。
+- **额外故障注入**：配置写失败回滚系统接口、qdisc 写失败回滚 CC、weaknet 重复开启不覆盖原始快照、veth-bridge NAT 共用 IP 转发 owner（mock iptables/ip）；DAMON/NTSYNC/binfmt 也追加统一结果协议行。
+- **补充（续）**：`status()` 全部改为 `$P/$S` 可覆盖路径并追加 `ORIG_*`/`BBR_SUPPORTED/VERIFIED`/`IP_FORWARD`/DAMON 验证字段；WebUI 增加原始 CC/默认队列/BBR 验证/IP 转发展示，操作中提示进度、失败提示已回滚并建议诊断；新增 service 重复执行、配置损坏、恢复失败重试、只读 tcp 路径、只读 qdisc、veth NAT mock 测试。
+- **中断恢复/只读矩阵**：操作写事务日志 `state.tx`，中断后下一次操作自动回滚到旧 CC/qdisc；snapshot/metrics/netdiag 改用可覆盖 `$P/$S`；新增全部 weaknet 参数只读矩阵、只读 ip_forward、nft 缺失、事务恢复测试。
+- **真实 SIGKILL/恢复矩阵**：测试在 `bbr on` 中途 `kill -9`，靠 `state.tx` 事务日志在下次操作恢复原 CC/qdisc；恢复失败矩阵覆盖 CC、weaknet、ip_forward、nft 删除失败并保留状态；五页切换性能/网络会刷新状态。
+- **真机写回归（2026-12-31，临时独立配置，已恢复 bbr3/cake/ipfwd=1/mtu=1）**：BBR on→bbr3/fq、CAKE on→cake、CAKE off→fq、BBR off→原始 cubic/fq_codel（非 fq_codel 原值保留逻辑成立）；weaknet on/off 回读恢复；nft_nat on/off、nft_forward set/clear 仅动自有表且 ip_forward 保持 1；tmpfs 真机挂载/卸载成功（mount write）；SELinux enforce 接口本容器不可读，未做策略专项。
+- **组合故障矩阵**：CC+qdisc+weaknet+ipfwd+nft 同时失败，restore-all 汇总全部错误并保留状态；修复后重试成功。
+- **UI 独立控件**：每个开关（BBR/CAKE/弱网/低延迟/NAT/NTSYNC/DAMON 两项/端口转发/binfmt）都带独立进度文本与“恢复此项”按钮，只发对应单项恢复命令；`test-console.js` 逐项模拟点击验证命令与进度/成功样式。
+- **测试**：新增 `tests/test-control.sh`（94 项 mock：BBR/CAKE/原始非 fq 队列、weaknet 缺失/回滚/幂等、NAT/转发原子失败保留旧表、IP 转发 owner、restore-all、diagnose、qdisc 写失败回滚）；`validate.py`、`test-console.js` 通过。
+
+## 未完成 / 未验证
+- WebUI 五页已做**导航级整理**（卡片分组显隐 + 总览诊断入口），但未逐项重写所有交互/进度条/自动刷新；前端仍主要使用旧字段，新协议字段未全面绑定。
+- 完整故障注入矩阵（只读接口、损坏配置、服务重复执行、进程中断）未全部覆盖；当前测试覆盖核心路径。
+- 真机未安装/验证；SELinux/厂商内核接口/实际 nft/tc/挂载需人工回归。
+- 原始 v2.6.0 的 ZIP 保持不变；v2.6.1 为独立源码/构建。

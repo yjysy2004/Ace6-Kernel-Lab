@@ -17,7 +17,15 @@
       </div>
     </section>
 
-    <section class="card">
+    <nav class="pager" id="pager" aria-label="页面">
+      <button class="page-tab on" id="pageOverview" type="button">总览</button>
+      <button class="page-tab" id="pagePerformance" type="button">性能</button>
+      <button class="page-tab" id="pageNetwork" type="button">网络</button>
+      <button class="page-tab" id="pageMonitor" type="button">监控</button>
+      <button class="page-tab" id="pageKernel" type="button">内核能力</button>
+    </nav>
+
+    <section class="card" id="kernelCard">
       <div class="card-head">
         <h2>内核身份</h2>
         <button id="refreshButton" class="link-button" type="button">刷新基础状态</button>
@@ -33,7 +41,22 @@
       <p class="hint">这里读 /proc/version，不显示可能被 SUSFS 伪装的 uname。</p>
     </section>
 
-    <section class="card terminal">
+    <section class="card" id="overviewCard">
+      <h2>总览</h2>
+      <p class="hint" id="overviewSummary">先看异常，再看细节：内核身份、已启用功能、最近操作与快捷入口。进入各页面只读取所需数据，不自动应用任何设置。</p>
+      <p class="hint">快捷：<button class="link-button" id="overviewDiag" type="button">只读诊断</button> · <button class="link-button" id="overviewRefresh" type="button">刷新基础状态</button> · <button class="link-button" id="restoreButton" type="button">恢复模块改动</button></p>
+    </section>
+
+    <section class="card" id="diagCard">
+      <div class="card-head">
+        <h2>自动诊断</h2>
+        <button id="diagnoseButton" class="link-button" type="button">运行只读诊断</button>
+      </div>
+      <p class="hint">只读取配置、运行接口与记录，不修改系统；结果分为 normal / warning / abnormal / unsupported / unverifiable。</p>
+      <pre id="diagReport" style="white-space:pre-wrap;overflow-wrap:anywhere">未运行</pre>
+    </section>
+
+    <section class="card terminal" id="terminalCard">
       <div class="card-head"><h2>内核控制台</h2><small>本机 · proc / sys</small></div>
       <pre id="history" role="log" aria-live="polite"></pre>
       <div id="shortcuts"><button type="button">status</button><button type="button">mem</button><button type="button">watch</button><button type="button">stop</button><button type="button">help</button></div>
@@ -53,12 +76,12 @@
       <p class="hint">只读 /proc 与 sysfs，展开时一次采样（单次 `attribution` 调用）。“持有”是此刻快照，不保证历史或操作成功；全局共享功能（BBR、PSI、MGLRU、ZRAM 等）无法归因到单个应用。</p>
       <pre id="attributionReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
-    <section class="card">
+    <section class="card" id="netToolsCard">
       <h2>nft 端口转发 / binfmt_misc</h2>
       <p class="hint">只写本模块自有表（ace6_fwd）和 ace6-* binfmt 条目，不碰厂商/netd 表；改动可一键清除/移除。</p>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>端口转发（DNAT，IPv4）</strong>
+          <strong>端口转发（DNAT，IPv4）</strong> <span class="control-progress" id="fwdProgress" role="status"></span><button class="link-button control-recover" id="fwdRecover" type="button">恢复此项</button>
           <p>把本机某端口的入站流量转发到内网 IPv4:端口（如 2222 → 192.168.66.2:22）；应用会重建 ace6_fwd 表，清除会删表。</p>
           <label class="select-row" for="fwdProto">协议
             <select id="fwdProto"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
@@ -73,7 +96,7 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>binfmt_misc 注册（QEMU x86_64 / Box64）</strong>
+          <strong>binfmt_misc 注册（QEMU x86_64 / Box64）</strong> <span class="control-progress" id="binfmtProgress" role="status"></span><button class="link-button control-recover" id="binfmtRecover" type="button">恢复此项</button>
           <p>按固定 x86_64 ELF 魔数把程序交给解释器；解释器路径需可执行（如 Termux 的 qemu-x86_64 / box64）。重启后由 service.sh 重新注册；错误路径会阻止 x86_64 ELF 运行，重启可清除。</p>
           <label class="select-row" for="binfmtType">类型
             <select id="binfmtType"><option value="qemu-x86_64">QEMU x86_64</option><option value="box64">Box64</option></select>
@@ -90,7 +113,7 @@
       <p class="hint">只读 tc/ip/ss/nft 与 /proc；展开时读取一次。</p>
       <pre id="netReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
-    <section class="card">
+    <section class="card" id="statusCard">
       <h2>当前状态</h2>
       <div class="status-grid">
         <div><span>TCP 拥塞控制</span><strong id="tcpNow">—</strong></div>
@@ -107,15 +130,20 @@
         <div><span>低延迟优先</span><strong id="netprioNow">—</strong></div>
         <div><span>弱网优化</span><strong id="weaknetNow">—</strong></div>
         <div><span>容器 NAT</span><strong id="nftnatNow">—</strong></div>
+        <div><span>原始拥塞控制</span><strong id="origCcNow">—</strong></div>
+        <div><span>原始默认队列</span><strong id="origQdiscNow">—</strong></div>
+        <div><span>BBR 回读验证</span><strong id="bbrVerifiedNow">—</strong></div>
+        <div><span>IP 转发</span><strong id="ipfwdNow">—</strong></div>
       </div>
     </section>
 
-    <section class="card">
+    <section class="card" id="switchesCard">
       <h2>可切换选项</h2>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>BBR + FQ</strong>
-          <p>开启后按所选版本写 bbr3 或 bbr；CAKE 关闭时同时写 fq，关闭 BBR 恢复 cubic / pfifo_fast。CAKE 开启时默认队列由 CAKE 接管（cake 替换 fq），切换 BBR 不会覆盖 cake。BBRv3 与 BBRv1 互斥，默认 BBRv3；已建立的连接不一定马上换算法。</p>
+          <strong>BBR + FQ</strong> <span class="control-progress" id="bbrProgress" role="status"></span><button class="link-button control-recover" id="bbrRecover" type="button">恢复此项</button>
+          <p>开启后按所选版本写 bbr3 或 bbr；CAKE 关闭时同时写 fq，关闭 BBR 按保存的原始 CC/qdisc 恢复（不写死 cubic/pfifo_fast）。CAKE 开启时默认队列由 CAKE 接管，切换 BBR 不会覆盖 cake。</p>
+          <p class="hint" id="bbrDetail">状态读取中…</p>
           <label class="select-row" for="bbrVersion">BBR 版本
             <select id="bbrVersion" aria-label="BBR 版本">
               <option value="bbr3" selected>BBRv3（默认）</option>
@@ -130,8 +158,9 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>CAKE 默认队列</strong>
-          <p>开启后直接把默认队列设为 cake：可单独开启（拥塞控制保持当前值，如 cubic），也可在 BBR+FQ 开启后叠加（把 fq 替换为 cake，BBR 保持不变）；关闭恢复 fq（BBR 开启时）或 pfifo_fast。对之后新建的网络接口生效，已建立的接口不会自动换队列。</p>
+          <strong>CAKE 默认队列</strong> <span class="control-progress" id="cakeProgress" role="status"></span><button class="link-button control-recover" id="cakeRecover" type="button">恢复此项</button>
+          <p>开启后把默认队列设为 cake：可单独开启或与 BBR 叠加；关闭按 BBR 依赖恢复 fq，否则恢复记录的原队列；无原始记录时不猜测 fq/pfifo_fast。</p>
+          <p class="hint" id="cakeDetail">状态读取中…</p>
         </div>
         <label class="switch" aria-label="CAKE 默认队列开关">
           <input id="cakeToggle" type="checkbox">
@@ -140,7 +169,7 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>低延迟优先 <em>实验性</em></strong>
+          <strong>低延迟优先 <em>实验性</em></strong> <span class="control-progress" id="netprioProgress" role="status"></span><button class="link-button control-recover" id="netprioRecover" type="button">恢复此项</button>
           <p>用 nft 给 DNS 与 UDP 游戏/语音标 DSCP（EF/AF41），排除 QUIC（UDP 443/80）；不替换 wlan0/rmnet 厂商队列。开启 CAKE 后本机队列可识别优先级；不能控制其他设备或运营商。</p>
         </div>
         <label class="switch" aria-label="低延迟优先开关">
@@ -160,8 +189,9 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>容器 NAT（nft）<em>实验性</em></strong>
-          <p>用 nft 为 br-ace6 网段 192.168.66.0/24 做 MASQUERADE 与 FORWARD 放行；配合 veth-bridge.sh 使用；不要与 veth-bridge.sh 的 nat on（iptables）同时开启。不触碰 Android netd 表。</p>
+          <strong>容器 NAT（nft）<em>实验性</em></strong> <span class="control-progress" id="nftnatProgress" role="status"></span><button class="link-button control-recover" id="nftnatRecover" type="button">恢复此项</button>
+          <p>用 nft 为 br-ace6 网段做 MASQUERADE 与 FORWARD；IP 转发按 owner 共享并记录原始值；只替换/删除自有 ace6_nat 表，不触碰 netd 表。</p>
+          <p class="hint" id="nftnatDetail">状态读取中…</p>
         </div>
         <label class="switch" aria-label="容器 NAT 开关">
           <input id="nftNatToggle" type="checkbox">
@@ -170,8 +200,9 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>弱网优化 <em>实验性</em></strong>
-          <p>设置 tcp_mtu_probing=1、tcp_syn_retries=4、tcp_retries2=12、tcp_fastopen=3、tcp_slow_start_after_idle=0 与 tcp_plb_*（若内核支持）；关闭恢复开启前的原值。不改善射频信号。</p>
+          <strong>弱网优化 <em>实验性</em></strong> <span class="control-progress" id="weaknetProgress" role="status"></span><button class="link-button control-recover" id="weaknetRecover" type="button">恢复此项</button>
+          <p>逐参数写入/回读；部分内核缺失参数会标 partial，写入失败整批回滚；关闭按快照恢复。不改善射频信号。</p>
+          <p class="hint" id="weaknetDetail">状态读取中…</p>
         </div>
         <label class="switch" aria-label="弱网优化开关">
           <input id="weaknetToggle" type="checkbox">
@@ -180,7 +211,7 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>NTSYNC 设备节点 <em>实验性</em></strong>
+          <strong>NTSYNC 设备节点 <em>实验性</em></strong> <span class="control-progress" id="ntsyncProgress" role="status"></span><button class="link-button control-recover" id="ntsyncRecover" type="button">恢复此项</button>
           <p>只在 /proc/misc 已注册 ntsync 时创建 /dev/ntsync 并设 0666；应用能否打开仍受 SELinux 控制。默认关闭。</p>
         </div>
         <label class="switch" aria-label="NTSYNC 设备节点开关">
@@ -190,7 +221,7 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>DAMON 主动回收</strong>
+          <strong>DAMON 主动回收</strong> <span class="control-progress" id="reclaimProgress" role="status"></span><button class="link-button control-recover" id="reclaimRecover" type="button">恢复此项</button>
           <p>按内存压力水位和 CPU 预算回收冷页。默认关闭；仅内核实际编入且参数可写时启用，成功后保存开机设置。</p>
         </div>
         <label class="switch" aria-label="DAMON 主动回收开关">
@@ -200,7 +231,7 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>DAMON 冷热排序</strong>
+          <strong>DAMON 冷热排序</strong> <span class="control-progress" id="lruSortProgress" role="status"></span><button class="link-button control-recover" id="lruSortRecover" type="button">恢复此项</button>
           <p>按页面冷热访问给 LRU 排序。默认关闭；开启前建议与现有 MGLRU 做对照，成功后保存开机设置。</p>
         </div>
         <label class="switch" aria-label="DAMON 冷热排序开关">
@@ -235,7 +266,7 @@
       <div id="featureList" class="feature-list"></div>
     </details>
 
-    <section class="card">
+    <section class="card" id="howtoCard">
       <h2>怎么接入</h2>
       <ul class="notes">
         <li>FinaSU 管理器负责 Root、模块、SUSFS、内置 FolkZygisk 和 Sui；不要重复加载外置 kernelsu/nomount。</li>

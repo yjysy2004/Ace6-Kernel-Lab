@@ -323,3 +323,16 @@ body {
   .kv { display: block; }
   .kv code { text-align: left; margin-top: 3px; }
 }
+
+.pager { display:flex; gap:6px; overflow-x:auto; padding:2px 0 8px; -webkit-overflow-scrolling:touch; }
+.page-tab { flex:0 0 auto; border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:999px; padding:8px 14px; font:14px/1.2 inherit; cursor:pointer; }
+.page-tab.on { background:var(--green); border-color:var(--green); color:#fff; }
+.page-tab:focus-visible { outline:2px solid var(--green-dark); outline-offset:2px; }
+.card[hidden] { display:none !important; }
+@media (max-width: 480px) { .page { padding:12px 10px 28px; } .card { padding:13px 12px; } .page-tab { padding:9px 12px; } }
+
+.control-progress { font-size:12px; color:var(--muted); margin-left:6px; }
+.control-progress.busy { color:#b26a00; }
+.control-progress.ok { color:var(--green-dark); }
+.control-progress.bad { color:#c62828; }
+.control-recover { margin-left:4px; font-size:12px; padding:2px 6px; }

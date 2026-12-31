@@ -1,6 +1,6 @@
 id=ace6_kernel_center
 name=Ace6 内核功能中心
-version=v2.6.0
-versionCode=26000
+version=v2.6.1
+versionCode=26001
 author=云卷云舒意
 description=搜索内核配置并查看编译能力/运行状态；P0 新增 NFSv4/ACL/nft 扩展/tc 分类模板与 nbd/usbip 工具探测；保留 BBR+CAKE、NTSYNC、DAMON、低延迟优先、弱网优化、nft NAT/端口转发、binfmt_misc；网络诊断与挂载助手。

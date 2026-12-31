@@ -4,8 +4,11 @@ MODDIR=${0%/*}
 # FinaSU/KernelSU module extraction may leave bundled tools non-executable.
 chmod 755 "$MODDIR/scripts/control.sh" "$MODDIR/scripts/veth-bridge.sh" "$MODDIR/scripts/mount-share.sh" 2>/dev/null || true
 chmod 755 "$MODDIR/bin/nft" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true
-CONF=/data/adb/ace6_kernel_center.conf
-MARK=/data/adb/ace6_kernel_center.ntsync
+D=${ACE6_DATA:-/data/adb}
+CONF=${ACE6_CONF:-$D/ace6_kernel_center.conf}
+MARK=${ACE6_MARK:-$D/ace6_kernel_center.ntsync}
+LOG=${ACE6_SERVICE_LOG:-$D/ace6_kernel_center.service.log}
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG" 2>/dev/null; }
 
 get_conf() {
     [ -f "$CONF" ] || return 0
@@ -14,27 +17,18 @@ get_conf() {
 
 [ -f "$CONF" ] || exit 0
 
-if [ "$(get_conf BBR)" = "on" ]; then
-    ver="$(get_conf BBR_VERSION)"
-    avail="$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
-    case "$ver" in
-        bbr|bbr3) ;;
-        *) case " $avail " in *" bbr3 "*) ver=bbr3 ;; *) ver=bbr ;; esac ;;
+restore_control() {
+    key=$1; shift
+    [ "$(get_conf "$key")" = "on" ] || return 0
+    out=$(sh "$MODDIR/scripts/control.sh" "$@" 2>&1)
+    case "$out" in
+        *STATUS=success*) log "restore $key: ok" ;;
+        *) log "restore $key: FAILED: $(printf '%s' "$out" | tr '\n' ' ' | head -c 500)" ;;
     esac
-    case " $avail " in
-        *" $ver "*) ;;
-        *) ver=bbr ;;
-    esac
-    echo "$ver" > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
-    echo fq > /proc/sys/net/core/default_qdisc 2>/dev/null || true
-elif [ "$(get_conf BBR)" = "off" ]; then
-    echo cubic > /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null || true
-    echo pfifo_fast > /proc/sys/net/core/default_qdisc 2>/dev/null || true
-fi
-
-if [ "$(get_conf CAKE)" = "on" ]; then
-    echo cake > /proc/sys/net/core/default_qdisc 2>/dev/null || true
-fi
+}
+# Only restore opt-in features; never write cubic/fq/pfifo_fast merely because config exists.
+restore_control BBR bbr on "$(get_conf BBR_VERSION)"
+restore_control CAKE cake on
 
 if [ "$(get_conf NTSYNC)" = "on" ]; then
     minor=$(awk '$2 == "ntsync" {print $1; exit}' /proc/misc 2>/dev/null)
@@ -64,16 +58,22 @@ if [ "$(get_conf NETPRIO)" = "on" ]; then
     sh "$MODDIR/scripts/control.sh" netprio on >/dev/null 2>&1 || true
 fi
 if [ "$(get_conf WEAKNET)" = "on" ]; then
-    sh "$MODDIR/scripts/control.sh" weaknet on >/dev/null 2>&1 || true
+    out=$(sh "$MODDIR/scripts/control.sh" weaknet on 2>&1)
+    case "$out" in *STATUS=success*) log "restore WEAKNET: ok" ;; *) log "restore WEAKNET: FAILED: $(printf '%s' "$out" | tr '\n' ' ' | head -c 500)" ;; esac
 fi
 
 if [ "$(get_conf NFT_NAT)" = "on" ]; then
-    sh "$MODDIR/scripts/control.sh" nft_nat on >/dev/null 2>&1 || true
+    out=$(sh "$MODDIR/scripts/control.sh" nft_nat on 2>&1)
+    case "$out" in *STATUS=success*) log "restore NFT_NAT: ok" ;; *) log "restore NFT_NAT: FAILED: $(printf '%s' "$out" | tr '\n' ' ' | head -c 500)" ;; esac
 fi
 if [ "$(get_conf FWD_ON)" = "on" ]; then
-    sh "$MODDIR/scripts/control.sh" nft_forward set "$(get_conf FWD_PROTO)" "$(get_conf FWD_PORT)" "$(get_conf FWD_TO_IP)" "$(get_conf FWD_TO_PORT)" >/dev/null 2>&1 || true
+    out=$(sh "$MODDIR/scripts/control.sh" nft_forward set "$(get_conf FWD_PROTO)" "$(get_conf FWD_PORT)" "$(get_conf FWD_TO_IP)" "$(get_conf FWD_TO_PORT)" 2>&1)
+    case "$out" in *STATUS=success*) log "restore FWD: ok" ;; *) log "restore FWD: FAILED: $(printf '%s' "$out" | tr '\n' ' ' | head -c 500)" ;; esac
 fi
 for pair in "BINFMT_BOX64 box64" "BINFMT_QEMU_X86_64 qemu-x86_64"; do
     key=${pair% *}; kind=${pair#* }; pth=$(get_conf "$key")
-    [ -n "$pth" ] && sh "$MODDIR/scripts/control.sh" binfmt register "$kind" "$pth" >/dev/null 2>&1 || true
+    if [ -n "$pth" ]; then
+        out=$(sh "$MODDIR/scripts/control.sh" binfmt register "$kind" "$pth" 2>&1)
+        case "$out" in *BINFMT=*) log "restore binfmt $kind: ok" ;; *) log "restore binfmt $kind: FAILED" ;; esac
+    fi
 done

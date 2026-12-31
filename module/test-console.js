@@ -5,6 +5,7 @@ function elem() { return {value:'', children:[], appendChild(child){this.childre
 for (const [,id] of fs.readFileSync(base+'webroot/index.html','utf8').matchAll(/id="([^"]+)"/g)) dom[id]=elem();
 global.document={getElementById:id=>dom[id], createElement:elem, addEventListener(k,f){this[k]=f;}};
 const actions=[];
+const cmds=[];
 let calls=0, tick, allow=false, success=false;
 let liveVersion='bbr3', selectedVersion='bbr3';
 const memoryKeys=['DAMON_RECLAIM','DAMON_LRU_SORT','CAKE','NETPRIO','WEAKNET','NFT_NAT'];
@@ -16,7 +17,8 @@ function memoryFields(){
 }
 global.setInterval=f=>{tick=f;return 1;}; global.clearInterval=()=>tick=null;
 global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
-  calls++;
+  calls++; cmds.push(cmd);
+  if (allow && / bbr off$/.test(cmd)) return 'BBR=off';
   if (allow && / bbr on(?: (?:bbr3|bbr))?$/.test(cmd)) {
     const m=cmd.match(/ bbr on (bbr3|bbr)$/);
     if (m) liveVersion=m[1];
@@ -26,14 +28,14 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   if (vsel) { if (!allow) return ''; selectedVersion=vsel[1]; return 'BBR_VERSION='+vsel[1]; }
   const fwdCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh nft_forward (set|clear)(?: (tcp|udp) ([0-9]+) ([0-9.]+) ([0-9]+))?$/);
   if (fwdCmd) { if (!allow) return ''; return fwdCmd[1] === 'clear' ? 'FWD=cleared' : 'FWD=set'; }
-  const bfCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh binfmt (register|remove) (qemu-x86_64|box64)(?: (\/[A-Za-z0-9._\/-]+))?$/);
+  const bfCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh binfmt (register|remove) (qemu-x86_64|box64)(?: ([A-Za-z0-9._\/-]+))?$/);
   if (bfCmd) { if (!allow) return ''; return bfCmd[1] === 'register' ? 'BINFMT=' + bfCmd[2] : 'BINFMT=off'; }
   const appsCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh netprio_apps ?([A-Za-z0-9._,]*)$/);
   if (appsCmd) { if (!allow) return ''; return 'NETPRIO_APPS=' + appsCmd[1]; }
-  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet|nft_nat) (on|off)$/);
+  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet|nft_nat|ntsync) (on|off)$/);
   if (memory) {
     if (!allow) return '';
-    const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',cake:'CAKE',netprio:'NETPRIO',weaknet:'WEAKNET',nft_nat:'NFT_NAT'}[memory[1]];
+    const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',cake:'CAKE',netprio:'NETPRIO',weaknet:'WEAKNET',nft_nat:'NFT_NAT',ntsync:'NTSYNC'}[memory[1]];
     memorySetting[key]=memoryRuntime[key]=memory[2];
     return key+'='+memory[2];
   }
@@ -123,4 +125,27 @@ dom.bbrVersion.value='bbr'; dom.bbrVersion.change({target:{value:'bbr'}});
 assert(dom.history.textContent.includes('已选择 bbr'));
 assert.equal(dom.bbrVersion.value,'bbr');
 allow=true; success=true; dom.netprioApps.value='com.tencent.mg'; dom.saveNetprioApps.click(); assert(dom.history.textContent.includes('优先应用已保存'));
+
+// Per-control recovery buttons: each only calls its own recovery command and updates its own progress.
+allow=true; success=true;
+const recovers=[
+  ['bbr','BBR=off'],['cake','CAKE=off'],['netprio','NETPRIO=off'],['weaknet','WEAKNET=off'],['nftnat','NFT_NAT=off'],['ntsync','NTSYNC=off'],
+  ['reclaim','DAMON_RECLAIM=off'],['lruSort','DAMON_LRU_SORT=off'],['fwd','FWD=cleared'],['binfmt','BINFMT=off']
+];
+for (const [kind,expect] of recovers) {
+  assert(dom[kind+'Recover'], 'missing recover button '+kind);
+  assert(dom[kind+'Progress'], 'missing progress '+kind);
+  dom[kind+'Recover'].click();
+  assert(dom[kind+'Progress'].textContent.includes('已恢复') || dom[kind+'Progress'].textContent.includes('已应用') || dom[kind+'Progress'].textContent.includes('已清除'), kind+' progress='+dom[kind+'Progress'].textContent);
+  assert(dom[kind+'Progress'].className.includes('ok'), kind+' progress class='+dom[kind+'Progress'].className);
+}
+assert(cmds.some(c=>/ bbr off$/.test(c)));
+assert(cmds.some(c=>/ cake off$/.test(c)));
+assert(cmds.some(c=>/ ntsync off$/.test(c)));
+assert(cmds.some(c=>/ nft_forward clear$/.test(c)));
+assert(cmds.some(c=>/ binfmt remove qemu-x86_64 x$/.test(c)));
+assert(cmds.some(c=>/ binfmt remove box64 x$/.test(c)));
+assert(cmds.some(c=>/ damon_reclaim off$/.test(c)));
+assert(cmds.some(c=>/ damon_lru_sort off$/.test(c)));
+
 console.log('console tests passed');

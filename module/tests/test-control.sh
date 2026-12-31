@@ -1,0 +1,240 @@
+#!/bin/sh
+set -u
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT HUP INT TERM
+export ACE6_DATA="$T/data" ACE6_PROC="$T/proc" ACE6_SYS="$T/sys" ACE6_NFT="$T/bin/nft"
+export ACE6_CONF="$T/data/ace6_kernel_center.conf" ACE6_STATE="$T/data/ace6_kernel_center.state"
+export ACE6_WEAKNET_PREV="$T/data/ace6_kernel_center.weaknet.prev" ACE6_IPFWD_OWNERS="$T/data/ace6_kernel_center.ipfwd"
+mkdir -p "$ACE6_DATA" "$T/proc/sys/net/ipv4" "$T/proc/sys/net/core" "$T/sys/net/ipv4" "$T/bin" "$T/tables"
+printf 'bbr3 bbr cubic\n' > "$T/proc/sys/net/ipv4/tcp_available_congestion_control"
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"
+printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+for k in tcp_mtu_probing tcp_syn_retries tcp_retries2 tcp_fastopen tcp_slow_start_after_idle tcp_plb_enabled tcp_plb_idle_retransmit_rounds tcp_plb_retransmit_threshold; do printf '0\n' > "$T/proc/sys/net/ipv4/$k"; done
+cat > "$T/bin/nft" <<'ST'
+#!/bin/sh
+TBL="$NFT_TABLEDIR"; mkdir -p "$TBL"
+case "$1" in
+ list) f="$TBL/$3.$4"; [ -f "$f" ] && { cat "$f"; exit 0; }; exit 1;;
+ delete) [ "${NFT_DELETE_FAIL:-0}" = 1 ] && exit 1; rm -f "$TBL/$3.$4"; exit 0;;
+ -f)
+   [ "${NFT_FAIL:-0}" = 1 ] && exit 1
+   file=$2
+   awk '/^delete table /{print $3" "$4}' "$file" | while read a b; do rm -f "$TBL/$a.$b"; done
+   awk '/^table [a-z]+ /{print $2" "$3}' "$file" | while read a b; do echo "table $a $b" > "$TBL/$a.$b"; done
+   exit 0;;
+ *) exit 2;;
+esac
+ST
+chmod +x "$T/bin/nft"; export NFT_TABLEDIR="$T/tables"
+CTRL="$ROOT/ace6_kernel_center/scripts/control.sh"
+pass=0; fail=0; ok(){ pass=$((pass+1)); }; bad(){ echo "FAIL: $*" >&2; fail=$((fail+1)); }
+assert_eq(){ [ "$1" = "$2" ] && ok || bad "${3:-assert}: expected [$2], got [$1]"; }
+run(){ sh "$CTRL" "$@" 2>&1; }
+state_get() { sed -n "s/^$1=//p" "$ACE6_STATE" 2>/dev/null | tail -n 1; }
+
+# BBR on / CAKE on / CAKE off / BBR off restores original non-fq qdisc
+out=$(run bbr on bbr3); echo "$out" | grep -q 'STATUS=success' && ok || bad "bbr on protocol: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" bbr3 "bbr on cc"
+assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq "bbr on qdisc fq"
+assert_eq "$(cat "$ACE6_STATE" 2>/dev/null | grep '^ORIG_QDISC=' | cut -d= -f2)" fq_codel "orig qdisc saved"
+run cake on >/dev/null; assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" cake "cake on qdisc"
+run cake off >/dev/null; assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq "cake off keeps bbr fq"
+run bbr off >/dev/null; assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" cubic "bbr off restores original cc"; assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq_codel "bbr off restores original qdisc (not pfifo_fast)"
+# BBR off while CAKE on, then CAKE off
+run bbr on bbr >/dev/null; run cake on >/dev/null; run bbr off >/dev/null
+assert_eq "$(cat "$T/proc/sys/net/net/core/default_qdisc" 2>/dev/null || cat "$T/proc/sys/net/core/default_qdisc")" cake "bbr off keeps cake"
+run cake off >/dev/null; assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq_codel "cake off restores original"
+# unsupported BBR
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_available_congestion_control"
+out=$(run bbr on bbr); echo "$out" | grep -q 'BBR_UNAVAILABLE' && ok || bad "unsupported bbr"
+printf 'bbr3 bbr cubic\n' > "$T/proc/sys/net/ipv4/tcp_available_congestion_control"
+# weaknet full + restore
+out=$(run weaknet on); echo "$out" | grep -q 'STATUS=success' && ok || bad "weaknet full: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 1 "weaknet mtu"; assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_retries2")" 12 "weaknet retries"
+assert_eq "$(run weaknet_now)" on "weaknet_now on"
+out=$(run weaknet off); assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 0 "weaknet restore"; assert_eq "$(run weaknet_now)" off "weaknet_now off"
+# weaknet partial + rollback on directory write failure
+rm -f "$T/proc/sys/net/ipv4/tcp_plb_enabled"; out=$(run weaknet on); echo "$out" | grep -q 'WEAKNET_MISSING' && ok || bad "weaknet partial missing"
+run weaknet off >/dev/null
+rm -rf "$T/proc/sys/net/ipv4/tcp_retries2"; mkdir "$T/proc/sys/net/ipv4/tcp_retries2"
+printf '0\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"; printf '0\n' > "$T/proc/sys/net/ipv4/tcp_plb_idle_retransmit_rounds"
+out=$(run weaknet on); echo "$out" | grep -q 'STATUS=failed' && ok || bad "weaknet rollback failed status: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 0 "weaknet rollback mtu"
+rmdir "$T/proc/sys/net/ipv4/tcp_retries2"; printf '0\n' > "$T/proc/sys/net/ipv4/tcp_retries2"
+# NAT: IP forward save/acquire/restore, refcount with veth
+out=$(run nft_nat on); echo "$out" | grep -q 'NFT_NAT=on' && ok || bad "nat on: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "nat ip_forward"; [ -f "$T/tables/inet.ace6_nat" ] && ok || bad "nat table"
+printf '1\n' > "$T/proc/sys/net/ipv4/ip_forward"; run ipfwd acquire veth >/dev/null
+run nft_nat off >/dev/null; assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "nat off keeps ipfwd for veth"; [ ! -f "$T/tables/inet.ace6_nat" ] && ok || bad "nat table removed"
+run ipfwd release veth >/dev/null; assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "veth release restores 0"
+# forward validation + atomic failure retains old
+out=$(run nft_forward set tcp 2222 999.1.1.1 22); echo "$out" | grep -q 'INVALID_FWD_IP' && ok || bad "invalid ipv4 accepted"
+run nft_forward set tcp 2222 192.168.66.2 22 >/dev/null; [ -f "$T/tables/inet.ace6_fwd" ] && ok || bad "fwd set"
+old=$(cat "$T/tables/inet.ace6_fwd")
+export NFT_FAIL=1; out=$(run nft_forward set tcp 2223 192.168.66.3 23); unset NFT_FAIL; echo "$out" | grep -q 'FWD_FAILED' && ok || bad "fwd fail status"
+assert_eq "$(cat "$T/tables/inet.ace6_fwd")" "$old" "fwd old table preserved on failure"
+run nft_forward clear >/dev/null; [ ! -f "$T/tables/inet.ace6_fwd" ] && ok || bad "fwd clear"
+# restore-all restores cc/qdisc/weaknet and removes state/config
+run weaknet on >/dev/null; run bbr on bbr3 >/dev/null; run nft_nat on >/dev/null
+run restore-all >/dev/null; assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" cubic "restore-all cc"; assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq_codel "restore-all qdisc"; assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 0 "restore-all weaknet"; assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "restore-all ipfwd"; [ ! -f "$ACE6_CONF" ] && [ ! -f "$ACE6_STATE" ] && ok || bad "restore-all config/state removed"
+
+# read-only/failed qdisc write rolls back congestion control
+old_cc=$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")
+rm -f "$T/proc/sys/net/core/default_qdisc"; mkdir "$T/proc/sys/net/core/default_qdisc"
+out=$(run bbr on bbr3); echo "$out" | grep -q 'QDISC_WRITE_FAILED' && ok || bad "qdisc write failure not detected"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" "$old_cc" "bbr failure rollback cc"
+rmdir "$T/proc/sys/net/core/default_qdisc"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+# weaknet repeated enable must not overwrite original snapshot
+run weaknet on >/dev/null
+printf '9\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"
+run weaknet on >/dev/null
+run weaknet off >/dev/null
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 0 "weaknet idempotent snapshot keeps original"
+
+# config write failure rolls back system interface (parent is a regular file)
+printf 'not-a-dir\n' > "$T/notdir"
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+oldconf=$ACE6_CONF; export ACE6_CONF="$T/notdir/conf"
+out=$(run bbr on bbr3); rc=$?; export ACE6_CONF="$oldconf"
+echo "$out" | grep -q 'CONFIG_WRITE_FAILED' && ok || bad "config write failure detected ($out)"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" cubic "config failure rolled back cc"
+assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq_codel "config failure rolled back qdisc"
+# veth-bridge NAT shares IP forwarding owner
+mkdir -p "$T/vbin"; for c in iptables sysctl; do printf '#!/bin/sh\nexit 0\n' > "$T/vbin/$c"; chmod +x "$T/vbin/$c"; done
+printf '#!/bin/sh\nexit 0\n' > "$T/vbin/ip"; chmod +x "$T/vbin/ip"
+printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"; rm -f "$ACE6_IPFWD_OWNERS"
+PATH="$T/vbin:$PATH" sh "$ROOT/ace6_kernel_center/scripts/veth-bridge.sh" nat on >/dev/null 2>&1
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "veth nat enable ip_forward"
+grep -q '^veth$' "$ACE6_IPFWD_OWNERS" 2>/dev/null && ok || bad "veth owner missing"
+PATH="$T/vbin:$PATH" sh "$ROOT/ace6_kernel_center/scripts/veth-bridge.sh" nat off >/dev/null 2>&1
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "veth nat disable restores ip_forward"
+
+# read-only tcp_congestion_control path fails safely
+rm -f "$T/proc/sys/net/ipv4/tcp_congestion_control"; mkdir "$T/proc/sys/net/ipv4/tcp_congestion_control"
+out=$(run bbr on bbr3); echo "$out" | grep -q 'BBR_FAILED' && ok || bad "read-only cc not detected"
+rmdir "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"
+# corrupt config does not crash status/diagnose
+cp "$ACE6_CONF" "$T/conf.bak" 2>/dev/null || true
+printf 'broken line without equals\nBBR=on\n' > "$ACE6_CONF"
+out=$(run status); echo "$out" | grep -q 'STATUS_END=yes' && ok || bad "status crashed on corrupt config"
+out=$(run diagnose); echo "$out" | grep -q 'DIAG_END=yes' && ok || bad "diagnose crashed on corrupt config"
+[ -f "$T/conf.bak" ] && cp "$T/conf.bak" "$ACE6_CONF" || rm -f "$ACE6_CONF"
+# service idempotent: two runs keep original state and weaknet snapshot
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+printf '0\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"
+printf 'BBR=on\nBBR_VERSION=bbr3\nCAKE=on\nWEAKNET=on\n' > "$ACE6_CONF"
+rm -f "$ACE6_STATE" "$ACE6_WEAKNET_PREV"
+sh "$ROOT/ace6_kernel_center/service.sh" >/dev/null 2>&1
+sh "$ROOT/ace6_kernel_center/service.sh" >/dev/null 2>&1
+assert_eq "$(state_get ORIG_TCP_CC)" cubic "service keeps original cc across duplicate runs"
+assert_eq "$(state_get ORIG_QDISC)" fq_codel "service keeps original qdisc across duplicate runs"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 1 "service applies weaknet"
+assert_eq "$(grep '^tcp_mtu_probing=' "$ACE6_WEAKNET_PREV" | cut -d= -f2)" 0 "service keeps weaknet original"
+# restore failure reports and keeps state/config; then repair and restore
+rm -f "$T/proc/sys/net/core/default_qdisc"; mkdir "$T/proc/sys/net/core/default_qdisc"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORE_FAILED' && ok || bad "restore failure not reported"
+[ -f "$ACE6_STATE" ] && ok || bad "restore failure dropped state"
+rmdir "$T/proc/sys/net/core/default_qdisc"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORED=yes' && ok || bad "restore retry failed"
+[ ! -f "$ACE6_STATE" ] && [ ! -f "$ACE6_CONF" ] && ok || bad "restore retry did not clean state/config"
+
+# stale transaction journal recovery (process interrupted mid-change)
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+printf 'OLD_CC=cubic\nOLD_QDISC=fq_codel\n' > "$ACE6_STATE.tx"
+printf 'bbr3\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq\n' > "$T/proc/sys/net/core/default_qdisc"
+out=$(run bbr on bbr3); echo "$out" | grep -q 'TX_RECOVERED=yes' && ok || bad "stale tx recovery missing"
+[ ! -f "$ACE6_STATE.tx" ] && ok || bad "tx journal not cleared"
+# full read-only weaknet matrix: each present key as directory
+for k in tcp_mtu_probing tcp_syn_retries tcp_retries2 tcp_fastopen tcp_slow_start_after_idle tcp_plb_enabled tcp_plb_idle_retransmit_rounds tcp_plb_retransmit_threshold; do
+    f="$T/proc/sys/net/ipv4/$k"; v=$(cat "$f" 2>/dev/null); rm -f "$f"; mkdir "$f"
+    out=$(run weaknet on); echo "$out" | grep -q 'WEAKNET_PARTIAL_FAILED' && ok || bad "read-only weaknet $k not detected"
+    rmdir "$f"; printf '%s\n' "${v:-0}" > "$f"
+done
+# read-only ip_forward: NAT must fail and leave no table
+rm -f "$T/proc/sys/net/ipv4/ip_forward"; mkdir "$T/proc/sys/net/ipv4/ip_forward"
+rm -f "$T/tables/inet.ace6_nat"
+out=$(run nft_nat on); echo "$out" | grep -q 'NFT_NAT_IPFWD_FAILED' && ok || bad "read-only ip_forward not detected"
+[ ! -f "$T/tables/inet.ace6_nat" ] && ok || bad "nat table created despite ipfwd failure"
+rmdir "$T/proc/sys/net/ipv4/ip_forward"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+# nft tool missing: NAT/forward refuse without fallback
+oldnft=$ACE6_NFT; export ACE6_NFT="$T/no-nft"
+out=$(run nft_nat on); echo "$out" | grep -q 'NFT_NAT_NFT_MISSING' && ok || bad "missing nft not detected"
+export ACE6_NFT="$oldnft"
+
+# real SIGKILL during bbr on (test pause hook before config commit)
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_STATE.tx"
+ACE6_TEST_PAUSE=4 sh "$CTRL" bbr on bbr3 >/dev/null 2>&1 &
+kpid=$!
+n=0; while [ "$n" -lt 30 ]; do [ "$(cat "$T/proc/sys/net/core/default_qdisc" 2>/dev/null)" = fq ] && break; n=$((n+1)); sleep 0.1; done
+kill -9 "$kpid" 2>/dev/null; wait "$kpid" 2>/dev/null
+[ -f "$ACE6_STATE.tx" ] && ok || bad "SIGKILL left no tx journal"
+out=$(run bbr off); echo "$out" | grep -q 'TX_RECOVERED=yes' && ok || bad "post-SIGKILL tx recovery missing: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" cubic "post-SIGKILL restored cc"
+assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq_codel "post-SIGKILL restored qdisc"
+# restore failure matrix: cc, weaknet, nft delete, ip_forward
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_STATE.tx" "$ACE6_WEAKNET_PREV" "$ACE6_IPFWD_OWNERS"
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+run bbr on bbr3 >/dev/null; run weaknet on >/dev/null; run nft_nat on >/dev/null
+# fail cc restore
+rm -f "$T/proc/sys/net/ipv4/tcp_congestion_control"; mkdir "$T/proc/sys/net/ipv4/tcp_congestion_control"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORE_FAILED' && ok || bad "restore cc failure not reported"; [ -f "$ACE6_STATE" ] && ok || bad "restore cc failure dropped state"
+rmdir "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"
+# fail weaknet restore: arm weaknet then make one original restore target a dir
+rm -f "$T/proc/sys/net/ipv4/tcp_mtu_probing"; printf '0\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"
+rm -f "$ACE6_WEAKNET_PREV"; run weaknet on >/dev/null
+rm -f "$T/proc/sys/net/ipv4/tcp_mtu_probing"; mkdir "$T/proc/sys/net/ipv4/tcp_mtu_probing"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORE_FAILED' && ok || bad "restore weaknet failure not reported"; echo "$out" | grep -q 'weaknet' && ok || bad "restore weaknet failure not named"
+rmdir "$T/proc/sys/net/ipv4/tcp_mtu_probing"; printf '0\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"
+# fail ip_forward restore: arm NAT owner, then dir
+rm -f "$T/proc/sys/net/ipv4/ip_forward"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+rm -f "$T/tables/inet.ace6_nat" "$ACE6_IPFWD_OWNERS"; run nft_nat on >/dev/null
+rm -f "$T/proc/sys/net/ipv4/ip_forward"; mkdir "$T/proc/sys/net/ipv4/ip_forward"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORE_FAILED' && ok || bad "restore ipfwd failure not reported"; echo "$out" | grep -q 'ipfwd' && ok || bad "restore ipfwd failure not named"
+rmdir "$T/proc/sys/net/ipv4/ip_forward"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+# fail nft delete via mock flag: arm NAT table first
+rm -f "$T/tables/inet.ace6_nat" "$ACE6_IPFWD_OWNERS"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"; run nft_nat on >/dev/null
+export NFT_DELETE_FAIL=1
+out=$(run restore-all); unset NFT_DELETE_FAIL; echo "$out" | grep -q 'RESTORE_FAILED' && ok || bad "restore nft failure not reported"; echo "$out" | grep -q 'nft_nat' && ok || bad "restore nft failure not named"
+# cleanup remaining and final success restore
+out=$(run restore-all); echo "$out" | grep -q 'RESTORED=yes' && ok || bad "restore final success"
+
+# SIGKILL during cake on restores original qdisc
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_STATE.tx"
+ACE6_TEST_PAUSE=4 sh "$CTRL" cake on >/dev/null 2>&1 &
+cpid=$!
+n=0; while [ "$n" -lt 30 ]; do [ "$(cat "$T/proc/sys/net/core/default_qdisc" 2>/dev/null)" = cake ] && break; n=$((n+1)); sleep 0.1; done
+kill -9 "$cpid" 2>/dev/null; wait "$cpid" 2>/dev/null
+[ -f "$ACE6_STATE.tx" ] && ok || bad "cake SIGKILL journal missing"
+out=$(run cake off); echo "$out" | grep -q 'TX_RECOVERED=yes' && ok || bad "cake SIGKILL recovery missing"
+assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq_codel "cake SIGKILL restored qdisc"
+# interrupted restore-all leaves state; retry succeeds
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+run bbr on bbr3 >/dev/null 2>&1
+ACE6_TEST_PAUSE=4 sh "$CTRL" restore-all >/dev/null 2>&1 &
+rpid=$!; sleep 0.6; kill -9 "$rpid" 2>/dev/null; wait "$rpid" 2>/dev/null
+[ -f "$ACE6_STATE" ] && ok || bad "interrupted restore dropped state"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORED=yes' && ok || bad "restore retry after kill failed"
+
+# combined restore failure matrix (cc+qdisc+weaknet+ipfwd+nft at once)
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_STATE.tx" "$ACE6_WEAKNET_PREV" "$ACE6_IPFWD_OWNERS" "$T/tables/inet.ace6_nat"
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"; printf '0\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"
+run bbr on bbr3 >/dev/null; run weaknet on >/dev/null; run nft_nat on >/dev/null
+rm -f "$T/proc/sys/net/ipv4/tcp_congestion_control"; mkdir "$T/proc/sys/net/ipv4/tcp_congestion_control"
+rm -f "$T/proc/sys/net/core/default_qdisc"; mkdir "$T/proc/sys/net/core/default_qdisc"
+rm -f "$T/proc/sys/net/ipv4/tcp_mtu_probing"; mkdir "$T/proc/sys/net/ipv4/tcp_mtu_probing"
+rm -f "$T/proc/sys/net/ipv4/ip_forward"; mkdir "$T/proc/sys/net/ipv4/ip_forward"
+export NFT_DELETE_FAIL=1
+out=$(run restore-all); unset NFT_DELETE_FAIL
+for x in cc qdisc weaknet ipfwd nft_nat; do echo "$out" | grep -q "$x" && ok || bad "combined restore missing $x"; done
+rmdir "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"
+rmdir "$T/proc/sys/net/core/default_qdisc"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
+rmdir "$T/proc/sys/net/ipv4/tcp_mtu_probing"; printf '0\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"
+rmdir "$T/proc/sys/net/ipv4/ip_forward"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORED=yes' && ok || bad "combined restore retry failed"
+# diagnose read-only
+out=$(run diagnose); echo "$out" | grep -q 'DIAG_END=yes' && ok || bad "diagnose"
+echo "control host simulation: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

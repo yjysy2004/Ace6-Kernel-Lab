@@ -1,6 +1,7 @@
 # Ace6 内核功能中心（R2 / uwuAOSP 通用版）
 
-> v2.6.0：同步 P0 内核功能（NFSv4/ACL、nft XFRM/DUP/FIB/NETDEV/ARP、tc flower/actions/PIE/ETS）；`mount-share.sh nfs4`、`ACL=1`、`control.sh nft_template|tc_template|tools`。P1 三 NFT、风驰/HMBIRD、ABI 排除项和充电驱动未改动。
+> v2.6.1：重写 BBR/CAKE 共享 default_qdisc 管理（保存原始 CC/qdisc、统一期望状态、写后回读、失败回滚、只按记录恢复）；weaknet 改为逐参数事务（缺失/失败/回读失败回滚，状态可 partial）；NAT/端口转发改为临时规则批处理 + 旧表恢复，IP 转发按 owner 共享并恢复；service/uninstall 只恢复模块拥有的设置。`control.sh diagnose`/`restore-all`/`ipfwd` 为只读诊断/恢复接口；旧输出行保留兼容。
+> v2.6.1 已把现有卡片归入五页导航（总览/性能/网络/监控/内核能力）与每项独立进度/单项恢复按钮，总览加只读诊断入口；旧控件 ID 与操作保留。仍未做真机验证与完整故障注入矩阵；详见 `RELEASE-NOTES-kernel-center-v2.6.1.md`。
 
 一加 Ace 6（PLQ110 / ossi / SM8750）的 **KernelSU / FinaSU 通用模块**，不是内核补丁，也不是另一套 Root。同一个 ZIP 面向 R2 6.6.118 与 uwuAOSP 6.6.142（原厂或我方 FinaSU 内核）；它不会修改 `boot`、`system` 或内核镜像，只读取状态并用固定命令切换运行时选项。
 
@@ -51,7 +52,7 @@ v2.2.2：文档/WebUI 提示同步“内核与模块单包”；自带 veth-brid
 
 v2.2.1：新增 veth+bridge 容器网络现成脚本（IPVLAN L3S 替代）；nftables 常用表达式说明更新；模块自带 nft 1.0.9 用户态（bin/nft + lib/ musl 库）；
 
-v2.2.0：新增 CAKE 默认队列开关；（历史）KSM/ZSWAP/MPTCP 开关随后在 v2.2.4 移除；nftables 与 IPVLAN（L2/L3）通过 ABI 布局保护编入；FANOTIFY/CGROUP_PIDS 未编入；功能说明扩充到 57 项；不再单独发模块包（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
+v2.2.0：新增 CAKE 默认队列开关；（历史）KSM/ZSWAP/MPTCP 开关随后在 v2.2.4 移除；nftables 与 IPVLAN（L2/L3）通过 ABI 布局保护编入；FANOTIFY/CGROUP_PIDS 未编入；功能说明扩充到 94 项；不再单独发模块包（读 `/sys/kernel/mm/ksm/run`、`/sys/module/zswap/parameters/enabled`、`/proc/sys/net/mptcp/enabled`），确认后写入、回读、保存并开机恢复；当前状态与功能列表同步显示；`features` 增加 roadmap 新增配置项。
 
 v2.1.4：功能列表徽标按已读取的 config 动态计算（已编入/未编入/模块化/部分编入，未读到配置时沿用内置说明）；抽出 `beginAction()` 复用 BBR/NTSYNC/DAMON 的禁用与占用流程；`snapshot` 的已加载模块列表改为计数 + 前 80 项；`mounts` 过滤 PID 1 与系统挂载点。
 
@@ -145,6 +146,7 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 - **nft 受控模板**：容器 NAT（`inet ace6_nat`，br-ace6/192.168.66.0/24；不要与 veth-bridge.sh 的 iptables nat on 同时用）；端口转发 DNAT（`inet ace6_fwd`，单条 IPv4 规则，可清除）；P0 模板 `nft_template ingress|arp|fib` 只打印，不自动应用；不触碰 Android netd 表。
 - **binfmt_misc 注册**：WebUI 选 QEMU x86_64/Box64 并填解释器绝对路径（如 Termux），写 `ace6-qemu-x86_64`/`ace6-box64`；固定 x86_64 ELF 魔数；重启由 service.sh 恢复；错误路径会阻止 x86_64 ELF 运行，重启可清除。
 - **网络诊断**：WebUI 展开「网络诊断」看 tc 队列、路由、ss、nft 表/规则、弱网参数、设备节点、binfmt_misc 与可挂载文件系统（只读）；`tools` 查看 nbd-client/usbip/mount.nfs4/setfacl/tc/nft 是否存在；`tc_template` 只读查看 flower 示例。
+- **可靠性（v2.6.1）**：`STATE` 记录 `ORIG_TCP_CC`/`ORIG_QDISC`/`ORIG_IP_FORWARD`；`control.sh bbr|cake` 共享期望队列（CAKE 优先，其次 BBR 的 fq，关闭时回原始值），写入失败回滚；`weaknet` 单参数备份/回读/回滚；`nft_nat`/`nft_forward` 通过 `nft -f` 批量替换并在失败时恢复旧表；`restore-all` 供卸载恢复；`diagnose` 只读输出 CHECK|RESULT|VALUE|EXPECTED|EVIDENCE|FIX。
 - **挂载助手**：`scripts/mount-share.sh`（SMB/NFS/NFSv4/ISO/Btrfs/XFS/ext4/exfat/ntfs3；`nfs4` 支持 4.1/4.2，`fs` 支持 `ACL=1`；手动 CLI，需 root，SELinux 可能拒绝，失败看 dmesg）。KSM/ZSWAP/MPTCP 未编入且不提供开关，只在说明中标注原因。
 - **状态读取**：`/sys/kernel/security/lsm` 不可读时用 `CONFIG_LSM` 作为默认列表并明确标注“活动列表未读取”；MGLRU 显示“已启用/未启用”；DAMON/NTSYNC/KVM/Landlock 的 guide 徽标按实际 config 更新。
 - **编入但无模块开关**（由 mount / ip / nft / tc / usbip / 插入设备使用）：NFS、CIFS/SMB、Btrfs、XFS、ISO9660、UDF、NBD、io.latency、MACVLAN、IPVLAN（仅 L2/L3）、VXLAN、vhost-net、virtio-net、USB/IP、USB 串口（FTDI/CH341/CP210X/PL2303）、USB ACM、nftables 核心 + inet/ipv4/ipv6、Landlock。

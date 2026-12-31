@@ -79,7 +79,9 @@ cmd_nat() {
     need iptables
     case "$mode" in
         on)
-            sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
+            if ! sh "$(dirname "$0")/control.sh" ipfwd acquire veth >/dev/null 2>&1; then
+                sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
+            fi
             $IPT -t nat -C POSTROUTING -s "$net" ! -o "$br" -j MASQUERADE 2>/dev/null || $IPT -t nat -A POSTROUTING -s "$net" ! -o "$br" -j MASQUERADE || die "添加 NAT 规则失败"
             $IPT -C FORWARD -i "$br" -j ACCEPT 2>/dev/null || $IPT -A FORWARD -i "$br" -j ACCEPT || die "添加 FORWARD 规则失败"
             $IPT -C FORWARD -o "$br" -j ACCEPT 2>/dev/null || $IPT -A FORWARD -o "$br" -j ACCEPT || die "添加 FORWARD 规则失败"
@@ -90,7 +92,8 @@ cmd_nat() {
             $IPT -t nat -D POSTROUTING -s "$net" ! -o "$br" -j MASQUERADE 2>/dev/null || true
             $IPT -D FORWARD -i "$br" -j ACCEPT 2>/dev/null || true
             $IPT -D FORWARD -o "$br" -j ACCEPT 2>/dev/null || true
-            echo "[OK] 已移除 veth+bridge 的 NAT/FORWARD 规则（ip_forward 保持原值）"
+            sh "$(dirname "$0")/control.sh" ipfwd release veth >/dev/null 2>&1 || true
+            echo "[OK] 已移除 veth+bridge 的 NAT/FORWARD 规则（ip_forward 按记录恢复/保留其他依赖）"
             ;;
         *) die "用法: veth-bridge.sh nat on|off [网段] [网桥名]" ;;
     esac

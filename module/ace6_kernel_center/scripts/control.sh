@@ -1,23 +1,85 @@
 #!/system/bin/sh
 # Fixed-action control helper for the Ace6 Kernel Center WebUI.
-CONF=/data/adb/ace6_kernel_center.conf
-MARK=/data/adb/ace6_kernel_center.ntsync
-WEAKNET_PREV=/data/adb/ace6_kernel_center.weaknet.prev
+D=${ACE6_DATA:-/data/adb}
+P=${ACE6_PROC:-/proc}
+S=${ACE6_SYS:-/sys}
+CONF=${ACE6_CONF:-$D/ace6_kernel_center.conf}
+STATE=${ACE6_STATE:-$D/ace6_kernel_center.state}
+MARK=${ACE6_MARK:-$D/ace6_kernel_center.ntsync}
+WEAKNET_PREV=${ACE6_WEAKNET_PREV:-$D/ace6_kernel_center.weaknet.prev}
+IPFWD_OWNERS=${ACE6_IPFWD_OWNERS:-$D/ace6_kernel_center.ipfwd}
 MODDIR=${0%/*}/..
-NFT="$MODDIR/bin/nft"
+NFT=${ACE6_NFT:-$MODDIR/bin/nft}
 
 get_conf() {
     [ -f "$CONF" ] || return 0
     sed -n "s/^$1=//p" "$CONF" 2>/dev/null | tail -n 1
 }
-
-set_conf() {
-    key=$1
-    value=$2
-    if [ -f "$CONF" ] && grep -q "^$key=" "$CONF" 2>/dev/null; then
-        sed -i "s/^$key=.*/$key=$value/" "$CONF"
-    else
-        printf '%s=%s\n' "$key" "$value" >> "$CONF"
+state_get() {
+    [ -f "$STATE" ] || return 0
+    sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -n 1
+}
+_atomic_set() {
+    file=$1; key=$2; val=$3
+    dir=${file%/*}; [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || return 1
+    tmp=$file.tmp.$$
+    if [ -f "$file" ]; then grep -v "^$key=" "$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }; fi
+    printf '%s=%s\n' "$key" "$val" >> "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    mv -f "$tmp" "$file" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    chmod 0644 "$file" 2>/dev/null || true
+    return 0
+}
+set_conf() { _atomic_set "$CONF" "$1" "$2"; }
+state_set() { _atomic_set "$STATE" "$1" "$2"; }
+TX="$STATE.tx"
+tx_recover() {
+    [ -f "$TX" ] || return 0
+    o_cc=$(sed -n 's/^OLD_CC=//p' "$TX" 2>/dev/null | tail -1)
+    o_q=$(sed -n 's/^OLD_QDISC=//p' "$TX" 2>/dev/null | tail -1)
+    [ -n "$o_cc" ] && [ "$o_cc" != UNKNOWN ] && write_verify "$P/sys/net/ipv4/tcp_congestion_control" "$o_cc" >/dev/null 2>&1 || true
+    [ -n "$o_q" ] && [ "$o_q" != UNKNOWN ] && write_verify "$P/sys/net/core/default_qdisc" "$o_q" >/dev/null 2>&1 || true
+    rm -f "$TX" 2>/dev/null || true
+    echo 'TX_RECOVERED=yes'
+}
+tx_begin() {
+    o_cc=$(read_cc); o_q=$(read_qdisc)
+    [ -n "$o_cc" ] || o_cc=UNKNOWN; [ -n "$o_q" ] || o_q=UNKNOWN
+    { printf 'OLD_CC=%s\nOLD_QDISC=%s\n' "$o_cc" "$o_q"; } > "$TX" 2>/dev/null || true
+}
+tx_commit() { rm -f "$TX" 2>/dev/null || true; }
+# unified result protocol; old functional lines kept for backward compatibility
+emit_result() {
+    printf 'STATUS=%s\nSUPPORTED=%s\nENABLED=%s\nVERIFIED=%s\nEFFECTIVE=%s\nERROR_CODE=%s\nMESSAGE=%s\n' \
+        "${1:-failed}" "${2:-unknown}" "${3:-no}" "${4:-no}" "${5:-unknown}" "${6:-none}" "${7:-}"
+}
+read_cc() { cat "$P/sys/net/ipv4/tcp_congestion_control" 2>/dev/null | tr -d ' \r\n'; }
+read_qdisc() { cat "$P/sys/net/core/default_qdisc" 2>/dev/null | tr -d ' \r\n'; }
+orig_ensure() {
+    if [ "$(state_get ORIG_SAVED)" != "1" ]; then
+        cc=$(read_cc); qd=$(read_qdisc)
+        [ -n "$cc" ] || cc=UNKNOWN
+        [ -n "$qd" ] || qd=UNKNOWN
+        state_set ORIG_TCP_CC "$cc" || return 1
+        state_set ORIG_QDISC "$qd" || return 1
+        state_set ORIG_SAVED 1 || return 1
+    fi
+    return 0
+}
+# write value and read back; rollback to before on failure
+write_verify() {
+    file=$1; want=$2; before=$(cat "$file" 2>/dev/null | tr -d ' \r\n')
+    printf '%s\n' "$want" > "$file" 2>/dev/null || return 1
+    got=$(cat "$file" 2>/dev/null | tr -d ' \r\n')
+    if [ "$got" != "$want" ]; then
+        [ -n "$before" ] && printf '%s\n' "$before" > "$file" 2>/dev/null
+        return 1
+    fi
+    return 0
+}
+desired_qdisc() {
+    if [ "$(get_conf CAKE)" = "on" ]; then echo cake
+    elif [ "$(get_conf BBR)" = "on" ]; then echo fq
+    else state_get ORIG_QDISC | sed 's/^UNKNOWN$//'
     fi
 }
 
@@ -35,17 +97,21 @@ feature_bool() {
     label=$1
     file=$2
     value=$3
-    case "$value" in
-        on|off) ;;
-        *) echo "INVALID_${label}_VALUE"; return 2 ;;
-    esac
-    [ -w "$file" ] || { echo "${label}_UNAVAILABLE"; return 1; }
+    case "$value" in on|off) ;; *) emit_result failed yes no no unknown "INVALID_${label}_VALUE" "参数非法"; echo "INVALID_${label}_VALUE"; return 2 ;; esac
+    [ -w "$file" ] || { emit_result failed no no no unknown "${label}_UNAVAILABLE" "接口不存在或只读"; echo "${label}_UNAVAILABLE"; return 1; }
     if [ "$value" = "on" ]; then want=Y; else want=N; fi
-    printf '%s\n' "$want" > "$file" 2>/dev/null || { echo "${label}_FAILED"; return 1; }
+    before=$(cat "$file" 2>/dev/null | tr -d ' \r\n')
+    printf '%s\n' "$want" > "$file" 2>/dev/null || { emit_result failed yes no no unknown "${label}_WRITE_FAILED" "写入失败"; echo "${label}_FAILED"; return 1; }
     got=$(feature_now "$file")
-    [ "$got" = "$value" ] || { echo "${label}_FAILED"; return 1; }
-    set_conf "$label" "$value"
-    echo "$label=$value"
+    if [ "$got" != "$value" ]; then
+        [ -n "$before" ] && printf '%s\n' "$before" > "$file" 2>/dev/null || true
+        emit_result failed yes no no unknown "${label}_VERIFY_FAILED" "回读不一致，已尝试回滚"; echo "${label}_FAILED"; return 1
+    fi
+    if ! set_conf "$label" "$value"; then
+        [ -n "$before" ] && printf '%s\n' "$before" > "$file" 2>/dev/null || true
+        emit_result failed yes no no unknown "${label}_CONFIG_FAILED" "配置写入失败，已回滚系统接口"; echo "${label}_FAILED"; return 1
+    fi
+    echo "$label=$value"; emit_result success yes yes yes unknown none "$label 设置并回读成功"
 }
 
 damon_reclaim() {
@@ -57,23 +123,23 @@ damon_lru_sort() {
 }
 
 metrics() {
-    awk '{print "UPTIME_SEC=" int($1)}' /proc/uptime 2>/dev/null
-    awk '/^(MemAvailable|SwapTotal|SwapFree):/ {print toupper(substr($1,1,length($1)-1)) "=" int($2/1024)}' /proc/meminfo 2>/dev/null
-    awk '$1=="some" {print "PRESSURE=" $2 " " $3 " " $4}' /proc/pressure/memory 2>/dev/null
-    awk '$1=="oom_kill" {print "OOM_KILLS=" $2}' /proc/vmstat 2>/dev/null
-    awk '/^cpu / {print "CPU_TICKS=" $2+$3+$4+$5+$6+$7+$8+$9; print "IDLE_TICKS=" $5+$6; exit}' /proc/stat 2>/dev/null
+    awk '{print "UPTIME_SEC=" int($1)}' $P/uptime 2>/dev/null
+    awk '/^(MemAvailable|SwapTotal|SwapFree):/ {print toupper(substr($1,1,length($1)-1)) "=" int($2/1024)}' $P/meminfo 2>/dev/null
+    awk '$1=="some" {print "PRESSURE=" $2 " " $3 " " $4}' $P/pressure/memory 2>/dev/null
+    awk '$1=="oom_kill" {print "OOM_KILLS=" $2}' $P/vmstat 2>/dev/null
+    awk '/^cpu / {print "CPU_TICKS=" $2+$3+$4+$5+$6+$7+$8+$9; print "IDLE_TICKS=" $5+$6; exit}' $P/stat 2>/dev/null
     printf 'SAMPLE_END=yes\n'
 }
 
 snapshot() {
     metrics
-    printf 'ACTIVE_LSM=%s\n' "$(cat /sys/kernel/security/lsm 2>/dev/null)"
-    printf 'BTF_BYTES=%s\n' "$(stat -c %s /sys/kernel/btf/vmlinux 2>/dev/null)"
-    printf 'FILESYSTEMS=%s\n' "$(awk '{printf "%s ", $NF}' /proc/filesystems 2>/dev/null)"
-    printf 'LOADED_COUNT=%s\n' "$(awk 'END {print NR}' /proc/modules 2>/dev/null)"
-    printf 'LOADED=%s\n' "$(awk 'NR <= 80 {printf "%s ", $1}' /proc/modules 2>/dev/null)"
-    printf 'TCP_AVAILABLE=%s\n' "$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
-    if [ -r /proc/config.gz ] && zcat /proc/config.gz 2>/dev/null; then
+    printf 'ACTIVE_LSM=%s\n' "$(cat $S/kernel/security/lsm 2>/dev/null)"
+    printf 'BTF_BYTES=%s\n' "$(stat -c %s $S/kernel/btf/vmlinux 2>/dev/null)"
+    printf 'FILESYSTEMS=%s\n' "$(awk '{printf "%s ", $NF}' $P/filesystems 2>/dev/null)"
+    printf 'LOADED_COUNT=%s\n' "$(awk 'END {print NR}' $P/modules 2>/dev/null)"
+    printf 'LOADED=%s\n' "$(awk 'NR <= 80 {printf "%s ", $1}' $P/modules 2>/dev/null)"
+    printf 'TCP_AVAILABLE=%s\n' "$(cat $P$S/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+    if [ -r $P/config.gz ] && zcat $P/config.gz 2>/dev/null; then
         printf '\nIKCFG_DONE=yes\n'
     fi
     printf 'SNAPSHOT_END=yes\n'
@@ -306,25 +372,32 @@ pid_report() {
 }
 
 status() {
-    printf 'KERNEL_RELEASE=%s\n' "$(cat /proc/sys/kernel/osrelease 2>/dev/null)"
-    printf 'KERNEL_LINE=%s\n' "$(cat /proc/version 2>/dev/null)"
-    printf 'TCP_CONGESTION=%s\n' "$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)"
-    printf 'TCP_AVAILABLE=%s\n' "$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
-    printf 'DEFAULT_QDISC=%s\n' "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null)"
-    printf 'ZRAM_COMP=%s\n' "$(cat /sys/block/zram0/comp_algorithm 2>/dev/null | sed 's/.*\[\([^]]*\)\].*/\1/')"
-    printf 'MGLRU=%s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null)"
-    printf 'DAMON_RECLAIM_NOW=%s\n' "$(feature_now /sys/module/damon_reclaim/parameters/enabled)"
-    printf 'DAMON_LRU_SORT_NOW=%s\n' "$(feature_now /sys/module/damon_lru_sort/parameters/enabled)"
-    [ -r /proc/modules ] && printf 'WIFI_DRIVER=%s\n' "$(grep -q '^qca_cld3_kiwi_v2 ' /proc/modules 2>/dev/null && echo yes || echo no)"
-    printf 'DROIDSPACES_MODULE=%s\n' "$([ -d /data/adb/modules/droidspaces ] && echo yes || echo no)"
-    printf 'NTSYNC_DRIVER=%s\n' "$(awk '$2 == "ntsync" {found=1} END {print found ? "yes" : "no"}' /proc/misc 2>/dev/null)"
+    printf 'KERNEL_RELEASE=%s\n' "$(cat $P$S/kernel/osrelease 2>/dev/null)"
+    printf 'KERNEL_LINE=%s\n' "$(cat $P/version 2>/dev/null)"
+    printf 'TCP_CONGESTION=%s\n' "$(cat $P$S/net/ipv4/tcp_congestion_control 2>/dev/null)"
+    printf 'TCP_AVAILABLE=%s\n' "$(cat $P$S/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+    printf 'DEFAULT_QDISC=%s\n' "$(cat $P$S/net/core/default_qdisc 2>/dev/null)"
+    printf 'ZRAM_COMP=%s\n' "$(cat $S/block/zram0/comp_algorithm 2>/dev/null | sed 's/.*\[\([^]]*\)\].*/\1/')"
+    printf 'MGLRU=%s\n' "$(cat $S/kernel/mm/lru_gen/enabled 2>/dev/null)"
+    printf 'DAMON_RECLAIM_NOW=%s\n' "$(feature_now $S/module/damon_reclaim/parameters/enabled)"
+    printf 'DAMON_LRU_SORT_NOW=%s\n' "$(feature_now $S/module/damon_lru_sort/parameters/enabled)"
+    [ -r $P/modules ] && printf 'WIFI_DRIVER=%s\n' "$(grep -q '^qca_cld3_kiwi_v2 ' $P/modules 2>/dev/null && echo yes || echo no)"
+    printf 'DROIDSPACES_MODULE=%s\n' "$([ -d $D/modules/droidspaces ] && echo yes || echo no)"
+    printf 'NTSYNC_DRIVER=%s\n' "$(awk '$2 == "ntsync" {found=1} END {print found ? "yes" : "no"}' $P/misc 2>/dev/null)"
     printf 'NTSYNC_NODE=%s\n' "$([ -c /dev/ntsync ] && echo yes || echo no)"
     printf 'DAMON_RECLAIM_SETTING=%s\n' "$(get_conf DAMON_RECLAIM)"
     printf 'DAMON_LRU_SORT_SETTING=%s\n' "$(get_conf DAMON_LRU_SORT)"
     printf 'BBR_SETTING=%s\n' "$(get_conf BBR)"
+    printf 'ORIG_SAVED=%s\n' "$(state_get ORIG_SAVED)"
+    printf 'ORIG_TCP_CC=%s\n' "$(state_get ORIG_TCP_CC)"
+    printf 'ORIG_QDISC=%s\n' "$(state_get ORIG_QDISC)"
+    printf 'ORIG_IP_FORWARD=%s\n' "$(state_get ORIG_IP_FORWARD)"
+    printf 'BBR_SUPPORTED=%s\n' "$(case " $(cat "$P$S/net/ipv4/tcp_available_congestion_control" 2>/dev/null) " in *' bbr '*|*' bbr3 '*) echo yes ;; *) echo no ;; esac)"
+    printf 'BBR_VERIFIED=%s\n' "$(case "$(read_cc)" in bbr|bbr3) echo yes ;; *) echo no ;; esac)"
+    printf 'BBR_EFFECTIVE=unknown\nCAKE_EFFECTIVE=unknown\n'
     printf 'BBR_VERSION=%s\n' "$(get_conf BBR_VERSION)"
     printf 'NTSYNC_SETTING=%s\n' "$(get_conf NTSYNC)"
-    case "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null | tr -d ' \r\n')" in
+    case "$(cat $P$S/net/core/default_qdisc 2>/dev/null | tr -d ' \r\n')" in
         cake) printf 'CAKE_NOW=on\n' ;;
         '') printf 'CAKE_NOW=missing\n' ;;
         *) printf 'CAKE_NOW=off\n' ;;
@@ -346,77 +419,103 @@ status() {
     printf 'BINFMT_NOW=%s\n' "$(binfmt_now)"
     printf 'BINFMT_QEMU_X86_64=%s\n' "$(get_conf BINFMT_QEMU_X86_64)"
     printf 'BINFMT_BOX64=%s\n' "$(get_conf BINFMT_BOX64)"
+    printf 'ORIG_SAVED=%s\n' "$(state_get ORIG_SAVED)"
+    printf 'ORIG_TCP_CC=%s\n' "$(state_get ORIG_TCP_CC)"
+    printf 'ORIG_QDISC=%s\n' "$(state_get ORIG_QDISC)"
+    printf 'ORIG_IP_FORWARD=%s\n' "$(state_get ORIG_IP_FORWARD)"
+    printf 'IP_FORWARD=%s\n' "$(ipfwd_now)"
+    printf 'BBR_SUPPORTED=%s\n' "$(case " $(cat "$P/sys/net/ipv4/tcp_available_congestion_control" 2>/dev/null) " in *' bbr '*|*' bbr3 '*) echo yes ;; *) echo no ;; esac)"
+    printf 'BBR_VERIFIED=%s\n' "$(case "$(read_cc)" in bbr|bbr3) echo yes ;; *) echo no ;; esac)"
+    printf 'BBR_EFFECTIVE=unknown\nCAKE_EFFECTIVE=unknown\nDAMON_RECLAIM_VERIFIED=%s\nDAMON_LRU_SORT_VERIFIED=%s\n' "$(feature_now "$S/module/damon_reclaim/parameters/enabled")" "$(feature_now "$S/module/damon_lru_sort/parameters/enabled")"
     printf 'STATUS_END=yes\n'
 }
 
 bbr() {
-    avail="$(cat /proc/sys/net/ipv4/tcp_available_congestion_control 2>/dev/null)"
+    tx_recover || true
+    avail="$(cat "$P/sys/net/ipv4/tcp_available_congestion_control" 2>/dev/null)"
     case "$1" in
         on)
-            want="${2:-$(get_conf BBR_VERSION)}"
-            [ -n "$want" ] || want=auto
+            want="${2:-$(get_conf BBR_VERSION)}"; [ -n "$want" ] || want=auto
             case "$want" in
                 v3|bbr3) target=bbr3 ;;
-                v1|bbr)  target=bbr ;;
-                auto)
-                    case " $avail " in
-                        *" bbr3 "*) target=bbr3 ;;
-                        *" bbr "*)  target=bbr ;;
-                        *) echo 'BBR_UNAVAILABLE'; exit 1 ;;
-                    esac
-                    ;;
-                *) echo 'INVALID_BBR_VERSION'; exit 2 ;;
+                v1|bbr) target=bbr ;;
+                auto) case " $avail " in *" bbr3 "*) target=bbr3 ;; *" bbr "*) target=bbr ;; *) emit_result failed no no no unknown BBR_UNAVAILABLE "内核未提供 bbr/bbr3"; echo 'BBR_UNAVAILABLE'; exit 1 ;; esac ;;
+                *) emit_result failed no no no unknown INVALID_BBR_VERSION "版本参数非法"; echo 'INVALID_BBR_VERSION'; exit 2 ;;
             esac
-            case " $avail " in
-                *" $target "*) ;;
-                *) echo "${target}_UNAVAILABLE"; exit 1 ;;
-            esac
-            echo "$target" > /proc/sys/net/ipv4/tcp_congestion_control || {
-                echo 'BBR_FAILED'; exit 1; }
-            # BBR and CAKE are independent: only set fq when CAKE is not active.
-            if [ "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null | tr -d ' \r\n')" != "cake" ]; then
-                echo fq > /proc/sys/net/core/default_qdisc || {
-                    echo 'FQ_FAILED'; exit 1; }
+            case " $avail " in *" $target "*) ;; *) emit_result failed no no no unknown BBR_UNAVAILABLE "$target 不可用"; echo "${target}_UNAVAILABLE"; exit 1 ;; esac
+            orig_ensure || { emit_result failed yes no no unknown STATE_WRITE_FAILED "无法保存原始状态"; exit 1; }
+            tx_begin; trap 'tx_recover; exit 130' INT TERM HUP
+            old_cc=$(read_cc); old_q=$(read_qdisc)
+            write_verify "$P/sys/net/ipv4/tcp_congestion_control" "$target" || { emit_result failed yes no no unknown WRITE_FAILED "拥塞控制写入/回读失败"; echo 'BBR_FAILED'; exit 1; }
+            if [ "$(get_conf CAKE)" != "on" ]; then
+                if ! write_verify "$P/sys/net/core/default_qdisc" fq; then
+                    [ -n "$old_cc" ] && printf '%s\n' "$old_cc" > "$P/sys/net/ipv4/tcp_congestion_control" 2>/dev/null
+                    emit_result failed yes no no unknown QDISC_WRITE_FAILED "fq 写入/回读失败，已回滚"; echo 'FQ_FAILED'; exit 1
+                fi
             fi
-            set_conf BBR on
-            set_conf BBR_VERSION "$target"
-            echo 'BBR=on'
+            if [ -n "${ACE6_TEST_PAUSE:-}" ]; then sleep "$ACE6_TEST_PAUSE"; fi
+            if ! { set_conf BBR on && set_conf BBR_VERSION "$target"; }; then
+                [ -n "$old_cc" ] && printf '%s\n' "$old_cc" > "$P/sys/net/ipv4/tcp_congestion_control" 2>/dev/null
+                [ -n "$old_q" ] && printf '%s\n' "$old_q" > "$P/sys/net/core/default_qdisc" 2>/dev/null
+                emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败，系统接口已回滚"; echo 'BBR_FAILED'; exit 1
+            fi
+            [ -n "$old_q" ] || old_q=UNKNOWN
+            state_set LAST_BBR "$target" || true
+            tx_commit; trap - INT TERM HUP
+            echo 'BBR=on'; emit_result success yes yes yes unknown none "BBR 已设置并回读；实际延迟改善无法验证"
             ;;
         off)
-            echo cubic > /proc/sys/net/ipv4/tcp_congestion_control || {
-                echo 'CUBIC_FAILED'; exit 1; }
-            # Keep cake if CAKE is active; otherwise restore pfifo_fast.
-            if [ "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null | tr -d ' \r\n')" != "cake" ]; then
-                echo pfifo_fast > /proc/sys/net/core/default_qdisc || {
-                    echo 'QDISC_FAILED'; exit 1; }
+            if [ "$(state_get ORIG_SAVED)" = "1" ]; then
+                o_cc=$(state_get ORIG_TCP_CC); o_q=$(state_get ORIG_QDISC)
+                old_cc=$(read_cc); old_q=$(read_qdisc)
+                [ -n "$o_cc" ] && [ "$o_cc" != UNKNOWN ] && case " $avail " in *" $o_cc "*) write_verify "$P/sys/net/ipv4/tcp_congestion_control" "$o_cc" || { emit_result failed yes no no unknown RESTORE_FAILED "原始拥塞控制恢复失败"; echo 'CUBIC_FAILED'; exit 1; } ;; *) ;; esac
+                if [ "$(get_conf CAKE)" = "on" ]; then
+                    write_verify "$P/sys/net/core/default_qdisc" cake || { emit_result failed yes no no unknown QDISC_RESTORE_FAILED "CAKE 队列保持失败"; exit 1; }
+                elif [ -n "$o_q" ] && [ "$o_q" != UNKNOWN ]; then
+                    if ! write_verify "$P/sys/net/core/default_qdisc" "$o_q"; then
+                        [ -n "$old_cc" ] && printf '%s\n' "$old_cc" > "$P/sys/net/ipv4/tcp_congestion_control" 2>/dev/null
+                        emit_result failed yes no no unknown QDISC_RESTORE_FAILED "原始队列恢复失败，已回滚"; echo 'QDISC_FAILED'; exit 1
+                    fi
+                fi
+            else
+                # never modified by module: do not overwrite unknown original values
+                echo 'BBR=off'; emit_result success yes no yes unknown none "未记录模块原始值，未改写当前参数"; exit 0
             fi
-            set_conf BBR off
-            echo 'BBR=off'
+            set_conf BBR off || { emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; exit 1; }
+            tx_commit; trap - INT TERM HUP
+            echo 'BBR=off'; emit_result success yes no yes unknown none "BBR 已关闭；拥塞控制/队列按原始值恢复并回读"
             ;;
-        *) echo 'INVALID_BBR_VALUE'; exit 2 ;;
+        *) emit_result failed yes no no unknown INVALID_BBR_VALUE "参数非法"; echo 'INVALID_BBR_VALUE'; exit 2 ;;
     esac
 }
 
 cake() {
-    qdisc=/proc/sys/net/core/default_qdisc
-    [ -w "$qdisc" ] || { echo 'CAKE_UNAVAILABLE'; exit 1; }
+    tx_recover || true
+    qdisc="$P/sys/net/core/default_qdisc"
+    [ -w "$qdisc" ] || { emit_result failed no no no unknown CAKE_UNAVAILABLE "default_qdisc 不可写"; echo 'CAKE_UNAVAILABLE'; exit 1; }
     case "$1" in
         on)
-            echo cake > "$qdisc" 2>/dev/null || { echo 'CAKE_FAILED'; exit 1; }
-            got=$(cat "$qdisc" 2>/dev/null | tr -d ' \r\n')
-            [ "$got" = "cake" ] || { echo 'CAKE_FAILED'; exit 1; }
-            set_conf CAKE on
-            echo 'CAKE=on'
+            orig_ensure || { emit_result failed yes no no unknown STATE_WRITE_FAILED "无法保存原始状态"; exit 1; }
+            tx_begin; trap 'tx_recover; exit 130' INT TERM HUP
+            old=$(read_qdisc)
+            write_verify "$qdisc" cake || { emit_result failed yes no no unknown WRITE_FAILED "cake 写入/回读失败"; echo 'CAKE_FAILED'; exit 1; }
+            if [ -n "${ACE6_TEST_PAUSE:-}" ]; then sleep "$ACE6_TEST_PAUSE"; fi
+            set_conf CAKE on || { write_verify "$qdisc" "$old" || true; tx_commit; emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败，已回滚"; exit 1; }
+            tx_commit; trap - INT TERM HUP
+            echo 'CAKE=on'; emit_result success yes yes yes unknown none "default_qdisc=cake 已回读；各网卡实际队列需 tc 确认"
             ;;
         off)
-            if [ "$(get_conf BBR)" = "on" ]; then want=fq; else want=pfifo_fast; fi
-            echo "$want" > "$qdisc" 2>/dev/null || { echo 'CAKE_FAILED'; exit 1; }
-            got=$(cat "$qdisc" 2>/dev/null | tr -d ' \r\n')
-            [ "$got" = "$want" ] || { echo 'CAKE_FAILED'; exit 1; }
-            set_conf CAKE off
-            echo 'CAKE=off'
+            o_q=$(state_get ORIG_QDISC)
+            if [ "$(get_conf BBR)" = "on" ]; then want=fq
+            elif [ -n "$o_q" ] && [ "$o_q" != UNKNOWN ]; then want=$o_q
+            else emit_result failed yes no no unknown ORIGINAL_QDISC_UNKNOWN "无原始队列记录，拒绝猜测 fq/pfifo_fast"; echo 'CAKE_FAILED'; exit 1
+            fi
+            old=$(read_qdisc)
+            write_verify "$qdisc" "$want" || { emit_result failed yes no no unknown WRITE_FAILED "恢复队列 $want 失败"; echo 'CAKE_FAILED'; exit 1; }
+            set_conf CAKE off || { write_verify "$qdisc" "$old" || true; emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败，已回滚"; exit 1; }
+            echo 'CAKE=off'; emit_result success yes no yes unknown none "队列按原值/BBR 依赖恢复为 $want 并回读"
             ;;
-        *) echo 'INVALID_CAKE_VALUE'; exit 2 ;;
+        *) emit_result failed yes no no unknown INVALID_CAKE_VALUE "参数非法"; echo 'INVALID_CAKE_VALUE'; exit 2 ;;
     esac
 }
 
@@ -495,23 +594,78 @@ netprio_apps() {
     echo "NETPRIO_APPS=$apps"
 }
 
+valid_ipv4() {
+    case "$1" in ''|*[!0-9.]*|.*|*.|*..*) return 1 ;; esac
+    oldifs=$IFS; IFS=.; set -- $1; IFS=$oldifs
+    [ $# -eq 4 ] || return 1
+    for o in "$@"; do case "$o" in ''|*[!0-9]*) return 1 ;; esac; [ "$o" -ge 0 ] && [ "$o" -le 255 ] || return 1; done
+    return 0
+}
+ipfwd_now() { cat "$P/sys/net/ipv4/ip_forward" 2>/dev/null | tr -d ' \r\n'; }
+ipfwd_acquire() {
+    owner=$1; f="$P/sys/net/ipv4/ip_forward"
+    [ -w "$f" ] || return 1
+    if [ -z "$(state_get ORIG_IP_FORWARD)" ]; then
+        state_set ORIG_IP_FORWARD "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" || return 1
+    fi
+    if [ "$(ipfwd_now)" != "1" ]; then
+        before=$(ipfwd_now)
+        write_verify "$f" 1 || { echo "$before" > "$f" 2>/dev/null; return 1; }
+    fi
+    tmp="$IPFWD_OWNERS.tmp.$$"; { [ -f "$IPFWD_OWNERS" ] && grep -v "^$owner\$" "$IPFWD_OWNERS" 2>/dev/null; echo "$owner"; } > "$tmp" || { rm -f "$tmp"; return 1; }
+    mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    return 0
+}
+ipfwd_release() {
+    owner=$1
+    if [ -f "$IPFWD_OWNERS" ]; then
+        tmp="$IPFWD_OWNERS.tmp.$$"; grep -v "^$owner\$" "$IPFWD_OWNERS" 2>/dev/null > "$tmp" || :; mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || rm -f "$tmp"
+    fi
+    if [ ! -s "$IPFWD_OWNERS" ]; then
+        orig=$(state_get ORIG_IP_FORWARD)
+        if [ "$orig" = "0" ]; then write_verify "$P/sys/net/ipv4/ip_forward" 0 || return 1; fi
+        rm -f "$IPFWD_OWNERS" 2>/dev/null || true
+    fi
+    return 0
+}
+nft_delete_own() {
+    fam=$1; table=$2
+    if [ -x "$NFT" ] && "$NFT" list table "$fam" "$table" >/dev/null 2>&1; then
+        "$NFT" delete table "$fam" "$table" >/dev/null 2>&1 || return 1
+    fi
+    ! "$NFT" list table "$fam" "$table" >/dev/null 2>&1
+}
+nft_replace_own() {
+    fam=$1; table=$2; rules=$3
+    old="$D/ace6_kernel_center.nft.old.$$"; new="$D/ace6_kernel_center.nft.new.$$"
+    had=0
+    if "$NFT" list table "$fam" "$table" >/dev/null 2>&1; then
+        had=1; "$NFT" list table "$fam" "$table" > "$old" 2>/dev/null || { rm -f "$old" "$new"; return 1; }
+    fi
+    { [ "$had" = 1 ] && echo "delete table $fam $table"; cat "$rules"; } > "$new" 2>/dev/null || { rm -f "$old" "$new"; return 1; }
+    if "$NFT" -f "$new" >/dev/null 2>&1 && "$NFT" list table "$fam" "$table" >/dev/null 2>&1; then
+        rm -f "$old" "$new" 2>/dev/null; return 0
+    fi
+    if [ "$had" = 1 ]; then "$NFT" -f "$old" >/dev/null 2>&1 || true; else "$NFT" delete table "$fam" "$table" >/dev/null 2>&1 || true; fi
+    rm -f "$old" "$new" 2>/dev/null; return 1
+}
 nft_nat_now() {
     if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
     [ -x "$NFT" ] || { echo missing; return 0; }
     "$NFT" list table inet ace6_nat >/dev/null 2>&1 && echo on || echo off
 }
 nft_nat() {
-    case "$1" in on|off) ;; *) echo 'INVALID_NFT_NAT_VALUE'; exit 2 ;; esac
+    case "$1" in on|off) ;; *) emit_result failed yes no no unknown INVALID_NFT_NAT_VALUE "参数非法"; echo 'INVALID_NFT_NAT_VALUE'; exit 2 ;; esac
     if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
-    [ -x "$NFT" ] || { echo 'NFT_NAT_NFT_MISSING'; exit 1; }
+    [ -x "$NFT" ] || { emit_result failed no no no unknown NFT_UNAVAILABLE "nft 工具不可用"; echo 'NFT_NAT_NFT_MISSING'; exit 1; }
     if [ "$1" = "off" ]; then
-        "$NFT" delete table inet ace6_nat >/dev/null 2>&1 || true
-        set_conf NFT_NAT off
-        echo 'NFT_NAT=off'
+        nft_delete_own inet ace6_nat || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_nat 失败"; echo 'NFT_NAT_DELETE_FAILED'; exit 1; }
+        ipfwd_release nft_nat || { emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'IPFWD_RESTORE_FAILED'; exit 1; }
+        set_conf NFT_NAT off || true
+        echo 'NFT_NAT=off'; emit_result success yes no yes unknown none "已删除本模块 ace6_nat 并释放 IP 转发依赖"
         return 0
     fi
-    tmp=/data/adb/ace6_kernel_center.nft.tmp
-    "$NFT" list table inet ace6_nat >/dev/null 2>&1 && "$NFT" delete table inet ace6_nat >/dev/null 2>&1
+    rules="$D/ace6_kernel_center.nat.rules.$$"
     {
         echo 'table inet ace6_nat {'
         echo '    chain postrouting {'
@@ -524,12 +678,18 @@ nft_nat() {
         echo '        oifname "br-ace6" accept'
         echo '    }'
         echo '}'
-    } > "$tmp" 2>/dev/null || { echo 'NFT_NAT_TMP_FAILED'; exit 1; }
-    "$NFT" -f "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; echo 'NFT_NAT_FAILED'; exit 1; }
-    rm -f "$tmp" 2>/dev/null || true
-    "$NFT" list table inet ace6_nat >/dev/null 2>&1 || { echo 'NFT_NAT_VERIFY_FAILED'; exit 1; }
-    set_conf NFT_NAT on
-    echo 'NFT_NAT=on'
+    } > "$rules" 2>/dev/null || { emit_result failed yes no no unknown STATE_WRITE_FAILED "规则临时文件失败"; echo 'NFT_NAT_TMP_FAILED'; exit 1; }
+    if ! ipfwd_acquire nft_nat; then rm -f "$rules"; emit_result failed yes no no unknown IPFWD_FAILED "IP 转发开启/保存失败"; echo 'NFT_NAT_IPFWD_FAILED'; exit 1; fi
+    if ! nft_replace_own inet ace6_nat "$rules"; then
+        rm -f "$rules"; ipfwd_release nft_nat || true
+        emit_result failed yes no no unknown NFT_APPLY_FAILED "ace6_nat 应用失败，已回滚旧表/IP 转发"; echo 'NFT_NAT_FAILED'; exit 1
+    fi
+    rm -f "$rules" 2>/dev/null || true
+    if ! set_conf NFT_NAT on; then
+        nft_delete_own inet ace6_nat >/dev/null 2>&1 || true; ipfwd_release nft_nat >/dev/null 2>&1 || true
+        emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败，规则/IP 转发已回滚"; echo 'NFT_NAT_FAILED'; exit 1
+    fi
+    echo 'NFT_NAT=on'; emit_result success yes yes yes unknown none "已原子替换 ace6_nat 并回读；不触碰 netd 表"
 }
 nft_forward_now() {
     if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
@@ -541,23 +701,22 @@ nft_forward() {
     case "$op" in
         clear)
             if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
-            [ -x "$NFT" ] && "$NFT" delete table inet ace6_fwd >/dev/null 2>&1 || true
-            set_conf FWD_ON off
-            echo 'FWD=cleared'
+            if [ -x "$NFT" ]; then nft_delete_own inet ace6_fwd || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_fwd 失败"; echo 'FWD_DELETE_FAILED'; exit 1; }; fi
+            set_conf FWD_ON off || true
+            echo 'FWD=cleared'; emit_result success yes no yes unknown none "已删除本模块 ace6_fwd，不触碰其他表"
             return 0
             ;;
         set)
             proto="$2"; port="$3"; ip="$4"; dport="$5"
-            case "$proto" in tcp|udp) ;; *) echo 'INVALID_FWD_PROTO'; exit 2 ;; esac
-            case "$port" in ''|*[!0-9]*) echo 'INVALID_FWD_PORT'; exit 2 ;; esac
-            { [ "$port" -ge 1 ] && [ "$port" -le 65535 ]; } 2>/dev/null || { echo 'INVALID_FWD_PORT'; exit 2; }
-            case "$ip" in [0-9]*.[0-9]*.[0-9]*.[0-9]*) ;; *) echo 'INVALID_FWD_IP'; exit 2 ;; esac
-            case "$dport" in ''|*[!0-9]*) echo 'INVALID_FWD_TO_PORT'; exit 2 ;; esac
-            { [ "$dport" -ge 1 ] && [ "$dport" -le 65535 ]; } 2>/dev/null || { echo 'INVALID_FWD_TO_PORT'; exit 2; }
+            case "$proto" in tcp|udp) ;; *) emit_result failed yes no no unknown INVALID_FWD_PROTO "协议仅 tcp/udp"; echo 'INVALID_FWD_PROTO'; exit 2 ;; esac
+            case "$port" in ''|*[!0-9]*) emit_result failed yes no no unknown INVALID_FWD_PORT "端口非法"; echo 'INVALID_FWD_PORT'; exit 2 ;; esac
+            { [ "$port" -ge 1 ] && [ "$port" -le 65535 ]; } 2>/dev/null || { emit_result failed yes no no unknown INVALID_FWD_PORT "端口范围"; echo 'INVALID_FWD_PORT'; exit 2; }
+            valid_ipv4 "$ip" || { emit_result failed yes no no unknown INVALID_FWD_IP "IPv4 地址非法"; echo 'INVALID_FWD_IP'; exit 2; }
+            case "$dport" in ''|*[!0-9]*) emit_result failed yes no no unknown INVALID_FWD_TO_PORT "目标端口非法"; echo 'INVALID_FWD_TO_PORT'; exit 2 ;; esac
+            { [ "$dport" -ge 1 ] && [ "$dport" -le 65535 ]; } 2>/dev/null || { emit_result failed yes no no unknown INVALID_FWD_TO_PORT "目标端口范围"; echo 'INVALID_FWD_TO_PORT'; exit 2; }
             if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
-            [ -x "$NFT" ] || { echo 'NFT_UNAVAILABLE'; exit 1; }
-            tmp=/data/adb/ace6_kernel_center.nft.tmp
-            "$NFT" list table inet ace6_fwd >/dev/null 2>&1 && "$NFT" delete table inet ace6_fwd >/dev/null 2>&1
+            [ -x "$NFT" ] || { emit_result failed no no no unknown NFT_UNAVAILABLE "nft 工具不可用"; echo 'NFT_UNAVAILABLE'; exit 1; }
+            rules="$D/ace6_kernel_center.fwd.rules.$$"
             {
                 echo 'table inet ace6_fwd {'
                 echo '    chain prerouting {'
@@ -565,18 +724,13 @@ nft_forward() {
                 echo "        $proto dport $port dnat ip to $ip:$dport"
                 echo '    }'
                 echo '}'
-            } > "$tmp" 2>/dev/null || { echo 'FWD_TMP_FAILED'; exit 1; }
-            "$NFT" -f "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; echo 'FWD_FAILED'; exit 1; }
-            rm -f "$tmp" 2>/dev/null || true
-            "$NFT" list table inet ace6_fwd >/dev/null 2>&1 || { echo 'FWD_VERIFY_FAILED'; exit 1; }
-            set_conf FWD_ON on
-            set_conf FWD_PROTO "$proto"
-            set_conf FWD_PORT "$port"
-            set_conf FWD_TO_IP "$ip"
-            set_conf FWD_TO_PORT "$dport"
-            echo 'FWD=set'
+            } > "$rules" 2>/dev/null || { emit_result failed yes no no unknown STATE_WRITE_FAILED "规则临时文件失败"; echo 'FWD_TMP_FAILED'; exit 1; }
+            if ! nft_replace_own inet ace6_fwd "$rules"; then rm -f "$rules"; emit_result failed yes no no unknown NFT_APPLY_FAILED "端口转发应用失败，旧规则已保留/回滚"; echo 'FWD_FAILED'; exit 1; fi
+            rm -f "$rules" 2>/dev/null || true
+            { set_conf FWD_ON on && set_conf FWD_PROTO "$proto" && set_conf FWD_PORT "$port" && set_conf FWD_TO_IP "$ip" && set_conf FWD_TO_PORT "$dport"; } || { emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; echo 'FWD_FAILED'; exit 1; }
+            echo 'FWD=set'; emit_result success yes yes yes unknown none "已原子替换 ace6_fwd 并回读"
             ;;
-        *) echo 'INVALID_FWD_OP'; exit 2 ;;
+        *) emit_result failed yes no no unknown INVALID_FWD_OP "参数非法"; echo 'INVALID_FWD_OP'; exit 2 ;;
     esac
 }
 binfmt_key() {
@@ -606,16 +760,16 @@ binfmt() {
         fi
         printf '%s\n' ":${name}:M:0:${magic}:${mask}:${path}:F" > /proc/sys/fs/binfmt_misc/register 2>/dev/null || { echo 'BINFMT_REGISTER_FAILED'; exit 1; }
         [ -e "/proc/sys/fs/binfmt_misc/$name" ] || { echo 'BINFMT_VERIFY_FAILED'; exit 1; }
-        set_conf "$key" "$path"
-        echo "BINFMT=$kind"
+        set_conf "$key" "$path" || { emit_result failed yes no no unknown BINFMT_FAILED "配置写入失败"; echo 'BINFMT_FAILED'; exit 1; }
+        echo "BINFMT=$kind"; emit_result success yes yes yes unknown none "binfmt 注册并回读"
         return 0
     fi
     if [ "$op" = "remove" ]; then
         if [ -e "/proc/sys/fs/binfmt_misc/$name" ]; then
             printf '%s\n' '-1' > "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || true
         fi
-        set_conf "$key" ""
-        echo 'BINFMT=off'
+        set_conf "$key" "" || true
+        echo 'BINFMT=off'; emit_result success yes no yes unknown none "已移除本模块 binfmt 条目"
         return 0
     fi
     echo 'INVALID_BINFMT_OP'; exit 2
@@ -634,44 +788,65 @@ weaknet_target() {
         tcp_plb_retransmit_threshold) echo 3 ;;
     esac
 }
-weaknet_path() { echo "/proc/sys/net/ipv4/$1"; }
+weaknet_path() { echo "$P/sys/net/ipv4/$1"; }
 weaknet_now() {
-    any=0; match=1
+    any=0; match=1; matched=0
     for k in $WEAKNET_KEYS; do
         f=$(weaknet_path "$k"); [ -e "$f" ] || continue
         any=1
-        [ "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" = "$(weaknet_target "$k")" ] || match=0
+        if [ "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" = "$(weaknet_target "$k")" ]; then matched=$((matched+1)); else match=0; fi
     done
     [ "$any" = 1 ] || { echo missing; return 0; }
-    [ "$match" = 1 ] && echo on || echo off
+    if [ "$match" = 1 ]; then echo on
+    elif [ "$(get_conf WEAKNET)" = "on" ] && [ "$matched" -gt 0 ]; then echo partial
+    else echo off; fi
 }
 weaknet() {
-    case "$1" in on|off) ;; *) echo 'INVALID_WEAKNET_VALUE'; exit 2 ;; esac
+    case "$1" in on|off) ;; *) emit_result failed yes no no unknown INVALID_WEAKNET_VALUE "参数非法"; echo 'INVALID_WEAKNET_VALUE'; exit 2 ;; esac
     if [ "$1" = "on" ]; then
+        avail=0; missing=''
+        for k in $WEAKNET_KEYS; do [ -e "$(weaknet_path "$k")" ] && avail=$((avail+1)) || missing="$missing $k"; done
+        [ "$avail" -gt 0 ] || { emit_result failed no no no unknown WEAKNET_UNSUPPORTED "内核没有弱网相关 sysctl"; echo 'WEAKNET_UNSUPPORTED'; exit 1; }
         if [ ! -f "$WEAKNET_PREV" ]; then
-            : > "$WEAKNET_PREV"
+            tmp=$WEAKNET_PREV.tmp.$$
+            : > "$tmp" 2>/dev/null || { emit_result failed yes no no unknown STATE_WRITE_FAILED "无法创建备份"; exit 1; }
             for k in $WEAKNET_KEYS; do
                 f=$(weaknet_path "$k"); [ -e "$f" ] || continue
-                printf '%s=%s\n' "$k" "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" >> "$WEAKNET_PREV"
+                printf '%s=%s\n' "$k" "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" >> "$tmp" 2>/dev/null || { rm -f "$tmp"; emit_result failed yes no no unknown STATE_WRITE_FAILED "备份写入失败"; exit 1; }
             done
+            mv -f "$tmp" "$WEAKNET_PREV" 2>/dev/null || { rm -f "$tmp"; emit_result failed yes no no unknown STATE_WRITE_FAILED "备份替换失败"; exit 1; }
         fi
+        applied=0; failed=''
         for k in $WEAKNET_KEYS; do
             f=$(weaknet_path "$k"); [ -e "$f" ] || continue
-            echo "$(weaknet_target "$k")" > "$f" 2>/dev/null || true
+            want=$(weaknet_target "$k")
+            if write_verify "$f" "$want"; then applied=$((applied+1)); else failed="$failed $k"; fi
         done
-        set_conf WEAKNET on
+        if [ -n "$failed" ]; then
+            while IFS='=' read -r k v; do [ -n "$k" ] || continue; f=$(weaknet_path "$k"); [ -e "$f" ] && [ -n "$v" ] && printf '%s\n' "$v" > "$f" 2>/dev/null; done < "$WEAKNET_PREV"
+            set_conf WEAKNET off || true
+            emit_result failed yes no no unknown WEAKNET_PARTIAL_FAILED "写入/回读失败并已回滚：$failed"
+            echo 'WEAKNET=off'; exit 1
+        fi
+        set_conf WEAKNET on || { emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; exit 1; }
         echo 'WEAKNET=on'
+        if [ -n "$missing" ]; then emit_result success yes yes yes unknown none "已应用 $applied 项；内核缺失:$missing"; echo "WEAKNET_MISSING=$missing"
+        else emit_result success yes yes yes unknown none "全部 $applied 项已写入并回读"; fi
     else
+        failed=''
         if [ -f "$WEAKNET_PREV" ]; then
             while IFS='=' read -r k v; do
                 [ -n "$k" ] || continue
                 f=$(weaknet_path "$k"); [ -e "$f" ] || continue
-                [ -n "$v" ] && echo "$v" > "$f" 2>/dev/null || true
+                [ -n "$v" ] || continue
+                write_verify "$f" "$v" || failed="$failed $k"
             done < "$WEAKNET_PREV"
-            rm -f "$WEAKNET_PREV" 2>/dev/null || true
         fi
-        set_conf WEAKNET off
+        set_conf WEAKNET off || true
         echo 'WEAKNET=off'
+        if [ -n "$failed" ]; then emit_result failed yes no no unknown WEAKNET_RESTORE_FAILED "恢复失败，保留原值备份以便重试：$failed"; exit 1; fi
+        rm -f "$WEAKNET_PREV" 2>/dev/null || true
+        emit_result success yes no yes unknown none "弱网参数已恢复原始值并回读"
     fi
 }
 
@@ -685,16 +860,16 @@ ntsync() {
                 : > "$MARK"
             fi
             chmod 0666 /dev/ntsync 2>/dev/null || true
-            set_conf NTSYNC on
-            echo 'NTSYNC=on'
+            if ! set_conf NTSYNC on; then emit_result failed yes no no unknown NTSYNC_FAILED "配置写入失败"; echo 'NTSYNC_FAILED'; exit 1; fi
+            echo 'NTSYNC=on'; emit_result success yes yes yes unknown none "NTsync 节点创建/权限已回读"
             ;;
         off)
             if [ -f "$MARK" ] && [ -c /dev/ntsync ]; then
                 rm -f /dev/ntsync
             fi
             rm -f "$MARK"
-            set_conf NTSYNC off
-            echo 'NTSYNC=off'
+            set_conf NTSYNC off || true
+            echo 'NTSYNC=off'; emit_result success yes no yes unknown none "仅移除本模块创建/标记的节点"
             ;;
         *) echo 'INVALID_NTSYNC_VALUE'; exit 2 ;;
     esac
@@ -702,7 +877,7 @@ ntsync() {
 
 netdiag() {
     echo '== TCP / 默认队列 =='
-    printf 'cc=%s qdisc=%s\n' "$(cat /proc/sys/net/ipv4/tcp_congestion_control 2>/dev/null)" "$(cat /proc/sys/net/core/default_qdisc 2>/dev/null)"
+    printf 'cc=%s qdisc=%s\n' "$(cat $P$S/net/ipv4/tcp_congestion_control 2>/dev/null)" "$(cat $P$S/net/core/default_qdisc 2>/dev/null)"
     echo '== 接口队列 (tc) =='
     for i in wlan0 rmnet_data0; do
         tc qdisc show dev "$i" 2>/dev/null | head -6
@@ -721,16 +896,16 @@ netdiag() {
     [ -x "$NFT" ] && "$NFT" list table inet ace6_prio 2>/dev/null | head -14
     echo '== 弱网参数 =='
     for k in tcp_mtu_probing tcp_syn_retries tcp_retries2 tcp_fastopen tcp_slow_start_after_idle tcp_plb_enabled; do
-        printf '%s=%s\n' "$k" "$(cat /proc/sys/net/ipv4/$k 2>/dev/null)"
+        printf '%s=%s\n' "$k" "$(cat $P$S/net/ipv4/$k 2>/dev/null)"
     done
     echo '== 设备节点 =='
     for d in /dev/ntsync /dev/kvm /dev/net/tun /dev/fuse /dev/ttyUSB0 /dev/ttyACM0; do
         [ -e "$d" ] && echo "$d 存在" || echo "$d 不存在"
     done
     echo '== binfmt_misc =='
-    ls /proc/sys/fs/binfmt_misc 2>/dev/null | tr '\n' ' '; echo
+    ls $P$S/fs/binfmt_misc 2>/dev/null | tr '\n' ' '; echo
     echo '== 可挂载文件系统 =='
-    grep -E 'cifs|nfs|iso9660|udf|btrfs|xfs|ntfs3|exfat|f2fs|ext4|squashfs|overlay' /proc/filesystems 2>/dev/null | awk '{print $NF}' | tr '\n' ' '; echo
+    grep -E 'cifs|nfs|iso9660|udf|btrfs|xfs|ntfs3|exfat|f2fs|ext4|squashfs|overlay' $P/filesystems 2>/dev/null | awk '{print $NF}' | tr '\n' ' '; echo
     echo 'NETDIAG_END=yes'
 }
 
@@ -815,6 +990,52 @@ tools_report() {
     done
 }
 
+restore_all() {
+    rfail=''
+    avail=$(cat "$P/sys/net/ipv4/tcp_available_congestion_control" 2>/dev/null)
+    if [ "$(state_get ORIG_SAVED)" = "1" ]; then
+        o_cc=$(state_get ORIG_TCP_CC); o_q=$(state_get ORIG_QDISC)
+        if [ -n "$o_cc" ] && [ "$o_cc" != UNKNOWN ]; then
+            case " $avail " in *" $o_cc "*) write_verify "$P/sys/net/ipv4/tcp_congestion_control" "$o_cc" || rfail="$rfail cc" ;; esac
+        fi
+        if [ -n "$o_q" ] && [ "$o_q" != UNKNOWN ]; then write_verify "$P/sys/net/core/default_qdisc" "$o_q" || rfail="$rfail qdisc"; fi
+    fi
+    if [ -f "$WEAKNET_PREV" ]; then ( weaknet off ) >/dev/null 2>&1 || rfail="$rfail weaknet"; fi
+    if [ -x "$NFT" ]; then
+        nft_delete_own inet ace6_nat >/dev/null 2>&1 || rfail="$rfail nft_nat"
+        nft_delete_own inet ace6_fwd >/dev/null 2>&1 || rfail="$rfail nft_fwd"
+        nft_delete_own inet ace6_prio >/dev/null 2>&1 || rfail="$rfail nft_prio"
+    fi
+    if [ -f "$IPFWD_OWNERS" ]; then
+        tmp="$IPFWD_OWNERS.tmp.$$"; : > "$tmp"; mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || true
+        ipfwd_release restore >/dev/null 2>&1 || rfail="$rfail ipfwd"
+    fi
+    if [ -f "$MARK" ] && [ -c /dev/ntsync ]; then rm -f /dev/ntsync 2>/dev/null || true; fi
+    for n in ace6-box64 ace6-qemu-x86_64; do
+        [ -e "$P/sys/fs/binfmt_misc/$n" ] && printf '%s\n' '-1' > "$P/sys/fs/binfmt_misc/$n" 2>/dev/null || true
+    done
+    if [ -n "$rfail" ]; then
+        echo "RESTORE_ERRORS=$rfail"
+        emit_result failed yes no no unknown RESTORE_FAILED "恢复原始值失败，保留状态/配置以便重试：$rfail"
+        echo 'RESTORED=no'
+        return 1
+    fi
+    if [ -n "${ACE6_TEST_PAUSE:-}" ]; then sleep "$ACE6_TEST_PAUSE"; fi
+    rm -f "$CONF" "$STATE" "$MARK" "$WEAKNET_PREV" "$IPFWD_OWNERS" 2>/dev/null || true
+    echo 'RESTORED=yes'; emit_result success yes no yes unknown none "已按记录恢复并清理模块自有项"
+}
+diagnose() {
+    cc=$(read_cc); qd=$(read_qdisc); avail=$(cat "$P/sys/net/ipv4/tcp_available_congestion_control" 2>/dev/null)
+    printf 'CHECK|RESULT|VALUE|EXPECTED|EVIDENCE|FIX\n'
+    case " $avail " in *" bbr "*|*" bbr3 "*) printf 'BBR|normal|%s|可用|%s|无\n' "$cc" "$P/sys/net/ipv4/tcp_available_congestion_control" ;; *) printf 'BBR|unsupported|%s|内核需 bbr/bbr3|%s|换内核或不用\n' "$cc" "$P/sys/net/ipv4/tcp_available_congestion_control" ;; esac
+    case "$(get_conf BBR)" in on) [ "$cc" = bbr ] || [ "$cc" = bbr3 ] && printf 'BBR_CONFIG|normal|%s|on/回读匹配|config+sysfs|无\n' "$cc" || printf 'BBR_CONFIG|abnormal|%s|期望 bbr/bbr3|config+sysfs|重新开启或检查写入\n' "$cc" ;; off) printf 'BBR_CONFIG|normal|off|off|config|无\n' ;; '') printf 'BBR_CONFIG|unverifiable|未设置|未设置|config|未管理\n' ;; esac
+    if [ "$(get_conf CAKE)" = on ] && [ "$qd" != cake ]; then printf 'CAKE|abnormal|%s|cake|config+default_qdisc|重新开启 CAKE\n' "$qd"; else printf 'CAKE|normal|%s|cake=on 或未启用|default_qdisc|无\n' "$qd"; fi
+    wn=$(weaknet_now); printf 'WEAKNET|%s|%s|on/partial/off/missing|sysctl|重新应用/检查内核参数\n' "$([ "$wn" = on ] && echo normal || ([ "$wn" = missing ] && echo unsupported || echo warning))" "$wn"
+    nat=$(nft_nat_now); printf 'NFT_NAT|%s|%s|on/off/missing|nft table|检查 nft/规则\n' "$([ "$nat" = missing ] && echo unsupported || echo normal)" "$nat"
+    printf 'IP_FORWARD|normal|%s|0/1|%s|由 NAT 开启时保存/恢复\n' "$(ipfwd_now)" "$P/sys/net/ipv4/ip_forward"
+    printf 'DIAG_END=yes\n'
+}
+
 case "$1" in
     usage) usage_report ;;
     who) who ;;
@@ -857,6 +1078,11 @@ case "$1" in
     tc_template) tc_template ;;
     tools) tools_report ;;
     binfmt) binfmt "$2" "$3" "$4" ;;
+    ipfwd)
+        case "$2" in acquire) ipfwd_acquire "$3" && echo 'IPFWD=acquired' ;; release) ipfwd_release "$3" && echo 'IPFWD=released' ;; *) echo 'INVALID_IPFWD_OP'; exit 2 ;; esac ;;
+    restore-all) restore_all ;;
+    diagnose) diagnose ;;
     weaknet) weaknet "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|nft_template ingress|arp|fib|tc_template|tools|binfmt register|remove <kind> <path>'; exit 2 ;;
+    weaknet_now) weaknet_now ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|nft_template ingress|arp|fib|tc_template|tools|ipfwd acquire|release <owner>|restore-all|diagnose|binfmt register|remove <kind> <path>'; exit 2 ;;
 esac
