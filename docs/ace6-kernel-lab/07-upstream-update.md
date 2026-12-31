@@ -4,7 +4,7 @@
 
 ## 当前锁定
 
-- FinaSU：`v2.2.3` / `b044a462` / 33475 / UAPI 7 / 签名证书仍为原 FolkSU 证书（716 字节，`2d89…8458`）。
+- FinaSU：`v2.2.3` / `b044a462` / 33493 / UAPI 7 / 签名证书仍为原 FolkSU 证书（716 字节，`2d89…8458`）。
 - OnePlus 源码：`65b954a7`（未变）；风驰补丁：`31a29dcb`（未变）。
 - ACK `android15-6.6`：仅作人工回移参考，不参与构建；上游有新提交时**不要**随手改锁，先单独评估是否要回移。
 
@@ -26,7 +26,7 @@
    - 旧的临时补丁（如已删除的 `finasu-compat.patch`）不要机械恢复；
    - 若必须新增补丁，加入 `baseline/inputs.sha256` 并在构建脚本里显式应用。
 4. 版本号/证书长度已经自动从锁文件读取：`baseline/build.sh`、`uwu-build.yml`、`package_release.py`、`package_r2_bundle.py`、`uwu/package_ak3.py`、`test_identity.py`。**不需要**再手改 33467/2d89 等数字。
-5. 只改文档中说明性的版本号：`README.md`、`R2-FEATURES.md`、`docs/ace6-kernel-lab/01-build.md`、`module/` 说明和当前预发布说明（可 `grep -rn 'v2\.2\.3\|33475\|b044a462'` 对照旧版本）。
+5. 只改文档中说明性的版本号：`README.md`、`R2-FEATURES.md`、`docs/ace6-kernel-lab/01-build.md`、`module/` 说明和当前预发布说明（可 `grep -rn 'v2\.2\.3\|33493\|b044a462'` 对照旧版本）。
 6. 重新构建并过门禁：
    - R2：`gh workflow run r1.yml -f mode=build -f profile=daily-root`（看 9116/9116、3272/3272、layout、features、GKI policy）。
    - uwu：`gh workflow run uwu-build.yml -f config=ktm-baseline -f toolchain=ubuntu-22.1.8 -f hmbird=false -f r2feat=true`（看 4871 匹配 / 0 不匹配）。
@@ -38,7 +38,7 @@
 - **锁文件字段**：`validate` 要求 `uapi == 7`、`version_code`、`signer_size`；`finasu-pins` 输出 `ref tag signer 0x…size`，构建脚本依赖四个字段。
 - **uwu 工作流**：FinaSU 版本从锁文件动态读取；不要再在 workflow env 里硬编码 `FINASU_TAG/COMMIT/SIGNER/SIZE`。
 - **模块与内核分开**：统一发布走 `ace6-release.yml`，同页放 R2 内核、uwu 内核、Kernel Center 与 ChargeKit ZIP；**AK3 不内嵌模块**。FinaSU 拒绝含任何 `module.prop` 条目的 AK3（`module ZIPs are not AnyKernel3 packages`），打包用 `--split-modules` 并断言 ZIP 中无 `module.prop`；不要恢复内嵌模式。
-- **兼容补丁**：FinaSU v2.2.3 已移除独立 path hide；`finasu-compat.patch` 已删除，`inputs.sha256` 中对应行也已移除。
+- **兼容补丁**：FinaSU v2.3.0 已移除独立 path hide；`finasu-compat.patch` 已删除，`inputs.sha256` 中对应行也已移除。
 
 
 ## 参考模块上游（只读，不内嵌代码）

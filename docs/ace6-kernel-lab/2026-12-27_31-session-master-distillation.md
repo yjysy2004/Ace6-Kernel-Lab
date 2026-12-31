@@ -17,7 +17,7 @@
 | Ace6 内核实验室 | `yjysy2004/Ace6-Kernel-Lab` | R1/R2 6.6.118、uwu 6.6.142；R2 四 profile + P0 通过；P1 flow/synproxy 通过、bridge 阻塞；统一 Release `ace6-v1.0.9`、测试 `kernel-center-v2.6.1-test` | 构建验证通过；未刷入新内核 |
 | Kernel Center 模块 | 同上 | v2.6.0 → v2.6.1 测试预发布 | **PARTIAL**：Host 94 项 + UI 点击测试 + 真机写冒烟通过；SELinux/NFS-CIFS 受限 |
 
-设备：OnePlus Ace 6（PLQ110 / SM8750），Android 17 / ColorOS 17；R2 内核 6.6.118，uwu 6.6.142；FinaSU 2.2.3 + SUSFS 2.4.0。本会话结束时设备运行原 R2 内核与 Kernel Center v2.5.0（临时测试后恢复），未刷入新内核/新模块；ChargeKit 安装版本以设备实际为准（本会话末未重刷）。
+设备：OnePlus Ace 6（PLQ110 / SM8750），Android 17 / ColorOS 17；R2 内核 6.6.118，uwu 6.6.142；FinaSU 2.3.0 + SUSFS 2.4.0。本会话结束时设备运行原 R2 内核与 Kernel Center v2.5.0（临时测试后恢复），未刷入新内核/新模块；ChargeKit 安装版本以设备实际为准（本会话末未重刷）。
 
 ## 1. AERA Recovery（12-27 ~ 12-28）
 
