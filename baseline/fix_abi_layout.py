@@ -118,6 +118,54 @@ def main(src_root):
     print('abi guard: IPVLAN_L3S now depends on NET_L3_MASTER_DEV (L3S disabled, L2/L3 kept)')
 
 
+    # P1 flow: NF_FLOW_TABLE also adds offload_timeout to nf_tcp_net/nf_udp_net
+    # inside netns_ct, shifting struct net. Relocate those fields to the hidden
+    # tail struct netns_ft and patch the few references.
+    flow_header = src / 'include/net/netns/flow_table.h'
+    conntrack_h = src / 'include/net/netns/conntrack.h'
+    if flow_header.exists() and conntrack_h.exists():
+        fh = flow_header.read_text()
+        if 'offload_timeout_tcp' not in fh:
+            fh = fh.replace(
+                '\tstruct nf_flow_table_stat __percpu *stat;\n};',
+                '\tstruct nf_flow_table_stat __percpu *stat;\n'
+                '\t/* ABI guard (ace6/P1 flow): relocated from nf_tcp_net/nf_udp_net */\n'
+                '\tunsigned int offload_timeout_tcp;\n'
+                '\tunsigned int offload_timeout_udp;\n};', 1)
+            flow_header.write_text(fh)
+        ch = conntrack_h.read_text()
+        ch = ch.replace(
+            '#if IS_ENABLED(CONFIG_NF_FLOW_TABLE)\n\tunsigned int offload_timeout;\n#endif\n', '')
+        conntrack_h.write_text(ch)
+        def patch(rel, pairs):
+            f = src / rel
+            if not f.exists():
+                raise SystemExit(f'abi guard flow: missing {rel}')
+            t = f.read_text()
+            for old, new, count in pairs:
+                for _ in range(count):
+                    if old not in t:
+                        raise SystemExit(f'abi guard flow: pattern not found in {rel}: {old!r}')
+                    t = t.replace(old, new, 1)
+            f.write_text(t)
+        patch('net/netfilter/nf_flow_table_core.c', [
+            ('timeout -= tn->offload_timeout;', 'timeout -= net->ft.offload_timeout_tcp;', 1),
+            ('timeout -= tn->offload_timeout;', 'timeout -= net->ft.offload_timeout_udp;', 1),
+            ('timeout = tn->offload_timeout;', 'timeout = net->ft.offload_timeout_tcp;', 1),
+            ('timeout = tn->offload_timeout;', 'timeout = net->ft.offload_timeout_udp;', 1),
+        ])
+        patch('net/netfilter/nf_conntrack_standalone.c', [
+            ('&tn->offload_timeout', '&net->ft.offload_timeout_tcp', 1),
+            ('&un->offload_timeout', '&net->ft.offload_timeout_udp', 1),
+        ])
+        patch('net/netfilter/nf_conntrack_proto_tcp.c', [
+            ('tn->offload_timeout = 30 * HZ;', 'net->ft.offload_timeout_tcp = 30 * HZ;', 1),
+        ])
+        patch('net/netfilter/nf_conntrack_proto_udp.c', [
+            ('un->offload_timeout = 30 * HZ;', 'net->ft.offload_timeout_udp = 30 * HZ;', 1),
+        ])
+        print('abi guard: flow offload_timeout fields moved to hidden netns_ft tail')
+
 if __name__ == '__main__':
     if len(sys.argv) != 2:
         raise SystemExit('usage: fix_abi_layout.py <kernel-src-root>')
