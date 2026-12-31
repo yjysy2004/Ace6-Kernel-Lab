@@ -86,7 +86,7 @@
 | p1-syn-alias | 2106917 | NFT_SYNPROXY；NF_CT_EXT_SYNPROXY 别名到 stock ACCT 槽 | 52932566381 | **success 9116/9116，3272/3272，features 117，layout/GKI true**，Image `d49dd832e88661fb99d9b59ed2fba0be1a3d7c699ecc4a88c29d375cfe26442c` |
 | p1-flow-syn | bc96a55 | flow-full + synproxy guard 合并 | 52934723392 | **success 9116/9116，3272/3272，features 117，layout/GKI true**，Image `3447fdde6c410f928c4164ddcaecff2fa23f95dc3978ed5fa70da56e13e80bf3`；两 guard 互不干扰 |
 | p1-bridge-abi | d0f461f → b2f5daf | bridge：hooks_bridge 迁到隐藏 struct net 尾部；全树替换 10 处引用 | 52934848752 (d0f461f) / 52938083627 (b2f5daf) | 首轮编译失败（漏引用，非 ABI）；修复后 **success 9116/9116，3272/3272，features 7/checked 120，layout/GKI true**，Image `43dd2fae748fc19925e597a4a169a2e49aa4453cff1c5982a3c48df5c530cfd9` |
-| p1-nft-all | 096e62c | bridge + flow + synproxy 三功能合并 | 52942374952 | 本文件写入时 queued/in_progress，待确认 |
+| p1-nft-all | 096e62c → de97044 | bridge + flow + synproxy 三功能合并 | 52942374952 (096e62c) / 52943192257 (de97044) | 首轮输入校验失败（漏更新 features.py 的 inputs 哈希，非方案问题）；补哈希后重跑，待确认 |
 
 - 根因/解法：
   - flow：`NF_FLOW_TABLE` 加 `struct net.ft`（尾部隐藏）且给 `nf_tcp_net`/`nf_udp_net` 加 `offload_timeout`；把这些字段迁到隐藏 `struct netns_ft`（`offload_timeout_tcp/_udp`），改 `nf_flow_table_core.c`、`nf_conntrack_standalone.c`、`nf_conntrack_proto_tcp.c`、`nf_conntrack_proto_udp.c` 8 处引用；修 `(void)tn`；flow-full 通过。

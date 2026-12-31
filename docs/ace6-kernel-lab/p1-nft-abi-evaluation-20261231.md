@@ -38,4 +38,4 @@
 ## bridge-abi 结果（2026-12-31 更晚）
 - `p1-bridge-abi` `b2f5daf`（run `52938083627`）：**success，stock 9116/9116，all_scanned 3272/3272，features 7/checked 120（含 3 项 bridge 断言），layout/GKI true**；Image SHA256 `43dd2fae748fc19925e597a4a169a2e49aa4453cff1c5982a3c48df5c530cfd9`。
 - 首轮 `d0f461f` 编译失败是漏改 `nf_queue.c`/`br_input.c`/`nfnetlink_hook.c` 引用，非 ABI；改为全树替换 10 处后通过。
-- 三功能合并分支 `p1-nft-all` `096e62c`：run `52942374952`，待确认。
+- 三功能合并分支 `p1-nft-all` `096e62c`：run `52942374952` 输入校验失败（漏更新 features.py 哈希，非 ABI）；补哈希 `de97044` 后 run `52943192257`，待确认。
