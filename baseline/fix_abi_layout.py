@@ -166,22 +166,102 @@ def main(src_root):
         ])
         print('abi guard: flow offload_timeout fields moved to hidden netns_ft tail')
 
-    # P1 synproxy: NF_CT_EXT_SYNPROXY adds an enum slot and grows
-    # struct nf_ct_ext.offset[]; alias it to the stock ACCT slot (ACCT is
-    # runtime-disabled by default) so enum values/struct layout stay stock.
+
+    # P1 synproxy: keep stock nf_ct_ext layout and do NOT reuse ACCT.
+    # Store nf_conn_synproxy (12 bytes) + 4-byte magic in the two 8-byte
+    # ANDROID_KABI_RESERVE slots at the end of struct nf_conn; struct layout
+    # and enum nf_ct_ext_id stay unchanged, and ACCT remains independent.
     ext_h = src / 'include/net/netfilter/nf_conntrack_extend.h'
     if ext_h.exists():
         t = ext_h.read_text()
-        old = '#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)\n\tNF_CT_EXT_SYNPROXY,\n#endif\n'
-        new = ('#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)\n'
-               '/* ABI guard (ace6/P1 synproxy): reuse unused ACCT extension slot;\n'
-               ' * keeps enum nf_ct_ext_id and struct nf_ct_ext layout stock. */\n'
-               '#define NF_CT_EXT_SYNPROXY NF_CT_EXT_ACCT\n'
-               '#endif\n')
-        if old in t:
-            t = t.replace(old, new, 1)
+        blk = '#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)\n\tNF_CT_EXT_SYNPROXY,\n#endif\n'
+        if blk in t:
+            t = t.replace(blk, '', 1)
             ext_h.write_text(t)
-            print('abi guard: synproxy extension aliased to stock ACCT slot')
+            print('abi guard: synproxy enum slot removed (KABI reserve storage)')
+    ext_c = src / 'net/netfilter/nf_conntrack_extend.c'
+    if ext_c.exists():
+        t = ext_c.read_text()
+        blk = '#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)\n\t[NF_CT_EXT_SYNPROXY] = sizeof(struct nf_conn_synproxy),\n#endif\n'
+        if blk in t:
+            t = t.replace(blk, '', 1)
+            ext_c.write_text(t)
+            print('abi guard: synproxy ext length entry removed')
+    sp = src / 'include/net/netfilter/nf_conntrack_synproxy.h'
+    if sp.exists():
+        sp.write_text('''/* SPDX-License-Identifier: GPL-2.0 */
+#ifndef _NF_CONNTRACK_SYNPROXY_H
+#define _NF_CONNTRACK_SYNPROXY_H
+
+#include <net/netfilter/nf_conntrack_seqadj.h>
+#include <net/netns/generic.h>
+
+struct nf_conn_synproxy {
+\tu32\tisn;
+\tu32\tits;
+\tu32\ttsoff;
+};
+
+/* ABI guard (ace6/P1 synproxy): keep stock struct nf_ct_ext / enum
+ * nf_ct_ext_id layout. Store synproxy state + magic in the two existing
+ * ANDROID_KABI_RESERVE slots at the end of struct nf_conn (16 bytes);
+ * struct nf_conn layout is unchanged and ACCT stays independent. */
+#define NF_SYNPROXY_KABI_MAGIC 0x53594e50u
+
+static inline struct nf_conn_synproxy *__nfct_synproxy_slot(const struct nf_conn *ct)
+{
+\treturn (struct nf_conn_synproxy *)(void *)&ct->android_kabi_reserved1;
+}
+
+static inline u32 *__nfct_synproxy_magic(const struct nf_conn *ct)
+{
+\treturn (u32 *)((char *)&ct->android_kabi_reserved1 + sizeof(struct nf_conn_synproxy));
+}
+
+static inline struct nf_conn_synproxy *nfct_synproxy(const struct nf_conn *ct)
+{
+#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)
+\tif (*__nfct_synproxy_magic(ct) == NF_SYNPROXY_KABI_MAGIC)
+\t\treturn __nfct_synproxy_slot(ct);
+\treturn NULL;
+#else
+\treturn NULL;
+#endif
+}
+
+static inline struct nf_conn_synproxy *nfct_synproxy_ext_add(struct nf_conn *ct)
+{
+#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)
+\tstruct nf_conn_synproxy *s = __nfct_synproxy_slot(ct);
+\tif (*__nfct_synproxy_magic(ct) != NF_SYNPROXY_KABI_MAGIC) {
+\t\tmemset(s, 0, sizeof(*s));
+\t\t*__nfct_synproxy_magic(ct) = NF_SYNPROXY_KABI_MAGIC;
+\t}
+\treturn s;
+#else
+\treturn NULL;
+#endif
+}
+
+static inline bool nf_ct_add_synproxy(struct nf_conn *ct,
+\t\t\t\t      const struct nf_conn *tmpl)
+{
+#if IS_ENABLED(CONFIG_NETFILTER_SYNPROXY)
+\tif (tmpl && nfct_synproxy(tmpl)) {
+\t\tif (!nfct_seqadj_ext_add(ct))
+\t\t\treturn false;
+
+\t\tif (!nfct_synproxy_ext_add(ct))
+\t\t\treturn false;
+\t}
+#endif
+
+\treturn true;
+}
+
+#endif /* _NF_CONNTRACK_SYNPROXY_H */
+''')
+        print('abi guard: synproxy state moved to nf_conn KABI reserves')
 
     # P1 bridge: NETFILTER_FAMILY_BRIDGE adds hooks_bridge inside netns_nf
     # (net->nf), shifting struct net. Move it to a hidden tail field of
