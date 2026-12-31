@@ -14,3 +14,9 @@
   - features profile storage 75 项，`differences={}`；stock **9116/9116**，all_scanned 3272/3272；layout/GKI `true`
   - Image SHA256 `c9388534c22a80f6b03983b3349c957bd3b1467daf8068325ad009d53c9703b6`
   - 后续 `containers` run `52913858422` 进行中，之后 `games`。
+
+## R2 containers 验证
+- run `52913858422`（commit `86abec8`）：**success**
+  - features profile containers 78 项，`differences={}`；stock **9116/9116**，all_scanned 3272/3272；layout/GKI `true`
+  - Image SHA256 `6168f7b31edf7c4dbcaf7f49fa03339323378badc041fa27365e3b1f503826f1`
+  - 后续 `games` run `52917503508` 已触发（in-progress）。
