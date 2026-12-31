@@ -756,6 +756,65 @@ bridge_proc() {
     ' /proc/stat /proc/vmstat 2>/dev/null
 }
 
+
+nft_template() {
+    case "${1:-}" in
+        ingress)
+            cat <<'EOF'
+# nft ingress 模板（需 CONFIG_NF_TABLES_NETDEV=y；网卡/网桥名请按实际修改）
+# nft -f 模板文件；本模块不自动应用，不触碰 netd 表。
+table inet ace6_ingress {
+    chain ingress {
+        type filter hook ingress device "br-ace6" priority filter; policy accept;
+        # 示例：丢弃来自 192.168.66.2 的 22 端口 TCP 入站（按需修改）
+        # ip saddr 192.168.66.2 tcp dport 22 drop
+    }
+}
+EOF
+            ;;
+        arp)
+            cat <<'EOF'
+# nft ARP 模板（需 CONFIG_NF_TABLES_ARP=y）
+table arp ace6_arp {
+    chain input {
+        type filter hook input priority filter; policy accept;
+        # 示例：仅允许指定源 MAC 的 ARP 请求
+        # arp saddr ether 02:00:00:00:00:01 accept
+    }
+}
+EOF
+            ;;
+        fib)
+            cat <<'EOF'
+# nft FIB 模板（需 CONFIG_NFT_FIB_IPV4/6=y；示例仅作用于 inet）
+table inet ace6_fib {
+    chain prerouting {
+        type filter hook prerouting priority mangle; policy accept;
+        # 示例：反向路径过滤（按需启用）
+        # fib saddr . iif oif missing drop
+    }
+}
+EOF
+            ;;
+        *) echo 'usage: control.sh nft_template ingress|arp|fib'; exit 2 ;;
+    esac
+}
+tc_template() {
+    cat <<'EOF'
+# tc flower 模板（需 CONFIG_NET_CLS_FLOWER 与所需 action；网卡按实际修改）
+# 只打印，不自动应用；不要覆盖厂商 wlan0/rmnet 默认队列。
+tc qdisc add dev wlan0 clsact
+tc filter add dev wlan0 ingress protocol ip flower ip_proto udp dst_port 3074 action gact pass
+tc filter add dev wlan0 egress protocol ip flower ip_proto tcp dst_port 443 action gact pass
+# 查看：tc -s filter show dev wlan0 ingress
+EOF
+}
+tools_report() {
+    for t in nbd-client usbip mount.nfs4 setfacl tc nft; do
+        if command -v "$t" >/dev/null 2>&1; then echo "$t=$(command -v "$t")"; else echo "$t=missing"; fi
+    done
+}
+
 case "$1" in
     usage) usage_report ;;
     who) who ;;
@@ -794,7 +853,10 @@ case "$1" in
     netdiag) netdiag ;;
     nft_nat) nft_nat "$2" ;;
     nft_forward) nft_forward "$2" "$3" "$4" "$5" "$6" ;;
+    nft_template) nft_template "$2" ;;
+    tc_template) tc_template ;;
+    tools) tools_report ;;
     binfmt) binfmt "$2" "$3" "$4" ;;
     weaknet) weaknet "$2" ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|binfmt register|remove <kind> <path>'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|nft_template ingress|arp|fib|tc_template|tools|binfmt register|remove <kind> <path>'; exit 2 ;;
 esac

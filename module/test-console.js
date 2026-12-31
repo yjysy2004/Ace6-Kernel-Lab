@@ -50,7 +50,7 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
 }}};
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
-assert(dom.guideCount.textContent.includes('63 项'));
+assert(dom.guideCount.textContent.includes('66 项'));
 assert.equal(dom.bbrVersion.value,'bbr3');
 assert.equal(dom.kernelRelease.textContent,'未读取到');
 assert.equal(dom.guideList.children.length, 8);
