@@ -102,7 +102,7 @@
 - main full-root run `52971852472`（`07a94d1`）正在验证 9116/120/override 0/模块 v2.6.0 打包；通过后“全功能内核”即成立。仍未刷机/发布。
 - 说明：P1 分支 `p1-nft-kabi` 保留作历史；Kernel Center 仍 main v2.6.0、v2.6.1 在测试 pre-release（未合 main）；ChargeKit v1.2.0 COUI 在独立仓库。
 
-## 6. Kernel Center v2.6.0 → v2.6.1
+## 6. Kernel Center v2.6.0 → v2.6.2
 
 - 原 v2.6.0 未改；工作副本 `/root/ktm-klab-work/kc-2.6.1`；输出目录 `KernelCenter-v2.6.1/`；pre-release `kernel-center-v2.6.1-test`（模块 `e2577db3…`、源码 `a213b760…`）。
 - 实现：BBR/CAKE 共享 `default_qdisc`（保存原始 CC/qdisc、统一期望、回读、回滚、按原值恢复、不猜 cubic/pfifo_fast）；weaknet 逐参数事务/partial/幂等/回滚；NAT/FWD 原子替换+旧表恢复；IP 转发 owner 共享；service 只恢复启用项并写失败日志；uninstall `restore-all`；配置/状态原子写与 `state.tx` 中断恢复；统一结果协议（BBR/CAKE/weaknet/NAT/FWD/DAMON/NTSYNC/binfmt，旧行兼容）；五页 UI（总览/性能/网络/监控/内核能力）、每项独立进度/“恢复此项”、诊断摘要、原始值/验证/IP 转发、恢复按钮。

@@ -69,3 +69,8 @@
 ## P1 合并 main（2026-12-31 晚）
 - `p1-nft-kabi` 合入 main（merge `40941d8`，清理 `07a94d1`），main 同时包含 P0 + bridge + flow/offload + synproxy；main full-root run `52971852472` 验证中。
 - 仍未发布/刷机；Kernel Center 仍 v2.6.0 main / v2.6.1 测试 pre-release。
+
+
+## FinaSU 2.3.0 / 模块 COUI（追加）
+- FinaSU pin 升级 v2.3.0（33493/UAPI7/同 signer）；R2 full-root run `52974419917` success 9116/features 120，Image `fde9dc47…`；uwu run `52977448700` 进行中。
+- Kernel Center v2.6.2 与 ChargeKit v1.2.0 均改为 COUI 风格；Kernel Center 已合 main `a9e99b5`。
