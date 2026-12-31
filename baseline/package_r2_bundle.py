@@ -21,6 +21,7 @@ def main(args):
     base.VERSION = args.version
     base.require(base.digest(args.template.read_bytes()) == base.TEMPLATE_SHA, 'Beta3 template digest mismatch')
     profile = getattr(args, 'profile', 'daily-root')
+    base.KSU_FULL = base.ksu_full(profile)
     image = base.read_kernel_artifact(args.kernel_artifact, profile)
     with zipfile.ZipFile(args.template) as tz:
         anykernel = base.transform_anykernel(tz.read('anykernel.sh')).decode('utf-8')
