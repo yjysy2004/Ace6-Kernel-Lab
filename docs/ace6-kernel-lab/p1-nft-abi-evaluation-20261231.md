@@ -44,7 +44,7 @@
 ## 审计修复：synproxy 改用 KABI reserve（2026-12-31 晚）
 - 审计指出 `NF_CT_EXT_SYNPROXY -> NF_CT_EXT_ACCT` 在运行时开启 conntrack accounting 时会冲突；旧方案不再推荐。
 - 新分支 `p1-nft-kabi` `21db59a`：移除 synproxy enum/ext 长度项，把 `struct nf_conn_synproxy`（12B）+ 4B magic 放入 `struct nf_conn` 尾部两个 `ANDROID_KABI_RESERVE`（16B）；`nfct_synproxy` 用 magic 判断存在性；不占 ACCT、不改 `nf_ct_ext` 布局。
-- run `52948457307` 构建中；KABI reserve 占用需评审（vendor 可能使用），并需运行时/真机验证。
+- `ANDROID_KABI_RESERVE` 按 `android_kabi.h` 是 LTS 回移预留 padding，不是 vendor 接口；`ANDROID_KABI_BACKPORT_OK` 未标，`ANDROID_OEM_DATA(1)` 未动。主要风险变为未来 LTS 回移/升级占用同字段；需评审并做运行时/真机验证。
 
 
 ## KABI run 结果与最终候选（2026-12-31 更晚）
