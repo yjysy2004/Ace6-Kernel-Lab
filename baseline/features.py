@@ -86,6 +86,8 @@ def report(profile, text):
     expected.update(dict.fromkeys(P0_DEPS, 'y'))
     if req.get('NTFS3_FS') == 'y':
         expected['NTFS3_FS_POSIX_ACL'] = 'y'
+    # P1 all: assert bridge options
+    expected.update(NF_TABLES_BRIDGE='y', NFT_BRIDGE_META='y', BRIDGE_NETFILTER='n')
     for option in ('SYSVIPC','PID_NS','IPC_NS','POSIX_MQUEUE','NTSYNC','NTFS3_FS','SQUASHFS','USER_NS'):
         expected.setdefault(option, 'n')
     if 'finasu' not in features:
