@@ -119,8 +119,8 @@
     <section class="card" id="statusCard">
       <h2>当前状态</h2>
       <div class="status-grid">
-        <div><span>TCP 拥塞控制</span><strong id="tcpNow">—</strong></div>
-        <div><span>默认队列</span><strong id="qdiscNow">—</strong></div>
+        <div><span>当前拥塞控制</span><strong id="tcpNow">—</strong></div>
+        <div><span>当前默认队列</span><strong id="qdiscNow">—</strong></div>
         <div><span>Wi-Fi 驱动</span><strong id="wifiNow">—</strong></div>
         <div><span>Droidspaces 模块</span><strong id="droidspacesNow">—</strong></div>
         <div><span>NTSYNC 驱动</span><strong id="ntsyncDriverNow">—</strong></div>
@@ -133,12 +133,10 @@
         <div><span>低延迟优先</span><strong id="netprioNow">—</strong></div>
         <div><span>弱网优化</span><strong id="weaknetNow">—</strong></div>
         <div><span>容器 NAT</span><strong id="nftnatNow">—</strong></div>
-        <div><span>接管前拥塞控制</span><strong id="origCcNow">—</strong></div>
-        <div><span>接管前默认队列</span><strong id="origQdiscNow">—</strong></div>
         <div><span>BBR 回读验证</span><strong id="bbrVerifiedNow">—</strong></div>
         <div><span>IP 转发</span><strong id="ipfwdNow">—</strong></div>
       </div>
-      <p class="hint">“接管前”是模块首次修改时保存的恢复基准（关闭/恢复时按它回写），不是当前运行值；当前运行值看上面 TCP 拥塞控制/默认队列。</p>
+      <p class="hint">“当前”实时读取自 /proc；模块首次修改前保存的“接管前 CC/队列”仅在 BBR/CAKE 详情中显示，用于关闭/恢复时回写。</p>
     </section>
 
     <section class="card" id="switchesCard">

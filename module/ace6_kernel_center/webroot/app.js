@@ -577,8 +577,6 @@
     setText('weaknetNow', memoryState(state.WEAKNET_NOW));
     if ($('netprioApps')) $('netprioApps').value = state.NETPRIO_APPS || '';
     if ($('nftnatNow')) setText('nftnatNow', memoryState(state.NFT_NAT_NOW));
-    if ($('origCcNow')) setText('origCcNow', state.ORIG_TCP_CC || '未记录');
-    if ($('origQdiscNow')) setText('origQdiscNow', state.ORIG_QDISC || '未记录');
     if ($('bbrVerifiedNow')) setText('bbrVerifiedNow', state.BBR_VERIFIED === 'yes' ? '已回读' : '未验证');
     if ($('ipfwdNow')) setText('ipfwdNow', state.IP_FORWARD === '1' ? '已开启' : (state.IP_FORWARD === '0' ? '关闭' : '未知'));
     if ($('bbrDetail')) setText('bbrDetail', 'SUPPORTED=' + (state.BBR_SUPPORTED || '未知') + ' · ENABLED=' + (state.BBR_SETTING || '未设置') + ' · VERIFIED=' + (state.BBR_VERIFIED || '未知') + ' · EFFECTIVE=' + (state.BBR_EFFECTIVE || 'unknown') + '（无延迟实测） · 原始CC=' + (state.ORIG_TCP_CC || '未记录') + ' · 原始队列=' + (state.ORIG_QDISC || '未记录'));
