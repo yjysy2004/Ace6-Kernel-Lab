@@ -100,12 +100,12 @@ if [[ ! -d $SRC ]]; then
       git -C "$SRC" apply --whitespace=nowarn "$HERE/$patch.patch"
     done
     python3 "$HERE/fix_fanotify_susfs.py" "$SRC/fs/notify/fdinfo.c"
-    python3 "$HERE/fix_abi_layout.py" "$SRC"
     install -m 0644 "$HERE/susfs/fs/susfs.c" "$SRC/fs/susfs.c"
     install -m 0644 "$HERE/susfs/include/linux/susfs.h" "$SRC/include/linux/susfs.h"
     install -m 0644 "$HERE/susfs/include/linux/susfs_def.h" "$SRC/include/linux/susfs_def.h"
     sh "$SRC/drivers/kernelsu/tools/check_susfs_inline.sh" "$SRC"
   fi
+  python3 "$HERE/fix_abi_layout.py" "$SRC"
   printf '%s\n' "$state" > "$WORK/r2.inputs"
 else
   [[ -f $WORK/r2.inputs && $(<"$WORK/r2.inputs") == "$state" ]] || {
