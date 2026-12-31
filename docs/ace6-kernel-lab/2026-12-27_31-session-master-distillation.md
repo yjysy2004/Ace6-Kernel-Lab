@@ -160,3 +160,10 @@
 4. Kernel Center UI 逐项彻底重写、`EFFECTIVE` 业务实测；SELinux/NFS-CIFS 环境项。
 5. KSM 私有记账、ZSWAP memcg、trace_array、NTSYNC 真关闭、其余 60 组候选未实现项。
 6. 所有 P1 分支未合 main、未发布；R2/uwu 新镜像未刷机。
+
+## 5.4 v1.1.2（uwu 配置警告清理，2026-12-31 23:36 CST）
+
+- uwu 接入 `dedupe_config.py` 并把 `uwu/bbrv3.config` 的 `DEFAULT_CUBIC/BBR/RENO` 显式关闭；run `52989756493`（main `e88f770`）**success**，configure `warning: override` **58→0**（含 `DEFAULT_BBR3 changes choice state`），配置仍 `DEFAULT_BBR3=y`/`DEFAULT_TCP_CONG="bbr3"`。
+- uwu ABI：matched 4871 / mismatched 0 / missing_unexplained 0；P0 23/23、forbidden 0、HMBIRD absent；Image `1f8d718ee14c7b669f08d029d87131e4eb81c3a46df6687587356dca906fc33e`；build/modules warning 16/8 仍是 Makefile recipe 类，未动。
+- 统一打包 run `52991471218` success：`Ace6-Kernel-Release-v1.1.2/`，R2 run `52987624914`（Image `c49d29da…`，choice 警告已清）、uwu run `52989756493`；模块 Kernel Center v2.6.3 / ChargeKit v1.2.0-ace6.38；SHA256SUMS 4 项全 OK、AK3 无 module.prop。
+- 仍未发布、未刷机；剩余 P0：真机 boot/网络/充电回归、AERA FinaSU 2.3 资产、真实 vendor .ko 验签；双 Rec 按用户确认跳过；KSM 暂缓。
