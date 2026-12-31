@@ -47,3 +47,12 @@
 | Beta3 ZIP，18,439,301 字节 | `a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667` |
 
 本目录只收录可复核的结论和步骤。设备镜像、私钥、账号令牌、未脱敏日志和用户数据不入库。
+
+## 2026-12-31 追加
+
+- [会话蒸馏：内核、ABI 实验与 Kernel Center v2.6.1](2026-12-31-session-distillation.md)
+- [R2 非 root ABI guard 修复与四 profile 验证](r2-nonroot-control-20261231.md)
+- [P1 NFT ABI 评估](p1-nft-abi-evaluation-20261231.md)
+- [Kernel Center v2.6.1 实现记录](kernel-center-v2.6.1-implementation-notes.md)
+
+当日结果：`control`/`storage`/`containers`/`games` 四个 R2 profile 均通过 9116/9116 与 layout/GKI；P1 bridge/flow/synproxy 仍未过 ABI 门禁，独立分支与实验记录保留，未合入 `main`。
