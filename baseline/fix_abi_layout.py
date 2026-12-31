@@ -92,6 +92,51 @@ def main(src_root):
     print('abi guard: IPVLAN_L3S now depends on NET_L3_MASTER_DEV (L3S disabled, L2/L3 kept)')
 
 
+    # P1 bridge: NETFILTER_FAMILY_BRIDGE adds hooks_bridge inside netns_nf
+    # (net->nf), shifting struct net. Move it to a hidden tail field of
+    # struct net and patch the few references; netns_nf stays stock.
+    nf_h = src / 'include/net/netns/netfilter.h'
+    ns_h = src / 'include/net/net_namespace.h'
+    if nf_h.exists() and ns_h.exists():
+        t = nf_h.read_text()
+        blk = ('#ifdef CONFIG_NETFILTER_FAMILY_BRIDGE\n'
+               '\tstruct nf_hook_entries __rcu *hooks_bridge[NF_INET_NUMHOOKS];\n'
+               '#endif\n')
+        if blk in t:
+            nf_h.write_text(t.replace(blk, '', 1))
+        ns = ns_h.read_text()
+        if 'kabi_hooks_bridge' not in ns:
+            anchor = re.search(r'\n\} __randomize_layout;', ns)
+            if not anchor:
+                raise SystemExit('abi guard bridge: struct net closing brace not found')
+            tail = '''
+	/* ABI guard (ace6/P1 bridge): hooks_bridge relocated from netns_nf;
+	 * appended at tail and hidden from genksyms so struct net stays stock. */
+#ifdef CONFIG_NETFILTER_FAMILY_BRIDGE
+#ifndef __GENKSYMS__
+	struct nf_hook_entries __rcu *kabi_hooks_bridge[NF_INET_NUMHOOKS];
+#endif
+#endif
+} __randomize_layout;'''
+            ns = ns[:anchor.start()] + tail + ns[anchor.end():]
+            ns_h.write_text(ns)
+        files = [
+            'include/linux/netfilter.h',
+            'net/netfilter/core.c',
+            'net/bridge/br_netfilter_hooks.c',
+        ]
+        n = 0
+        for rel in files:
+            f = src / rel
+            if not f.exists():
+                continue
+            ft = f.read_text()
+            c = ft.count('net->nf.hooks_bridge')
+            if c:
+                f.write_text(ft.replace('net->nf.hooks_bridge', 'net->kabi_hooks_bridge'))
+                n += c
+        print(f'abi guard: bridge hooks_bridge moved to hidden net tail ({n} refs)')
+
 if __name__ == '__main__':
     if len(sys.argv) != 2:
         raise SystemExit('usage: fix_abi_layout.py <kernel-src-root>')
