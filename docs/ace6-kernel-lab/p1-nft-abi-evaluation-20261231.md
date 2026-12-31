@@ -54,3 +54,8 @@
 
 ## 最终候选（已同步 main）
 - `p1-nft-kabi` `9774de5` run `52953768335`：**success，stock 9116/9116，3272/3272，features 7/checked 120，layout/GKI true**，Image `81dce57858a4c84595a152b50e76202fcbbc7e844cf9523764993acee40faac2`；module job 按预期 skipped（非 main 不打包旧模块）；双 recovery 已由用户确认此前测过，不再要求。
+
+
+## 配置去重后续
+- `d5d0cb8` run `52955382946`：**success 9116/9116**，Image `527bd3e7dee8954471c31bbffa49b9679651269acc62cdd28a023d5ec817aeb8`；override reassigning 42→5。
+- 进一步把带尾注释的 `# CONFIG_X is not set # ABI...` 纳入去重/归一化，`a15fcfd` run `52957200608` 确认中。
