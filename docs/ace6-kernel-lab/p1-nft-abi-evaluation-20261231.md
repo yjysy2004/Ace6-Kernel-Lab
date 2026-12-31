@@ -33,3 +33,9 @@
 ## flow-syn / bridge 更新（2026-12-31 更晚）
 - `p1-flow-syn` `bc96a55`（run `52934723392`）：**success，stock 9116/9116，all_scanned 3272/3272，features 117，layout/GKI true**；Image SHA256 `3447fdde6c410f928c4164ddcaecff2fa23f95dc3978ed5fa70da56e13e80bf3`；验证 flow offload_timeout guard 与 synproxy ACCT 槽别名互不干扰。
 - `p1-bridge-abi` `d0f461f`（run `52934848752`）：编译失败，`nf_queue.c` 等仍引用 `net->nf.hooks_bridge`；全树自动替换后 `b2f5daf` 重跑 run `52938083627`，待结果。bridge 方案尚未被证伪。
+
+
+## bridge-abi 结果（2026-12-31 更晚）
+- `p1-bridge-abi` `b2f5daf`（run `52938083627`）：**success，stock 9116/9116，all_scanned 3272/3272，features 7/checked 120（含 3 项 bridge 断言），layout/GKI true**；Image SHA256 `43dd2fae748fc19925e597a4a169a2e49aa4453cff1c5982a3c48df5c530cfd9`。
+- 首轮 `d0f461f` 编译失败是漏改 `nf_queue.c`/`br_input.c`/`nfnetlink_hook.c` 引用，非 ABI；改为全树替换 10 处后通过。
+- 三功能合并分支 `p1-nft-all` `096e62c`：run `52942374952`，待确认。
