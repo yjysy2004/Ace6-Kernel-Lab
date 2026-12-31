@@ -65,7 +65,9 @@ def audit(raw):
                   config=all(cfg.get(k) == v for k, v in required.items()))
     return dict(checks=checks, policy_match=all(checks.values()), vendor_symbols=len(vendor),
                 protected_module_access=len(allowed & protected),
-                module_signatures_verified=False, flash_approved=False)
+                module_signatures_verified=False, signature_verification='not_performed',
+                policy_scope='certificate blob/access/protected/rfkill/vendor/config only; module signatures not cryptographically verified',
+                flash_approved=False)
 
 
 if __name__ == '__main__':

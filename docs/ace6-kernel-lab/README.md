@@ -47,3 +47,11 @@
 | Beta3 ZIP，18,439,301 字节 | `a0167f9b85f9683071565f425f02dae946fcdcf23cfbfd1ae0e587acd36d4667` |
 
 本目录只收录可复核的结论和步骤。设备镜像、私钥、账号令牌、未脱敏日志和用户数据不入库。
+
+## 2026-12-31 追加
+
+- [**Ace6 项目会话总蒸馏（12-27→12-31）：AERA Recovery、ChargeKit、内核与 Kernel Center**](2026-12-27_31-session-master-distillation.md)（已合并 Rec/内核/模块全部内容）
+- 证据报告：[R2 非 root ABI guard 与四 profile](r2-nonroot-control-20261231.md)、[P1 NFT ABI 评估](p1-nft-abi-evaluation-20261231.md)
+- 设计档案：[60 组功能候选](ace6-candidates.md)、[运行时决定](runtime-decisions.md)
+
+当日结果：R2 `control`/`storage`/`containers`/`games` 四个 profile 均通过 9116/9116 与 layout/GKI；P1 flow（含 offload）、synproxy、bridge 单功能及三功能合并均已通过 9116；所有 P1 分支独立、未合 `main`、未发布。

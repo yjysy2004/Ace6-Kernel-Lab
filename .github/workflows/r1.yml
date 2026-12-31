@@ -3,11 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: '只查版本 / 生成单项候选补丁 / 编译锁定基线（刷机包请用 r2-package.yml）'
+        description: '只查版本 / 生成单项候选补丁 / 编译锁定基线（发布请用 ace6-release.yml）'
         type: choice
         required: true
         default: check
         options: [check, update-finasu, update-fengchi, update-oneplus, build]
+      build_module:
+        description: '非 main 分支是否也打包 Kernel Center 模块（main 始终打包；实验分支默认跳过，避免打包旧模块）'
+        type: boolean
+        required: false
+        default: false
       profile:
         description: '功能组合（仅 build 生效；root 档内建 FinaSU v2.2.3 与完整 SUSFS）'
         type: choice
@@ -161,7 +166,7 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   module:
-    if: inputs.mode == 'build'
+    if: inputs.mode == 'build' && (github.ref_name == 'main' || inputs.build_module == true)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
