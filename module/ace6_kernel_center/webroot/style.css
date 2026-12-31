@@ -441,3 +441,17 @@ body{background:radial-gradient(1100px 480px at 50% -14%,var(--accent-soft),tran
   .status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (prefers-reduced-motion:reduce){.card{animation:none}*{transition:none !important}}
+
+
+/* ============================================================
+ * 性能与文案修正（v2.6.4）
+ * Android WebView 上 sticky + backdrop-filter、卡片入场动画与多层阴影
+ * 会造成明显滚动掉帧；这里去掉模糊/动画/重阴影，保留 COUI 视觉层次。
+ * ============================================================ */
+.pager{-webkit-backdrop-filter:none !important;backdrop-filter:none !important;background:var(--card) !important;box-shadow:none !important}
+.card{animation:none !important;box-shadow:none !important}
+.status-grid > div{box-shadow:none !important}
+.chip,.hero-mark,.page-tab.on{box-shadow:none !important}
+.pager,.page-tab{transition:none !important}
+.card .status-grid > div{background:var(--surface-2)}
+@media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}

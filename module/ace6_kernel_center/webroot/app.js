@@ -786,7 +786,6 @@
       var tab = $('page' + p.charAt(0).toUpperCase() + p.slice(1));
       if (tab) tab.className = 'page-tab' + (on ? ' on' : '');
     });
-    if (name === 'performance' || name === 'network') { try { refresh(); } catch (e) {} }
   }
   function initPages() {
     var map = { pageOverview: 'overview', pagePerformance: 'performance', pageNetwork: 'network', pageMonitor: 'monitor', pageKernel: 'kernel' };

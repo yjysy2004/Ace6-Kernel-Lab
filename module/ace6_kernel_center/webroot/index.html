@@ -133,11 +133,12 @@
         <div><span>低延迟优先</span><strong id="netprioNow">—</strong></div>
         <div><span>弱网优化</span><strong id="weaknetNow">—</strong></div>
         <div><span>容器 NAT</span><strong id="nftnatNow">—</strong></div>
-        <div><span>原始拥塞控制</span><strong id="origCcNow">—</strong></div>
-        <div><span>原始默认队列</span><strong id="origQdiscNow">—</strong></div>
+        <div><span>接管前拥塞控制</span><strong id="origCcNow">—</strong></div>
+        <div><span>接管前默认队列</span><strong id="origQdiscNow">—</strong></div>
         <div><span>BBR 回读验证</span><strong id="bbrVerifiedNow">—</strong></div>
         <div><span>IP 转发</span><strong id="ipfwdNow">—</strong></div>
       </div>
+      <p class="hint">“接管前”是模块首次修改时保存的恢复基准（关闭/恢复时按它回写），不是当前运行值；当前运行值看上面 TCP 拥塞控制/默认队列。</p>
     </section>
 
     <section class="card" id="switchesCard">

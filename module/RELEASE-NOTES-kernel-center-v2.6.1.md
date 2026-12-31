@@ -39,3 +39,11 @@
 - 诊断新增 `NFT_FLOW_TABLE/NFT_FLOW_OFFLOAD/NFT_SYNPROXY/NFT_BRIDGE` 检查：只在 IKCONFIG 明确为 y 时标 normal，读不到时标 unverifiable，不把“未验证”当正常。
 - 功能指南 66→69 项（flow offload / SYNPROXY / bridge 族），并修正 P0 说明中“P1 未编入”的旧文案。
 - 测试：validate 通过、console 通过（69 项）、test-control **101 passed**（新增 7 项 P1 模板/诊断断言）；版本 v2.6.3 / versionCode 26003。
+
+---
+
+# v2.6.4（性能与文案修正）
+
+- 性能：移除 sticky 导航 `backdrop-filter` 模糊、卡片入场动画、卡片/状态格/按钮重阴影及切页重复刷新，改善 Android WebView 滚动掉帧。
+- 文案：状态“原始拥塞控制 / 原始默认队列”改为“接管前拥塞控制 / 接管前默认队列”，并注明是首次修改前保存的恢复基准、不是当前运行值。
+- 版本 v2.6.4 / versionCode 26004；test-control 101 passed。
