@@ -361,6 +361,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B uwu/check_features.py "$OUT/config.txt" --json-out "$OUT/features.json" | tee "$OUT/features.json"
+
+      - name: Build ARM64 Image
         run: |
           set -euo pipefail
           export PATH="$TOOLBIN:$PATH"
