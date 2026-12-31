@@ -93,7 +93,7 @@
   - flow：`NF_FLOW_TABLE` 加 `struct net.ft`（尾部隐藏）且给 `nf_tcp_net`/`nf_udp_net` 加 `offload_timeout`；把这些字段迁到隐藏 `struct netns_ft`（`offload_timeout_tcp/_udp`），改 `nf_flow_table_core.c`、`nf_conntrack_standalone.c`、`nf_conntrack_proto_tcp.c`、`nf_conntrack_proto_udp.c` 8 处引用；修 `(void)tn`；flow-full 通过。
   - synproxy：`NF_CT_EXT_SYNPROXY` 新增 enum 槽，`struct nf_ct_ext.offset[]` 变大；别名到 stock 未用的 `NF_CT_EXT_ACCT` 槽位（ACCT 默认关闭），保持 enum/struct 不变；通过。注意 ACCT 扩展开启时存在槽位冲突风险，属实验方案。
   - bridge：`netns_nf.hooks_bridge` 位于 `struct net.nf` 前部，改为 `struct net` 尾部隐藏 `kabi_hooks_bridge`（5 处引用）；待构建结果。
-- 全部为实验分支：**未合 main、未发布、未刷机（flash_approved:false / DO-NOT-FLASH）**；`p1-nft-kabi`（KABI reserve 方案）已通过 9116/9116，ACCT 保持独立，作为最终候选；`p1-nft-all`（ACCT 别名）仅历史实验；待 `ba9be87`（已合 main）最终构建确认后进入真机 boot + 双 recovery 验证与评审。
+- 全部为实验分支：**未合 main、未发布、未刷机（flash_approved:false / DO-NOT-FLASH）**；`p1-nft-kabi`（KABI reserve 方案）已通过 9116/9116，ACCT 保持独立，作为最终候选；`p1-nft-all`（ACCT 别名）仅历史实验；待最终构建确认后进入真机 boot 验证与评审；**双 recovery 已由用户确认此前测过可用，不再作为本轮待验证项**。
 - 证据：[p1-nft-abi-evaluation-20261231.md](p1-nft-abi-evaluation-20261231.md)、输出 `P1-NFT-ABI研究报告.md`、`P1-NFT-bisect-20261231.md`、`Ace6-Kernel-P1-flow-full-syn-alias-构建结果.md`。
 
 ## 6. Kernel Center v2.6.0 → v2.6.1
@@ -126,13 +126,13 @@
 - **实验分支与 main 分叉（P1）**：`p1-nft-kabi` 已 `git merge main`（`ba9be87`），当前相对 main 的 behind=0，模块随 main 为 v2.6.0；`r1.yml` 去掉 `build` 对 `module` 的 `needs` 依赖（否则非 main 跳过 module 会连带跳过 build）；`r1.yml` 新增 `build_module`（默认 false）；非 main 分支不再自动打包 Kernel Center 模块（main 始终打包），避免实验构建产出旧 v2.5.0 模块；`r1` 文案由不存在的 `r2-package.yml` 改为 `ace6-release.yml`。P1 分支与 main 的合并/重基（17/10 分叉）待 KABI 验证后做，不直接整分支合 main。
 - **Release 工作流（P1）**：`ace6-release.yml` 默认 R2 run 从旧 `52707919896` 改为 `52898802865`（full-root），新增 `r2_profile`（默认 full-root），artifact 名按 profile 生成；uwu 默认 run 改为 `52892336277`（artifact `ace6-uwu-finasu-1` 已验证存在）；Kernel Center 版本从 `module.prop` 动态读取，移除硬编码 v2.5.0；发布说明提醒 GKI 签名未做密码学验证。
 - **GKI 签名标记（P1/P2）**：`gki_policy.py` 保留 `module_signatures_verified=False`，新增 `signature_verification='not_performed'`、`policy_scope=...`，明确 policy_match 只覆盖证书 blob/表/rfkill/vendor/config，不等于模块签名已验；真正密码学验证仍待补。
-- **配置覆盖警告（P2）**：尚未清理；`baseline/test_gki_policy.py` 2 tests 通过；workflow YAML 解析通过。
+- **配置覆盖警告（P2）**：尚未清理；`baseline/test_gki_policy.py` 2 tests 通过；workflow YAML 解析通过。`gki_policy.py` 改签名状态后 main/P1 的 `inputs.sha256` 曾漏同步（导致最终 run 输入校验失败），已补并重跑；`p1-nft-kabi` 最终 commit `9774de5`、run `52953768335` 待确认。
 - 以上改动提交 `d58fa9f`（main），P1 KABI 结果出来后再做分支合并/重基与最终评审。
 
 ## 9. 未完成/未验证（不标通过）
 
 1. P1 三功能合并 `p1-nft-all`（`de97044`）已通过 9116/9116；但审计指出 synproxy 的 ACCT 槽别名与 conntrack accounting 运行时冲突，**不再作为正式候选**；`p1-nft-kabi`（`21db59a`）改用 KABI reserve 方案，待构建/评审；尚未合 main/发布/刷机。
-2. 真机：新内核刷入/启动/AVB、双 recovery、NFSv4/ACL、nft/tc/CIFS/DAMON、SELinux 策略、NFS/CIFS 服务器挂载；ChargeKit DTBO/PPS/APDO/11V 完整回归。
+2. 真机：新内核刷入/启动/AVB、NFSv4/ACL、nft/tc/CIFS/DAMON、SELinux 策略、NFS/CIFS 服务器挂载；ChargeKit DTBO/PPS/APDO/11V 完整回归。**双 recovery 用户已确认此前测过可用，不再作为本轮待验证项。**
 3. AERA：4G/5G 跳变、运营商显示两项已知问题；UI 主程序仍预编译。
 4. Kernel Center UI 逐项彻底重写、`EFFECTIVE` 业务实测；SELinux/NFS-CIFS 环境项。
 5. KSM 私有记账、ZSWAP memcg、trace_array、NTSYNC 真关闭、其余 60 组候选未实现项。
