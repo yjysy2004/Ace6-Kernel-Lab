@@ -151,8 +151,8 @@ def main(src_root):
         patch('net/netfilter/nf_flow_table_core.c', [
             ('timeout -= tn->offload_timeout;', 'timeout -= net->ft.offload_timeout_tcp;', 1),
             ('timeout -= tn->offload_timeout;', 'timeout -= net->ft.offload_timeout_udp;', 1),
-            ('timeout = tn->offload_timeout;', 'timeout = net->ft.offload_timeout_tcp;', 1),
-            ('timeout = tn->offload_timeout;', 'timeout = net->ft.offload_timeout_udp;', 1),
+            ('timeout = tn->offload_timeout;', 'timeout = net->ft.offload_timeout_tcp;\n\t\t(void)tn;', 1),
+            ('timeout = tn->offload_timeout;', 'timeout = net->ft.offload_timeout_udp;\n\t\t(void)tn;', 1),
         ])
         patch('net/netfilter/nf_conntrack_standalone.c', [
             ('&tn->offload_timeout', '&net->ft.offload_timeout_tcp', 1),
