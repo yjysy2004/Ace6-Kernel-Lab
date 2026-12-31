@@ -19,8 +19,10 @@ STOCK_RELEASE = '6.6.118-android15-8-ge10635625ae9-abogki577807702-4k'
 _HERE = Path(__file__).resolve().parent
 _FINASU = json.loads((_HERE / 'upstream.lock.json').read_text())['finasu']
 _IDENTITY = json.loads((_HERE / 'plq110-identity.json').read_text())
-KSU_FULL = (f"v{_FINASU['tag'][1:]}-{_FINASU['ref'][:8]}@"
-            f"{_IDENTITY['manager_name']}-{_IDENTITY['brand_prefix']}-daily-root-4k")
+def ksu_full(profile='daily-root'):
+    return (f"v{_FINASU['tag'][1:]}-{_FINASU['ref'][:8]}@"
+            f"{_IDENTITY['manager_name']}-{_IDENTITY['brand_prefix']}-{profile}-4k")
+KSU_FULL = ksu_full()
 IMAGE_NAME = f'Ace6-R2-daily-root-{VERSION}-AnyKernel3.zip'
 MODULE_VERSION = 'v1.1.0'
 MODULE_NAME = f'Ace6-Kernel-Center-{MODULE_VERSION}.zip'
@@ -55,7 +57,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def read_kernel_artifact(path):
+def read_kernel_artifact(path, profile='daily-root'):
     with zipfile.ZipFile(path) as z:
         require(z.testzip() is None, 'kernel artifact ZIP corrupt')
         image = z.read('Image')
@@ -66,9 +68,9 @@ def read_kernel_artifact(path):
                 and abi['stock']['missing'] == [] and abi['stock']['changed'] == {}, 'kernel ABI mismatch')
         require(json.loads(z.read('task-layout.json'))['layout_match'], 'task layout mismatch')
         require(json.loads(z.read('gki-policy.json'))['policy_match'], 'GKI policy mismatch')
-        features = report('daily-root', embedded(image))
+        features = report(profile, embedded(image))
         require(features['feature_match'] and features['checked'] >= 90, 'embedded configuration mismatch')
-        require(STOCK_RELEASE.encode() in image and KSU_FULL.encode() in image, 'release identity missing')
+        require(STOCK_RELEASE.encode() in image and ksu_full(profile).encode() in image, 'release identity missing')
         require(audit(image)['policy_match'], 'Image GKI policy mismatch')
         return image
 
@@ -101,11 +103,11 @@ def transform_anykernel(data):
     return text.encode('utf-8')
 
 
-def build_info(template, image):
+def build_info(template, image, profile='daily-root'):
     fields = dict(line.split('=', 1) for line in template.read('build-info.txt').decode().splitlines())
     fields.update(UTS_RELEASE=STOCK_RELEASE, KERNEL_COMMIT=COMMIT, KERNEL_IMAGE_SHA256=digest(image),
-                  BUILD_RUN=str(BUILD_RUN), PROFILE='daily-root', PACKAGE_VERSION=VERSION,
-                  KERNEL_BRAND=BRAND, KSU_VERSION_FULL=KSU_FULL,
+                  BUILD_RUN=str(BUILD_RUN), PROFILE=profile, PACKAGE_VERSION=VERSION,
+                  KERNEL_BRAND=BRAND, KSU_VERSION_FULL=ksu_full(profile),
                   MODULE_PACKAGE=MODULE_NAME, MANAGER_SUFFIX='云卷云舒意')
     fields.pop('PACKAGE_BETA', None)
     return ''.join(f'{k}={v}\n' for k, v in fields.items()).encode('utf-8')

@@ -119,6 +119,7 @@ jobs:
       - name: Package R2 and uwu kernels (split modules)
         env:
           R2_RUN: ${{ inputs.r2_run_id }}
+          R2_PROFILE: ${{ inputs.r2_profile }}
           UWU_RUN: ${{ inputs.uwu_run_id }}
           VER: ${{ inputs.version }}
         run: |
@@ -132,7 +133,7 @@ jobs:
           python3 -B baseline/package_r2_bundle.py \
             --kernel-artifact "$RUNNER_TEMP/rel/r2kernel.zip" --template "$TPL" \
             --out "$RUNNER_TEMP/rel/r2out" --version "$VER" --commit "$COMMIT" \
-            --build-run "$R2_RUN" --split-modules --module-zip "$KC" --module-zip "$CK"
+            --profile "$R2_PROFILE" --build-run "$R2_RUN" --split-modules --module-zip "$KC" --module-zip "$CK"
           python3 -B uwu/package_ak3.py --image "$UWU_IMG" --template "$TPL" \
             --out "$RUNNER_TEMP/rel/uwuout" --version "$VER" --run "$UWU_RUN" \
             --split-modules --module-zip "$KC" --module-zip "$CK"

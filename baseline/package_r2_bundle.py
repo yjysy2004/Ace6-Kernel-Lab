@@ -20,10 +20,13 @@ def main(args):
     base.BUILD_RUN = str(args.build_run)
     base.VERSION = args.version
     base.require(base.digest(args.template.read_bytes()) == base.TEMPLATE_SHA, 'Beta3 template digest mismatch')
-    image = base.read_kernel_artifact(args.kernel_artifact)
+    profile = getattr(args, 'profile', 'daily-root')
+    image = base.read_kernel_artifact(args.kernel_artifact, profile)
     with zipfile.ZipFile(args.template) as tz:
-        anykernel = base.transform_anykernel(tz.read('anykernel.sh')).decode('utf-8').replace('FinaSU 2.2.1', 'FinaSU 2.2.2')
-        build_info = base.build_info(tz, image).decode('utf-8')
+        anykernel = base.transform_anykernel(tz.read('anykernel.sh')).decode('utf-8')
+        for old in ('FinaSU 2.2.1', 'FinaSU 2.2.2'):
+            anykernel = anykernel.replace(old, 'FinaSU ' + base._FINASU['tag'][1:])
+        build_info = base.build_info(tz, image, profile).decode('utf-8')
     split = getattr(args, 'split_modules', False)
     build_info = re.sub(r'(?m)^MODULE_PACKAGE=.*$', 'MODULE_PACKAGE=' + ('separate:ace6_kernel_center,ace6_charge_kit' if split else 'bundled:ace6_kernel_center,ace6_charge_kit'), build_info)
     modules = {}
@@ -39,7 +42,7 @@ def main(args):
     ck_name = next((Path(v).name for v in module_files.values() if 'ChargeKit' in Path(v).name), 'Ace6-ChargeKit.zip')
     common_tail = f'''- 仅替换当前活动槽 boot 内核；不改 vendor_boot / vendor_dlkm / dtbo / vbmeta。
 - FinaSU {base._FINASU['tag'][1:]}（{base._FINASU['version_code']} / UAPI {base._FINASU['uapi']}）+ SUSFS 2.4.0 Inline；`Kernel build`：{base.KSU_FULL}。
-- 新增内核功能：NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护）+ ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 表达式（未开 flow offload/netdev/ARP/bridge/FIB/SYNPROXY）、IPVLAN（L2/L3；L3S 关闭，用 veth+bridge 替代）、VETH/BRIDGE、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303、USB 串口/ACM/FTDI 内建、Landlock；KSM/ZSWAP/MPTCP/fanotify/CGROUP_PIDS 因原厂 ABI 未编入。
+- 新增内核功能：NFS/ISO9660/UDF/Btrfs/XFS/NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6 + P0（XFRM/DUP/FIB/NETDEV/ARP）+ P1（bridge 族/flow offload/SYNPROXY，已过 9116 ABI guard）、IPVLAN（L2/L3；L3S 关闭，用 veth+bridge 替代）、VETH/BRIDGE、vhost-net、virtio-net、USB/IP、CH341/CP210X/PL2303、USB 串口/ACM/FTDI 内建、Landlock；KSM/ZSWAP/MPTCP/fanotify/CGROUP_PIDS 因原厂 ABI 未编入。
 - 离线门禁通过不代表真机通过；请先备份并自行验收充电、Wi-Fi、基带、存储。
 '''
     if split:
@@ -95,4 +98,5 @@ if __name__ == '__main__':
     ap.add_argument('--module-zip', action='append', default=[], required=True, type=Path)
     ap.add_argument('--notes-file', type=Path)
     ap.add_argument('--split-modules', action='store_true', help='put module ZIPs beside the AK3 instead of embedding')
+    ap.add_argument('--profile', default='daily-root', help='kernel profile for identity/feature checks')
     main(ap.parse_args())
