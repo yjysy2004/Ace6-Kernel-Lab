@@ -54,4 +54,4 @@
 - 证据报告：[R2 非 root ABI guard 与四 profile](r2-nonroot-control-20261231.md)、[P1 NFT ABI 评估](p1-nft-abi-evaluation-20261231.md)
 - 设计档案：[60 组功能候选](ace6-candidates.md)、[运行时决定](runtime-decisions.md)
 
-当日结果：R2 `control`/`storage`/`containers`/`games` 四个 profile 均通过 9116/9116 与 layout/GKI；P1 flow（含 offload）、synproxy、bridge 及 flow+syn 组合均已通过 9116，三功能合并构建中；所有 P1 分支独立、未合 `main`、未发布。
+当日结果：R2 `control`/`storage`/`containers`/`games` 四个 profile 均通过 9116/9116 与 layout/GKI；P1 flow（含 offload）、synproxy、bridge 单功能及三功能合并均已通过 9116；所有 P1 分支独立、未合 `main`、未发布。
