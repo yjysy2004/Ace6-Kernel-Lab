@@ -49,6 +49,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Enforce uwu alignment policy (r2feat=true, hmbird=false)
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.r2feat }}" != "true" ] || [ "${{ inputs.hmbird }}" = "true" ]; then
+            echo "uwu alignment policy: r2feat must be true and hmbird must be false (Fengchi/HMBIRD excluded)" >&2
+            exit 1
+          fi
+
       - name: Prepare directories
         run: |
           echo "SRC=$RUNNER_TEMP/uwu-src" >> "$GITHUB_ENV"
@@ -349,7 +357,10 @@ jobs:
           grep -E '^CONFIG_(KSU|KSU_SUSFS|KSU_HOOK_SUSFS_INLINE|HEADERS_INSTALL)' "$OUT/.config" | tee "$OUT/finasu-config.txt"
           cp "$OUT/.config" "$OUT/config.txt"
 
-      - name: Build ARM64 Image
+      - name: Check P0 feature assertions (uwu alignment)
+        run: |
+          set -euo pipefail
+          python3 -B uwu/check_features.py "$OUT/config.txt" --json-out "$OUT/features.json" | tee "$OUT/features.json"
         run: |
           set -euo pipefail
           export PATH="$TOOLBIN:$PATH"
@@ -428,6 +439,7 @@ jobs:
             ${{ runner.temp }}/uwu-out/Module.symvers
             ${{ runner.temp }}/uwu-out/System.map
             ${{ runner.temp }}/uwu-out/abi-report.json
+            ${{ runner.temp }}/uwu-out/features.json
             ${{ runner.temp }}/uwu-out/abi-report.txt
             ${{ runner.temp }}/uwu-out/modules.log
             ${{ runner.temp }}/uwu-out/hmbird-patch.log
