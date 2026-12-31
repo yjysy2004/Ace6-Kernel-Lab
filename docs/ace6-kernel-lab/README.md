@@ -51,6 +51,7 @@
 ## 2026-12-31 追加
 
 - [全会话蒸馏（12-27→12-31）：AERA、ChargeKit、内核与 Kernel Center](2026-12-27_31-full-session-distillation.md)
+- [另一会话：旧 AK3 功能盘点、R2 起步与 Kernel Center 起源（12-27~12-28）](2026-12-27_28-kernel-feature-inventory-session.md)
 - [12-31 内核/ABI/模块蒸馏](2026-12-31-session-distillation.md)
 - [R2 非 root ABI guard 修复与四 profile 验证](r2-nonroot-control-20261231.md)
 - [P1 NFT ABI 评估](p1-nft-abi-evaluation-20261231.md)

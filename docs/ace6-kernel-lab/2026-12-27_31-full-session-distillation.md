@@ -1,6 +1,8 @@
 # 2026-12-27 → 12-31 全会话蒸馏：AERA Recovery、ChargeKit、Ace6 内核与 Kernel Center
 
 > 本文件基于当前 DSH 会话完整转录解压后整理：`session.v4.jsonl.zstd` 解压 149 MiB、33,097 条事件、366 turn、3,831 条 assistant 消息、3,891 次工具调用、494 条真实用户消息（时间 12-27 14:53 → 12-31 16:30 CST）。此前 `2026-12-31-session-distillation.md` 只覆盖 12-31 内核/模块段，本文件是全会话主线；两文并存。
+> **会话边界**：AERA Recovery 属于本会话（3a58bb5e）；“旧 AK3 功能盘点 / R2 新内核起步 / 60 组候选 / Kernel Center v1.x 起源”属于另一条并行会话 `92fba729`，已单独蒸馏为 `2026-12-27_28-kernel-feature-inventory-session.md`，不要把两者混写。
+>
 > 原则：只记录有仓库/构建/发布/测试证据的事实；未验证项明确标注；不把“已配置/已构建”说成“真机已生效”。
 
 ## 1. 四条工作线总览
