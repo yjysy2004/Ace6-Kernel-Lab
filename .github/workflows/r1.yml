@@ -87,6 +87,11 @@ jobs:
           key: ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-${{ env.PROFILE }}-${{ hashFiles('baseline/*.patch', 'baseline/*.config', 'baseline/build.sh', 'baseline/features.py', 'baseline/upstream.lock.json', 'baseline/plq110-identity.json', 'baseline/susfs/**') }}
           restore-keys: |
             ace6-arm64-noble-clang18-v1-${{ hashFiles('baseline/stock.config') }}-
+      - name: ABI guard regression and signature verifier self-test
+        run: |
+          set -euo pipefail
+          python3 -m unittest baseline/test_abi_guards.py
+          python3 baseline/verify_module_signatures.py --self-test
       - name: Check inputs, build HMBIRD and link ARM64 Image
         id: compile
         run: |
