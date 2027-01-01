@@ -163,3 +163,12 @@
 - `service.sh`：NTSYNC/DAMON_RECLAIM/DAMON_LRU_SORT/NETPRIO/WEAKNET 统一用 `restore_control`（失败写入日志）；binfmt 失败日志带输出摘要。
 - 测试：fake binfmt_misc、fake misc+mknod、`restore-all` binfmt 成功/失败、netprio 重放失败保留旧表与配置、配置锁 stale 回收、`service.sh` 全量恢复+二次启动幂等；control 204 项、console、validate 全过。
 - 版本 v2.6.16 / versionCode 26016。
+
+
+# v2.6.17（IP 转发 owner 并发与 restore-all 漏判）
+
+- owner 文件并发：`ipfwd_acquire`/`ipfwd_release`/`ipfwd_remove_owner`/`ipfwd_release_all` 用 `$IPFWD_OWNERS.lock` 串行化；stale PID 自动回收；`restore-all` 改用 `ipfwd_release_all` 原子清空并恢复原值。
+- 修复 `_ipfwd_drop_owner` 提前 `mv` 造成 `nft_nat on` 时追加 owner 丢失 `ip_forward` 的 bug（`ip_forward + nft_nat` 仍为 2 个 owner）。
+- `restore-all` 在 nft 工具不可用时把 `NETPRIO=on` 也计入 `nft_unavailable`，不再假成功并删配置。
+- 测试：owner 锁 stale 回收、nft 不可用 + NETPRIO、owner 共存/释放；control 208 项、console、validate 全过。
+- 版本 v2.6.17 / versionCode 26017。

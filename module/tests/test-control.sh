@@ -461,6 +461,17 @@ ACE6_NTSYNC_DEV="$T/dev/ntsync" ACE6_SERVICE_LOG="$SVC_LOG" sh "$ROOT/ace6_kerne
 # cleanup after service test
 rm -f "$T/dev/ntsync"; run restore-all >/dev/null 2>&1 || true; rm -f "$T/proc/misc"
 
+# restore-all with nft unavailable must flag NETPRIO=on (table would remain) and keep config
+printf 'NETPRIO=on\n' > "$ACE6_CONF"; cp "$T/bin/nft" "$T/nft.real"; rm -f "$T/bin/nft"
+out=$(run restore-all); mv "$T/nft.real" "$T/bin/nft"
+echo "$out" | grep -q 'RESTORE_FAILED' && echo "$out" | grep -q 'nft_unavailable' && ok || bad "restore-all nft unavailable + NETPRIO: $out"
+[ -f "$ACE6_CONF" ] && ok || bad "restore-all nft unavailable removed config"
+# stale owner lock recovery
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_IPFWD_OWNERS"; rmdir "$ACE6_IPFWD_OWNERS.lock" 2>/dev/null || true
+mkdir -p "$ACE6_IPFWD_OWNERS.lock"; printf '999999\n' > "$ACE6_IPFWD_OWNERS.lock/pid"
+out=$(run ip_forward on); echo "$out" | grep -q 'IP_FWD=on' && ok || bad "stale ipfwd owner lock not recovered: $out"
+run ip_forward off >/dev/null; [ ! -e "$ACE6_IPFWD_OWNERS.lock" ] && ok || bad "ipfwd owner lock left"
+
 # P1 read-only templates (no rules applied)
 for t in flowtable synproxy bridge; do
     out=$(run nft_template "$t"); echo "$out" | grep -q 'table ' && ok || bad "nft_template $t missing table"
