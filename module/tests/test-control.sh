@@ -472,6 +472,17 @@ mkdir -p "$ACE6_IPFWD_OWNERS.lock"; printf '999999\n' > "$ACE6_IPFWD_OWNERS.lock
 out=$(run ip_forward on); echo "$out" | grep -q 'IP_FWD=on' && ok || bad "stale ipfwd owner lock not recovered: $out"
 run ip_forward off >/dev/null; [ ! -e "$ACE6_IPFWD_OWNERS.lock" ] && ok || bad "ipfwd owner lock left"
 
+# lock dir with no PID recovered after grace
+rmdir "$ACE6_CONF.lock" 2>/dev/null || true; mkdir -p "$ACE6_CONF.lock"
+run cake on >/dev/null; [ ! -e "$ACE6_CONF.lock" ] && ok || bad "pid-less config lock not reclaimed"
+run cake off >/dev/null 2>&1 || true
+# diagnose: IP_FWD=on without owner is abnormal
+rm -f "$ACE6_CONF" "$ACE6_IPFWD_OWNERS"; printf 'IP_FWD=on\n' > "$ACE6_CONF"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+run ip_forward off >/dev/null 2>&1 || true
+printf 'IP_FWD=on\n' > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'IP_FWD_OWNERS|abnormal' && ok || bad "diagnose missed IP_FWD config on without owner: $out"
+rm -f "$ACE6_CONF"
+
 # P1 read-only templates (no rules applied)
 for t in flowtable synproxy bridge; do
     out=$(run nft_template "$t"); echo "$out" | grep -q 'table ' && ok || bad "nft_template $t missing table"
