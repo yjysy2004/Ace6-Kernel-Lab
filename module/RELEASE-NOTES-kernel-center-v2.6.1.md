@@ -172,3 +172,11 @@
 - `restore-all` 在 nft 工具不可用时把 `NETPRIO=on` 也计入 `nft_unavailable`，不再假成功并删配置。
 - 测试：owner 锁 stale 回收、nft 不可用 + NETPRIO、owner 共存/释放；control 208 项、console、validate 全过。
 - 版本 v2.6.17 / versionCode 26017。
+
+
+# v2.6.18（僵锁回收与诊断补全）
+
+- 配置/owner 锁：若锁目录存在但没有 PID 文件（进程在写 PID 前被杀死），宽限 10 次后自动回收，避免后续写入永久失败；有 PID 时仍按 PID 存活判断。
+- `diagnose`：`IP_FWD_OWNERS` 增加“配置 IP_FWD=on 但 owner 缺失”判为 `abnormal`。
+- 测试：无 PID 锁回收、IP_FWD 配置 on 无 owner 诊断；control 210 项、console、validate 全过。
+- 版本 v2.6.18 / versionCode 26018。

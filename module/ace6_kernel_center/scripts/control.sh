@@ -23,13 +23,17 @@ state_get() {
     sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -n 1
 }
 _lock_acquire() {
-    _lk_lock="$1.lock"; _lk_tries=0
+    _lk_lock="$1.lock"; _lk_tries=0; _lk_nopid=0
     while ! mkdir "$_lk_lock" 2>/dev/null; do
         if [ -f "$_lk_lock/pid" ]; then
             _lk_op=$(cat "$_lk_lock/pid" 2>/dev/null)
             if [ -n "$_lk_op" ] && ! kill -0 "$_lk_op" 2>/dev/null; then
                 rm -f "$_lk_lock/pid" 2>/dev/null; rmdir "$_lk_lock" 2>/dev/null; continue
             fi
+        elif [ -d "$_lk_lock" ]; then
+            # Lock acquired but killed before writing its PID: reclaim after a short grace.
+            _lk_nopid=$((_lk_nopid + 1))
+            if [ "$_lk_nopid" -ge 10 ]; then rmdir "$_lk_lock" 2>/dev/null; _lk_nopid=0; continue; fi
         fi
         _lk_tries=$((_lk_tries + 1))
         [ "$_lk_tries" -ge 30 ] && return 1
@@ -1263,6 +1267,7 @@ diagnose() {
     owners=$(tr '\n' ',' < "$IPFWD_OWNERS" 2>/dev/null | sed 's/,$//')
     if [ -n "$owners" ] && [ "$(ipfwd_now)" != 1 ]; then printf 'IP_FWD_OWNERS|abnormal|%s|1/owner 存在但未开启|owner+sysfs|重新应用 owner 或恢复\n' "$owners"
     elif [ -n "$owners" ]; then printf 'IP_FWD_OWNERS|normal|%s|owner 存在且 ip_forward=1|owner+sysfs|无\n' "$owners"
+    elif [ "$(get_conf IP_FWD)" = on ]; then printf 'IP_FWD_OWNERS|abnormal|none|配置 on 应有 ip_forward owner|config+owner|重新开启 IP 转发开关\n'
     elif [ "$(ipfwd_now)" = 1 ] && [ "$(state_get ORIG_IP_FORWARD)" = 0 ]; then printf 'IP_FWD_OWNERS|warning|%s|ip_forward=1 但无 owner|sysfs+state|可能被系统/其它应用开启；本模块不拥有\n' "$(ipfwd_now)"
     else printf 'IP_FWD_OWNERS|normal|%s|无 owner|owner+sysfs|无\n' "${owners:-none}"; fi
     for pair in "NFT_FLOW_TABLE:NF_FLOW_TABLE" "NFT_FLOW_OFFLOAD:NFT_FLOW_OFFLOAD" "NFT_SYNPROXY:NFT_SYNPROXY" "NFT_BRIDGE:NF_TABLES_BRIDGE"; do
