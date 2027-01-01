@@ -55,3 +55,11 @@
 - 设计档案：[60 组功能候选](ace6-candidates.md)、[运行时决定](runtime-decisions.md)
 
 当日结果：R2 `control`/`storage`/`containers`/`games` 四个 profile 均通过 9116/9116 与 layout/GKI；P1 flow（含 offload）、synproxy（KABI reserve）、bridge 单功能及三功能合并均通过 9116；最终候选 `p1-nft-kabi` `a15fcfd` 已同步 main 并通过，override reassigning 0；所有 P1 分支独立、未合 `main`、未发布。
+
+
+## 2027-01-01 追加
+
+- [ChargeKit 2027-01-01 适配蒸馏：双引擎门禁、审计修复、WebUI 性能与多机型/许可边界](2027-01-01-chargekit-dual-engine-webui-distillation.md)
+- 当日结果：ChargeKit `v1.4.1-ace6.46`（v1.3.0 双引擎 → v1.4.0 审计修复 → v1.4.1 WebUI 性能）；统一正式版 **`ace6-v1.2.0`**（Stock 6.6.118 + uwu 6.6.142 HMBIRD + Kernel Center v2.6.19 + ChargeKit v1.4.1）；旧正式 Latest `r2-daily-root-v1.0.2` 被正式版取代。`v1.3.1` 误改已撤回删除。
+- 真机反馈：ChargeKit v1.4.0 WebUI 打开/轮询卡顿；设备 Kernel Center v2.6.8 分类旧。前者 v1.4.1 已优化（模拟 harness 126/126，真机待验）；后者 v2.6.19 已归位（需安装新模块）。
+- Ace 6 当前参数保持不变；其他机型不写规则、维持原厂；以后扩展只允许 QC/PD 与 PPS 55W。
