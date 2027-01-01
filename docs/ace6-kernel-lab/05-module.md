@@ -60,3 +60,10 @@ RELEASE-NOTES.md
 - Browser 直接打开 `webroot/index.html` 或普通浏览器没有 `window.ksu` 桥接，页面会提示从 FinaSU 管理器打开。
 - NTSYNC 节点默认关闭，打开后也可能被 SELinux 拒绝；它不能让不支持 NTSYNC 的 Wine 突然支持。
 - 模块状态、内核开关和安装包都不替代实机验收；每次内核更新后先确认内核报告和 Root 状态，再打开模块。
+
+
+## v2.6.19 测试与验证说明
+
+- Host 模拟：`module/tests/test-control.sh` 增至 239 项，覆盖多进程配置/owner 并发、锁等待与超时、binfmt 注册成功（FIFO 模拟内核创建条目）/失败、`diagnose` 的 binfmt/ntsync/DAMON 一致性。
+- 隔离环境：`unshare -n` 下用模块自带 nft 实测 nat/fwd/prio 规则建表/列出/删除；真实 `/proc/misc` 的 ntsync minor 做临时 mknod/删除。
+- 未覆盖：SELinux、FinaSU WebView 实机表现、触控手感、真实网络/流量（需真机与 AERA 恢复环境）。

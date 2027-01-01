@@ -180,3 +180,13 @@
 - `diagnose`：`IP_FWD_OWNERS` 增加“配置 IP_FWD=on 但 owner 缺失”判为 `abnormal`。
 - 测试：无 PID 锁回收、IP_FWD 配置 on 无 owner 诊断；control 210 项、console、validate 全过。
 - 版本 v2.6.18 / versionCode 26018。
+
+
+# v2.6.19（并发压测/锁修复、binfmt 成功路径与诊断补全）
+
+- 锁实现：`_lock_acquire` 先在锁目录写 `pid.tmp.$$` 再原子 mv 成 `pid`，并回读确认归属；失败即返回不再裸写。PID 失效仅当仍指向同一 PID 才回收；无 PID 锁改为目录 mtime 超过 30 秒才回收（避免刚创建锁被误判僵锁）。修复 10 进程并发 `set_conf` 丢键问题（实测 9/10）。
+- 并发测试：10 进程并发写 10 个键（全部存在、无重键、无锁/临时残留）；等待存活锁持有者后成功；锁被占用超时失败且不写键；8 进程并发 owner on/off（owner 唯一、ip_forward 正确、无锁残留）。
+- binfmt：`register` 写入 `register` 后最多等待 1 秒回读 enabled（兼容 FIFO 模拟内核创建条目），仍失败则 `BINFMT_VERIFY_FAILED`；测试覆盖成功路径（FIFO 模拟）与内核实测失败路径。
+- 诊断：`diagnose` 新增 `BINFMT_STATE`、`NTSYNC_STATE`、`DAMON_RECLAIM_STATE`、`DAMON_LRU_SORT_STATE`，检查配置与运行时/条目一致性（abnormal/warning/unsupported/normal）；测试覆盖。
+- 真实环境（当前容器，非恢复系统）：隔离 netns 中用模块自带 nft 1.0.9 实测 `ace6_nat`/`ace6_fwd`/`ace6_prio` 建表、列出、删除通过；用真实 `/proc/misc`（ntsync 258）实测 mknod 临时节点/删除通过。SELinux 未挂载、FinaSU WebUI/触控与真实网络流量仍需实机验证。
+- 版本 v2.6.19 / versionCode 26019；test-control 239 项、console、validate 全过。
