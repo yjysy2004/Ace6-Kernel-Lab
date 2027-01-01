@@ -25,7 +25,7 @@ def anykernel(version, image_sha):
     return f'''#!/bin/bash
 # Ace 6 (PLQ110 / ktm / OP6113L1 / SM8750) — uwuAOSP 6.6.142 FinaSU compat build
 # Kernel: uwu 6.6.142 + FinaSU {_LOCK['tag'][1:]} + SUSFS 2.4.0 Inline + R2 features + BBRv3 default
-# HMBIRD v2: compatibility exports for sched-walt.ko only; HMBIRD scheduler is NOT included.
+# HMBIRD: in-tree KTM 6.6.142 port of the OPLUS 6.6.89 HMBIRD core (CONFIG_HMBIRD_SCHED=y; not engaged by default).
 # Boot-only: replaces the current slot boot kernel, preserves ramdisk and all other partitions.
 
 properties() {{ '
@@ -69,11 +69,11 @@ ui_print "[i] Root   : FinaSU {_LOCK['tag'][1:]} (UAPI {_LOCK['uapi']}, built-in
 ui_print "[i] SUSFS  : 2.4.0, all features, Inline"
 ui_print "[i] Features: Droidspaces/NTSYNC/NTFS3/SquashFS/USER_NS/netfilter/SMB-CIFS"
 ui_print "[i] Network : BBRv3 + FQ default (BBRv1 kept)"
-ui_print "[i] HMBIRD : compat exports only (scheduler not included)"
+ui_print "[i] HMBIRD : in-tree HMBIRD scheduler (CONFIG_HMBIRD_SCHED=y; off by default)"
 ui_print "[i] Target : current active boot slot only"
 ui_print "[i] Other  : init_boot / vendor_boot / vendor_dlkm / dtbo / vbmeta unchanged"
 ui_print " "
-ui_print "[!] 这是只换 boot 内核的测试包；未内置 HMBIRD 调度器；"
+ui_print "[!] 这是只换 boot 内核的测试包；HMBIRD 已编入但默认不接管；"
 ui_print "[!] 若当前系统要求 owner-AVB 签名，可能出现启动校验失败，需自行回滚。"
 ui_print " "
 
@@ -86,7 +86,7 @@ flash_boot
 ui_print " "
 ui_print "[OK] 刷入完成。重启后内核应为 6.6.142-android15-8-4k-uwu"
 ui_print "[OK] FinaSU 管理器应显示 Built-In / {_LOCK['version_code']} / UAPI {_LOCK['uapi']}"
-ui_print "[OK] HMBIRD 仅为兼容导出，不含完整风驰调度；sched-walt 可能加载但不代表风驰可用"
+ui_print "[OK] HMBIRD 已编入；默认不接管；启用与节点检查见 README-刷机须知"
 ui_print "[OK] 请先备份 boot，并准备回滚；刷后自检 Wi-Fi/基带/充电/存储"
 ui_print " "
 '''
@@ -103,14 +103,14 @@ def readme(version, image_sha):
 - 新增编入：NFS、ISO9660、UDF、Btrfs、XFS、NBD、CAKE、MACVLAN、VXLAN、nftables 核心 + inet/ipv4/ipv6（ABI 布局保护：`struct net` 的 nft 字段后置并隐藏于 genksyms）+ ct/nat/masq/redir/log/limit/reject/compat/hash/socket/tproxy/xfrm/osf/quota/queue/numgen/connlimit/tunnel 表达式（未开 flow offload/netdev/ARP/bridge/FIB/SYNPROXY）、IPVLAN（仅 L2/L3；L3S 关闭以避开 `NET_L3_MASTER_DEV`，用 veth+bridge 替代）、VETH/BRIDGE（L3S 替代）、vhost-net、virtio-net、USB/IP（core/vhci/host）、CH341/CP210X/PL2303 USB 串口、USB 串口/ACM/FTDI 内建、Landlock、块 I/O 延迟控制
 - 未编入（ABI 原因）：KSM、ZSWAP、MPTCP、fanotify、CGROUP_PIDS（会改原厂公共结构/数组计数导致 vendor CRC 不匹配）
 - {('**本包只含内核**（AK3）；模块同页分开发布，不内嵌（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。同页模块：`Ace6-Kernel-Center-' + str(RUNTIME.get('kc','?')) + '.zip`（Kernel Center ' + str(RUNTIME.get('kc','?')) + '：veth-bridge 脚本 + 自带 nft 1.0.9）与 `Ace6-ChargeKit-' + str(RUNTIME.get('ck','?')) + '.zip`（ChargeKit ' + str(RUNTIME.get('ck','?')) + '）；刷完内核重启后在 FinaSU 管理器 → 模块 分别安装，再重启一次。') if RUNTIME.get('split') else ('**随内核附带模块**：`ace6_kernel_center`（Kernel Center ' + str(RUNTIME.get('kc','?')) + '：含 veth+bridge 容器网络脚本 `scripts/veth-bridge.sh`、自带 nft 1.0.9 用户态 `bin/nft`）与 `ace6_charge_kit`（ChargeKit ' + str(RUNTIME.get('ck','?')) + '）；刷入时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载')}
-- **HMBIRD：仅 3 个兼容导出**（供 `sched-walt.ko` 加载），不含 HMBIRD 调度器和风驰策略
+- **HMBIRD：真调度类已编入**（`CONFIG_HMBIRD_SCHED=y`，作者 KTM 6.6.142 移植版；默认不接管）。启用前确认 `/proc/hmbird_sched/scx_enable` 存在（依赖 DT `/soc/oplus,hmbird/version_type/type=HMBIRD_OGKI`），写 `1` 启用、写 `0` 停用；该核心是 OPLUS 6.6.89 HMBIRD core 的移植，核心本身不含完整游戏策略栈，实机效果未验收
 - ABI：vendor 模块 4871 个导入符号 CRC 匹配、0 不匹配、707 模块间、0 缺失
 - 构建：run `{RUNTIME['run']}`；Image SHA-256：`{image_sha}`
 
 **安装前**
 1. 备份当前 `boot`（AK3 备份/recovery 均可），确认能回滚；
 2. 本包不是 owner-AVB 签名包；若系统强制校验，可能无法启动；
-3. HMBIRD 调度器未包含，不要把它当成完整风驰内核；
+3. HMBIRD 默认不接管，且为实验移植；节点不存在或启用失败时不要反复强写，先查 DT 与 dmesg；
 4. 刷后先检查 Wi-Fi、基带、充电、存储和 FinaSU 管理器。
 
 **FinaSU**：刷完内核后，用官方 `FinaSU_v{_LOCK['tag'][1:]}_{_LOCK['version_code']}-release.apk` 覆盖安装；不要同时加载旧 BakaSU/ReSukiSU 外置模块。
@@ -149,7 +149,7 @@ def main():
     build_info_text = f'''UTS_RELEASE=6.6.142-android15-8-4k-uwu
 KERNEL_IMAGE_SHA256={image_sha}
 KERNEL_REPO=https://github.com/s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu.git
-KERNEL_COMMIT=88c86f873ff6e13cc7cac96898db9e9ceefff4d5
+KERNEL_COMMIT=cb5ec4f03cafc358aabe1ccbd64dba8e1708bfb3
 FINASU_TAG={_LOCK['tag']}
 FINASU_REF={_LOCK['ref']}
 KSU_VERSION={_LOCK['version_code']}
@@ -161,8 +161,11 @@ BBR3=1
 BBR3_DEFAULT=1
 FQ_DEFAULT=1
 CIFS=1
-HMBIRD=compat-exports-only
-HMBIRD_V2_SCHEDULER=0
+HMBIRD=in-tree-ktm-port
+HMBIRD_V2_SCHEDULER=1
+HMBIRD_CONFIG=CONFIG_HMBIRD_SCHED=y
+HMBIRD_DEFAULT_ENABLED=0
+HMBIRD_ENABLE_NODE=/proc/hmbird_sched/scx_enable
 R2_FEATURES=Droidspaces,NTSYNC,NTFS3,SQUASHFS,USER_NS,TMPFS,NETFILTER_RECENT,NETFILTER_LOG
 BUILD_RUN={args.run}
 AK3_TEMPLATE_SHA256={TEMPLATE_SHA}

@@ -9,10 +9,10 @@ on:
         default: ktm-baseline
         options: [ktm-baseline, ktm-resukisu]
       hmbird:
-        description: '同时移植 R2 的 HMBIRD/风驰补丁（6.6.142 待验证）'
+        description: '启用 HMBIRD/风驰（新源码已内置则直接用；旧源码尝试移植补丁）'
         type: boolean
         required: true
-        default: false
+        default: true
       r2feat:
         description: '加入 R2 的容器/文件系统/NTSYNC/USER_NS/netfilter 功能'
         type: boolean
@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: true
 env:
   UWU_REPO: s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu
-  UWU_COMMIT: 88c86f873ff6e13cc7cac96898db9e9ceefff4d5
+  UWU_COMMIT: cb5ec4f03cafc358aabe1ccbd64dba8e1708bfb3
   SRC_CACHE_VERSION: v2
   FINASU_REPO: LyraVoid/FinaSU
   CLANG_URL: https://android.googlesource.com/platform/prebuilts/clang/host/linux-x86/+archive/refs/heads/android17-release/clang-r596125.tar.gz
@@ -49,11 +49,11 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Enforce uwu alignment policy (r2feat=true, hmbird=false)
+      - name: Enforce uwu alignment policy (r2feat=true)
         run: |
           set -euo pipefail
-          if [ "${{ inputs.r2feat }}" != "true" ] || [ "${{ inputs.hmbird }}" = "true" ]; then
-            echo "uwu alignment policy: r2feat must be true and hmbird must be false (Fengchi/HMBIRD excluded)" >&2
+          if [ "${{ inputs.r2feat }}" != "true" ]; then
+            echo "uwu alignment policy: r2feat must be true" >&2
             exit 1
           fi
 
@@ -240,10 +240,14 @@ jobs:
           python3 -B "$PWD/baseline/fix_fanotify_susfs.py" "$SRC/kernel/fs/notify/fdinfo.c"
           grep -n -A4 'fanotify_fdinfo' "$SRC/kernel/fs/notify/fdinfo.c" | head -12
 
-      - name: Apply HMBIRD patch (experimental)
+      - name: Prepare HMBIRD (in-tree source or legacy patch)
         if: inputs.hmbird
         run: |
           set -euo pipefail
+          if [ -d "$SRC/kernel/kernel/sched/hmbird" ] && grep -q '^CONFIG_HMBIRD_SCHED=y' "$SRC/configs/ktm-baseline.config"; then
+            echo "source already contains HMBIRD (KTM 6.6.142 port); skip legacy patch"
+            exit 0
+          fi
           install -D -m 0644 "$PWD/uwu/hmbird-official/include/linux/sched/hmbird.h" \
             "$SRC/kernel/include/linux/sched/hmbird.h"
           set +e
@@ -345,7 +349,11 @@ jobs:
           cat "$PWD/baseline/finasu.config" >> "$OUT/.config"
           # KSU_REQUIRE_PREINIT=1 requires generated headers during build.
           grep -q '^CONFIG_HEADERS_INSTALL=y$' "$OUT/.config" || echo 'CONFIG_HEADERS_INSTALL=y' >> "$OUT/.config"
-          if [ "${{ inputs.hmbird }}" = "true" ]; then echo 'CONFIG_HMBIRD_SCHED=y' >> "$OUT/.config"; fi
+          if [ "${{ inputs.hmbird }}" = "true" ]; then
+            echo 'CONFIG_HMBIRD_SCHED=y' >> "$OUT/.config"
+          else
+            echo '# CONFIG_HMBIRD_SCHED is not set' >> "$OUT/.config"
+          fi
           if [ "${{ inputs.r2feat }}" = "true" ]; then cat "$PWD/uwu/r2-features.config" >> "$OUT/.config"; fi
           cat "$PWD/uwu/bbrv3.config" >> "$OUT/.config"
           cat "$PWD/uwu/roadmap.config" >> "$OUT/.config"
@@ -361,7 +369,9 @@ jobs:
       - name: Check P0 feature assertions (uwu alignment)
         run: |
           set -euo pipefail
-          python3 -B uwu/check_features.py "$OUT/config.txt" --json-out "$OUT/features.json" | tee "$OUT/features.json"
+          HM=absent
+          if [ "${{ inputs.hmbird }}" = "true" ]; then HM=present; fi
+          python3 -B uwu/check_features.py "$OUT/config.txt" --hmbird "$HM" --json-out "$OUT/features.json" | tee "$OUT/features.json"
 
       - name: Build ARM64 Image
         run: |

@@ -4,8 +4,9 @@
 
 ## 当前锁定
 
-- FinaSU：`v2.2.3` / `b044a462` / 33493 / UAPI 7 / 签名证书仍为原 FolkSU 证书（716 字节，`2d89…8458`）。
+- FinaSU：`v2.3.0` / `34e9932b` / 33493 / UAPI 7 / 签名证书仍为原 FolkSU 证书（716 字节，`2d89…8458`）。
 - OnePlus 源码：`65b954a7`（未变）；风驰补丁：`31a29dcb`（未变）。
+- uwu 源码：`s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu` @ `cb5ec4f0`（2027-01-01 快照，含 in-tree HMBIRD；uwu-build 默认 `hmbird=true`）。
 - ACK `android15-6.6`：仅作人工回移参考，不参与构建；上游有新提交时**不要**随手改锁，先单独评估是否要回移。
 
 ## 更新 FinaSU（常规流程）
@@ -29,7 +30,7 @@
 5. 只改文档中说明性的版本号：`README.md`、`R2-FEATURES.md`、`docs/ace6-kernel-lab/01-build.md`、`module/` 说明和当前预发布说明（可 `grep -rn 'v2\.2\.3\|33493\|b044a462'` 对照旧版本）。
 6. 重新构建并过门禁：
    - R2：`gh workflow run r1.yml -f mode=build -f profile=daily-root`（看 9116/9116、3272/3272、layout、features、GKI policy）。
-   - uwu：`gh workflow run uwu-build.yml -f config=ktm-baseline -f toolchain=ubuntu-22.1.8 -f hmbird=false -f r2feat=true`（看 4871 匹配 / 0 不匹配）。
+   - uwu：`gh workflow run uwu-build.yml -f config=ktm-baseline -f toolchain=ubuntu-22.1.8 -f hmbird=true -f r2feat=true`（看 4871 匹配 / 0 不匹配、`hmbird_sched=y`、System.map 有 HMBIRD 符号；旧源码才走 legacy HMBIRD 补丁）。
 7. 用统一工作流打包发布：`ace6-release.yml`（输入 `r2_run_id`、`uwu_run_id`、`version`、`publish=true`），同一 Release 页输出 R2 内核、uwu 内核、Kernel Center ZIP、ChargeKit ZIP、`SHA256SUMS` 与说明；内核 AK3 不内嵌模块（FinaSU 拒绝含 `module.prop` 的 ZIP）。模块版本在 `module/ace6_kernel_center/module.prop`；如模块有改动记得先 `node module/test-console.js`、`python3 -B module/validate.py`、`python3 -B module/build.py`。
 8. 新包发布后清理被取代的预发布（`gh release delete <tag> --yes --cleanup-tag`），并更新 README 的“当前预发布”列表。
 

@@ -1,7 +1,10 @@
 # uwuAOSP / ReSukiSU 内核对比与后续适配
 
 记录日期：2026-12-29。状态：**文档与后续计划，尚未适配 uwuAOSP**。
+
 R2 daily-root、内核源码和 Release 不因本文档改变。
+
+> **更新（2027-01-01）**：uwu 线已切换作者新提交 `cb5ec4f`（6.6.142 源码 + KTM 移植 HMBIRD，`CONFIG_HMBIRD_SCHED=y` + 内置 FinaSU v2.3.0 + 我们的 R2 功能补丁），构建 run `53091508759` 通过：P0 23/23、ABI 4871/0/707、System.map 158 个 HMBIRD 符号；旧占位兼容导出不再生成。HMBIRD 默认不接管，真机未验收。下文中的“未见 HMBIRD / ReSukiSU 快照 / FinaSU 2.2.3”等均保留为 2026-12-29 当时状态，不再代表当前构建。
 
 参考仓库：
 [s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu](https://github.com/s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu)

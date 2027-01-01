@@ -6,7 +6,7 @@ on:
         description: 'R2 build run id (artifact ace6-r2-<r2_profile>-ANALYSIS-ONLY-DO-NOT-FLASH-1)'
         type: string
         required: true
-        default: '52898802865'
+        default: '52987624914'
       r2_profile:
         description: 'R2 build profile (must match the run artifact; full-root/daily-root/...)'
         type: string
@@ -16,12 +16,12 @@ on:
         description: 'uwu build run id (artifact ace6-uwu-finasu-1)'
         type: string
         required: true
-        default: '52892336277'
+        default: '53091508759'
       version:
         description: 'release version label, e.g. v1.0.9'
         type: string
         required: true
-        default: 'v1.0.9'
+        default: 'v1.1.6'
       publish:
         description: 'create/update unified GitHub pre-release (tag ace6-<version>)'
         type: boolean
@@ -173,10 +173,10 @@ jobs:
             echo "**测试包，刷前先备份 boot，刷后重启验收。** 本页同时放两种内核与配套模块，版本对应；内核 AK3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。"
             echo
             echo "- Stock 6.6.118 内核（R2 ${R2_PROFILE}）：从构建 run #${R2_RUN} 打包（FinaSU ${FINASU_LINE}）。"
-            echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU ${FINASU_LINE}）。"
+            echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU ${FINASU_LINE}）；源码已切到含 HMBIRD 的 cb5ec4f，真 HMBIRD 调度类已编入（默认不接管），vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided，HMBIRD 真机未验收。"
             echo "- 模块：Kernel Center ${KC_VERSION}（\`${KC_NAME}\`）与 ChargeKit ${CK_VERSION}（\`${CK_NAME}\`），由 main 提交 ${MODULE_COMMIT} 构建；内核产物来自 run #${R2_RUN}（commit ${R2_COMMIT}）；模块 ZIP 内 module.prop 版本已校验。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
-            echo "- ChargeKit ${CK_VERSION}：COUI 新界面（浅色卡片/绿色强调/深浅自适应）；保留 PPS 10.95A/120W 标签、DTBO 备份 SHA256 与还原 guard、配置 schema 2 迁移、2S 估算标注；Host 测试通过；真机 PPS/APDO/11V/DTBO 未测试。"
-            echo "- Kernel Center ${KC_VERSION}：版本从同次构建的 module.prop 读取（不再硬编码）；含 veth-bridge、mount-share、nft 模板/自有表、诊断与归因；具体功能以模块 ZIP 内 README 为准。"
+            echo "- ChargeKit ${CK_VERSION}：安装/更新时先查 pending，dtbo 已一致则跳过重复写入；保留 PPS 10.95A/120W 标签、DTBO 备份 SHA256 与还原 guard、WebUI 自适应与安全默认；Host 测试通过；真机 PPS/APDO/11V/DTBO 未测试。"
+            echo "- Kernel Center ${KC_VERSION}：版本从同次构建的 module.prop 读取；本版修复并发锁丢更新、binfmt 注册成功路径可测、diagnose 增补 binfmt/ntsync/DAMON 一致性；含 veth-bridge、mount-share、nft 模板/自有表、诊断与归因；具体功能以模块 ZIP 内 README 为准。"
             echo "- 安装顺序：先刷任一内核 AK3 → 重启 → 安装两个模块 ZIP → 重启；校验 \`SHA256SUMS\`。"
             echo "- Stock 6.6.118（R2 ${R2_PROFILE}）离线门禁：原厂导出 9116/9116、驱动依赖 3272/3272；uwuAOSP：vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided。离线通过不代表真机通过；GKI policy 的签名项未做密码学验证（见 gki-policy.json 的 signature_verification 字段）。"
             echo
@@ -212,8 +212,8 @@ jobs:
           TAG="ace6-${VER}"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" *.zip SHA256SUMS RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 + Kernel Center / ChargeKit）" --notes-file RELEASE-NOTES.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 HMBIRD + Kernel Center / ChargeKit）" --notes-file RELEASE-NOTES.md
           else
             gh release create "$TAG" *.zip SHA256SUMS RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY" --prerelease \
-              --title "Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 + Kernel Center / ChargeKit）" --notes-file RELEASE-NOTES.md
+              --title "Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 HMBIRD + Kernel Center / ChargeKit）" --notes-file RELEASE-NOTES.md
           fi
