@@ -351,6 +351,116 @@ echo "$out" | grep -q 'NETPRIO_DELETE_FAILED' && ok || bad "netprio delete failu
 assert_eq "$(sed -n 's/^NETPRIO=//p' "$ACE6_CONF")" on "netprio delete failure kept config on"
 run netprio off >/dev/null 2>&1 || true
 
+# netprio re-apply failure keeps old table and config
+rm -f "$T/tables/inet.ace6_prio" "$ACE6_CONF" 2>/dev/null || true
+run netprio on >/dev/null
+export NFT_FAIL=1; out=$(run netprio on); unset NFT_FAIL
+echo "$out" | grep -q 'NETPRIO_FAILED' && ok || bad "netprio reapply failure not reported: $out"
+[ -f "$T/tables/inet.ace6_prio" ] && ok || bad "netprio reapply failure lost old table"
+assert_eq "$(sed -n 's/^NETPRIO=//p' "$ACE6_CONF")" on "netprio reapply failure kept config on"
+run netprio off >/dev/null
+
+# config lock: normal writes leave no lock; stale lock with dead PID is recovered
+run cake off >/dev/null 2>&1 || true
+rm -f "$ACE6_CONF.lock/pid"; rmdir "$ACE6_CONF.lock" 2>/dev/null || true
+[ ! -e "$ACE6_CONF.lock" ] && ok || bad "config lock left after normal write"
+mkdir -p "$ACE6_CONF.lock"; printf '999999\n' > "$ACE6_CONF.lock/pid"
+run cake on >/dev/null; [ ! -e "$ACE6_CONF.lock" ] && ok || bad "stale config lock not recovered"
+run cake off >/dev/null 2>&1 || true
+
+# binfmt: fake binfmt_misc dir (env path); enabled-only detection; remove; failure
+BINFMT="$T/proc/sys/fs/binfmt_misc"
+mkdir -p "$BINFMT"; : > "$BINFMT/register"
+assert_eq "$(run status | sed -n 's/^BINFMT_NOW=//p')" off "binfmt_now empty"
+printf 'enabled\n' > "$BINFMT/ace6-box64"
+assert_eq "$(run status | sed -n 's/^BINFMT_NOW=//p')" on "binfmt_now enabled entry"
+printf 'disabled\n' > "$BINFMT/ace6-box64"
+assert_eq "$(run status | sed -n 's/^BINFMT_NOW=//p')" off "binfmt_now disabled entry"
+printf 'enabled\n' > "$BINFMT/ace6-qemu-x86_64"
+out=$(run binfmt remove qemu-x86_64 x); echo "$out" | grep -q 'BINFMT=off' && ok || bad "binfmt remove: $out"
+assert_eq "$(cat "$BINFMT/ace6-qemu-x86_64")" -1 "binfmt remove writes -1"
+assert_eq "$(sed -n 's/^BINFMT_QEMU_X86_64=//p' "$ACE6_CONF" 2>/dev/null)" '' "binfmt remove clears config"
+rm -f "$BINFMT/ace6-box64"; mkdir "$BINFMT/ace6-box64"
+out=$(run binfmt remove box64 x); echo "$out" | grep -q 'BINFMT_REMOVE_FAILED' && ok || bad "binfmt remove failure not reported: $out"
+rmdir "$BINFMT/ace6-box64"
+out=$(run binfmt register box64 /no/such/interp); echo "$out" | grep -q 'BINFMT_INTERPRETER_NOT_EXECUTABLE' && ok || bad "binfmt non-executable not rejected: $out"
+rm -f "$BINFMT/register"; assert_eq "$(run status | sed -n 's/^BINFMT_NOW=//p')" missing "binfmt_now missing register"
+
+# restore-all: binfmt enabled entry disabled; failure keeps config/state
+: > "$BINFMT/register"; printf 'enabled\n' > "$BINFMT/ace6-qemu-x86_64"
+printf 'BINFMT_QEMU_X86_64=/data/data/com.termux/files/usr/bin/qemu-x86_64\n' > "$ACE6_CONF"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORED=yes' && ok || bad "restore-all binfmt: $out"
+grep -q '^enabled' "$BINFMT/ace6-qemu-x86_64" 2>/dev/null && bad "restore-all left binfmt enabled" || ok
+rm -f "$BINFMT/ace6-qemu-x86_64"; mkdir "$BINFMT/ace6-qemu-x86_64"
+printf 'BINFMT_QEMU_X86_64=/data/data/com.termux/files/usr/bin/qemu-x86_64\n' > "$ACE6_CONF"
+out=$(run restore-all); echo "$out" | grep -q 'RESTORE_FAILED' && echo "$out" | grep -q 'binfmt' && ok || bad "restore-all binfmt failure not reported: $out"
+[ -f "$ACE6_CONF" ] && ok || bad "restore-all binfmt failure removed config"
+rmdir "$BINFMT/ace6-qemu-x86_64"; run restore-all >/dev/null 2>&1 || true
+
+# ntsync: fake /proc/misc + temp device path (requires mknod privilege)
+mkdir -p "$T/dev"; printf '200 ntsync\n' > "$T/proc/misc"
+export ACE6_NTSYNC_DEV="$T/dev/ntsync"
+MARK="$T/data/ace6_kernel_center.ntsync"; rm -f "$T/dev/ntsync" "$MARK"
+out=$(run ntsync on); echo "$out" | grep -q 'NTSYNC=on' && ok || bad "ntsync on: $out"
+[ -c "$T/dev/ntsync" ] && ok || bad "ntsync node not created"
+[ -f "$MARK" ] && ok || bad "ntsync mark missing"
+assert_eq "$(sed -n 's/^NTSYNC=//p' "$ACE6_CONF")" on "ntsync config on"
+assert_eq "$(run status | sed -n 's/^NTSYNC_NODE=//p')" yes "status ntsync node yes"
+out=$(run ntsync off); echo "$out" | grep -q 'NTSYNC=off' && ok || bad "ntsync off: $out"
+[ ! -e "$T/dev/ntsync" ] && ok || bad "ntsync node not removed"
+[ ! -f "$MARK" ] && ok || bad "ntsync mark not removed"
+: > "$T/proc/misc"; out=$(run ntsync on); echo "$out" | grep -q 'NTSYNC_DRIVER_MISSING' && ok || bad "ntsync missing driver not reported: $out"
+printf '200 ntsync\n' > "$T/proc/misc"
+unset ACE6_NTSYNC_DEV
+rm -f "$T/dev/ntsync"
+
+# service.sh: restore opt-in settings after boot using fake proc/sys/data
+run restore-all >/dev/null 2>&1 || true
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_STATE.tx" "$ACE6_WEAKNET_PREV" "$ACE6_IPFWD_OWNERS" "$T/tables/inet.ace6_nat" "$T/tables/inet.ace6_fwd" "$T/tables/inet.ace6_prio"
+printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"; printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+printf '0\n' > "$T/proc/sys/net/ipv4/tcp_mtu_probing"; printf '0\n' > "$T/proc/sys/net/ipv4/tcp_retries2"
+for k in tcp_syn_retries tcp_fastopen tcp_slow_start_after_idle; do printf '0\n' > "$T/proc/sys/net/ipv4/$k"; done
+mkdir -p "$T/dev" "$T/sys/module/damon_reclaim/parameters" "$T/sys/module/damon_lru_sort/parameters"
+printf 'N\n' > "$T/sys/module/damon_reclaim/parameters/enabled"; printf 'N\n' > "$T/sys/module/damon_lru_sort/parameters/enabled"
+printf '200 ntsync\n' > "$T/proc/misc"
+cat > "$ACE6_CONF" <<'CONF'
+BBR_VERSION=bbr3
+BBR=on
+CAKE=on
+IP_FWD=off
+NTSYNC=on
+DAMON_RECLAIM=on
+DAMON_LRU_SORT=on
+NETPRIO=on
+WEAKNET=on
+NFT_NAT=on
+FWD_ON=on
+FWD_PROTO=tcp
+FWD_PORT=2222
+FWD_TO_IP=192.168.66.2
+FWD_TO_PORT=22
+CONF
+SVC_LOG="$T/service.log"; rm -f "$SVC_LOG"; : > "$SVC_LOG"
+ACE6_NTSYNC_DEV="$T/dev/ntsync" ACE6_SERVICE_LOG="$SVC_LOG" sh "$ROOT/ace6_kernel_center/service.sh" 2>&1 | tail -2
+for k in BBR CAKE NTSYNC NETPRIO WEAKNET NFT_NAT FWD DAMON_RECLAIM DAMON_LRU_SORT; do
+  grep -q "restore $k: ok" "$SVC_LOG" && ok || bad "service restore $k not ok: $(cat "$SVC_LOG")"
+done
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" bbr3 "service bbr"
+assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" cake "service cake"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "service nat ip_forward"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 1 "service weaknet"
+assert_eq "$(cat "$T/sys/module/damon_reclaim/parameters/enabled")" Y "service damon reclaim"
+assert_eq "$(cat "$T/sys/module/damon_lru_sort/parameters/enabled")" Y "service damon sort"
+[ -c "$T/dev/ntsync" ] && ok || bad "service ntsync node"
+[ -f "$T/tables/inet.ace6_nat" ] && ok || bad "service nat table"
+[ -f "$T/tables/inet.ace6_fwd" ] && ok || bad "service fwd table"
+[ -f "$T/tables/inet.ace6_prio" ] && ok || bad "service netprio table"
+# idempotent second boot
+ACE6_NTSYNC_DEV="$T/dev/ntsync" ACE6_SERVICE_LOG="$SVC_LOG" sh "$ROOT/ace6_kernel_center/service.sh" 2>&1 | tail -1
+! grep -q 'FAILED' "$SVC_LOG" && ok || bad "service second run had failure: $(cat "$SVC_LOG")"
+# cleanup after service test
+rm -f "$T/dev/ntsync"; run restore-all >/dev/null 2>&1 || true; rm -f "$T/proc/misc"
+
 # P1 read-only templates (no rules applied)
 for t in flowtable synproxy bridge; do
     out=$(run nft_template "$t"); echo "$out" | grep -q 'table ' && ok || bad "nft_template $t missing table"

@@ -10,6 +10,9 @@ WEAKNET_PREV=${ACE6_WEAKNET_PREV:-$D/ace6_kernel_center.weaknet.prev}
 IPFWD_OWNERS=${ACE6_IPFWD_OWNERS:-$D/ace6_kernel_center.ipfwd}
 MODDIR=${0%/*}/..
 NFT=${ACE6_NFT:-$MODDIR/bin/nft}
+BINFMT_DIR=${ACE6_BINFMT_DIR:-$P/sys/fs/binfmt_misc}
+MISC=${ACE6_MISC:-$P/misc}
+NTSYNC_DEV=${ACE6_NTSYNC_DEV:-/dev/ntsync}
 
 get_conf() {
     [ -f "$CONF" ] || return 0
@@ -19,31 +22,65 @@ state_get() {
     [ -f "$STATE" ] || return 0
     sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -n 1
 }
-_atomic_set() {
-    file=$1; key=$2; val=$3
-    dir=${file%/*}; [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || return 1
-    tmp=$file.tmp.$$
-    if [ -f "$file" ]; then
-        awk -v k="$key=" 'index($0, k) != 1' "$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
-    fi
-    printf '%s=%s\n' "$key" "$val" >> "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
-    mv -f "$tmp" "$file" 2>/dev/null || { rm -f "$tmp"; return 1; }
-    chmod 0644 "$file" 2>/dev/null || true
+_lock_acquire() {
+    _lk_lock="$1.lock"; _lk_tries=0
+    while ! mkdir "$_lk_lock" 2>/dev/null; do
+        if [ -f "$_lk_lock/pid" ]; then
+            _lk_op=$(cat "$_lk_lock/pid" 2>/dev/null)
+            if [ -n "$_lk_op" ] && ! kill -0 "$_lk_op" 2>/dev/null; then
+                rm -f "$_lk_lock/pid" 2>/dev/null; rmdir "$_lk_lock" 2>/dev/null; continue
+            fi
+        fi
+        _lk_tries=$((_lk_tries + 1))
+        [ "$_lk_tries" -ge 30 ] && return 1
+        sleep 0.05 2>/dev/null || sleep 1
+    done
+    _last_lock=$_lk_lock
+    printf '%s\n' "$$" > "$_lk_lock/pid" 2>/dev/null || true
+    trap '_lock_release "$_last_lock"' 0
     return 0
+}
+_lock_release() {
+    _lk_lock=$1
+    if [ -n "$_lk_lock" ]; then rm -f "$_lk_lock/pid" 2>/dev/null; rmdir "$_lk_lock" 2>/dev/null; fi
+    _last_lock=''
+    return 0
+}
+_atomic_set() {
+    _as_file=$1; _as_key=$2; _as_val=$3
+    _as_dir=${_as_file%/*}; [ -d "$_as_dir" ] || mkdir -p "$_as_dir" 2>/dev/null || return 1
+    _lock_acquire "$_as_file" || return 1
+    _as_tmp=$_as_file.tmp.$$
+    _as_rc=0
+    if [ -f "$_as_file" ]; then
+        awk -v k="$_as_key=" 'index($0, k) != 1' "$_as_file" > "$_as_tmp" 2>/dev/null || _as_rc=1
+    else
+        : 2>/dev/null > "$_as_tmp" || _as_rc=1
+    fi
+    if [ "$_as_rc" = 0 ]; then printf '%s=%s\n' "$_as_key" "$_as_val" >> "$_as_tmp" 2>/dev/null || _as_rc=1; fi
+    if [ "$_as_rc" = 0 ]; then mv -f "$_as_tmp" "$_as_file" 2>/dev/null || _as_rc=1; fi
+    if [ "$_as_rc" != 0 ]; then rm -f "$_as_tmp" 2>/dev/null; else chmod 0644 "$_as_file" 2>/dev/null || true; fi
+    _lock_release "$_last_lock"
+    return "$_as_rc"
 }
 set_conf() { _atomic_set "$CONF" "$1" "$2"; }
 set_conf_many() {
-    dir=${CONF%/*}; [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || return 1
-    tmp=$CONF.tmp.$$
-    : 2>/dev/null > "$tmp" || return 1
-    if [ -f "$CONF" ]; then
-        keys=""; for pair in "$@"; do keys="$keys ${pair%%=*}"; done
-        awk -v keys="$keys" 'BEGIN{n=split(keys,a," "); for(i=1;i<=n;i++) k[a[i]]=1} {for(key in k) if(index($0, key"=")==1) next; print}' "$CONF" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    _sm_dir=${CONF%/*}; [ -d "$_sm_dir" ] || mkdir -p "$_sm_dir" 2>/dev/null || return 1
+    _lock_acquire "$CONF" || return 1
+    _sm_tmp=$CONF.tmp.$$
+    _sm_rc=0
+    : 2>/dev/null > "$_sm_tmp" || _sm_rc=1
+    if [ "$_sm_rc" = 0 ] && [ -f "$CONF" ]; then
+        _sm_keys=""; for _sm_pair in "$@"; do _sm_keys="$_sm_keys ${_sm_pair%%=*}"; done
+        awk -v keys="$_sm_keys" 'BEGIN{n=split(keys,a," "); for(i=1;i<=n;i++) k[a[i]]=1} {for(key in k) if(index($0, key"=")==1) next; print}' "$CONF" > "$_sm_tmp" 2>/dev/null || _sm_rc=1
     fi
-    for pair in "$@"; do printf '%s\n' "$pair" >> "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }; done
-    mv -f "$tmp" "$CONF" 2>/dev/null || { rm -f "$tmp"; return 1; }
-    chmod 0644 "$CONF" 2>/dev/null || true
-    return 0
+    if [ "$_sm_rc" = 0 ]; then
+        for _sm_pair in "$@"; do printf '%s\n' "$_sm_pair" >> "$_sm_tmp" 2>/dev/null || { _sm_rc=1; break; }; done
+    fi
+    if [ "$_sm_rc" = 0 ]; then mv -f "$_sm_tmp" "$CONF" 2>/dev/null || _sm_rc=1; fi
+    if [ "$_sm_rc" != 0 ]; then rm -f "$_sm_tmp" 2>/dev/null; else chmod 0644 "$CONF" 2>/dev/null || true; fi
+    _lock_release "$_last_lock"
+    return "$_sm_rc"
 }
 state_set() { _atomic_set "$STATE" "$1" "$2"; }
 TX="$STATE.tx"
@@ -82,11 +119,11 @@ orig_ensure() {
 }
 # write value and read back; rollback to before on failure
 write_verify() {
-    file=$1; want=$2; before=$(cat "$file" 2>/dev/null | tr -d ' \r\n')
-    printf '%s\n' "$want" > "$file" 2>/dev/null || return 1
-    got=$(cat "$file" 2>/dev/null | tr -d ' \r\n')
-    if [ "$got" != "$want" ]; then
-        [ -n "$before" ] && printf '%s\n' "$before" > "$file" 2>/dev/null
+    _wv_file=$1; _wv_want=$2; _wv_before=$(cat "$_wv_file" 2>/dev/null | tr -d ' \r\n')
+    printf '%s\n' "$_wv_want" > "$_wv_file" 2>/dev/null || return 1
+    _wv_got=$(cat "$_wv_file" 2>/dev/null | tr -d ' \r\n')
+    if [ "$_wv_got" != "$_wv_want" ]; then
+        [ -n "$_wv_before" ] && printf '%s\n' "$_wv_before" > "$_wv_file" 2>/dev/null
         return 1
     fi
     return 0
@@ -398,8 +435,8 @@ status() {
     printf 'DAMON_LRU_SORT_NOW=%s\n' "$(feature_now $S/module/damon_lru_sort/parameters/enabled)"
     [ -r $P/modules ] && printf 'WIFI_DRIVER=%s\n' "$(grep -q '^qca_cld3_kiwi_v2 ' $P/modules 2>/dev/null && echo yes || echo no)"
     printf 'DROIDSPACES_MODULE=%s\n' "$([ -d $D/modules/droidspaces ] && echo yes || echo no)"
-    printf 'NTSYNC_DRIVER=%s\n' "$(awk '$2 == "ntsync" {found=1} END {print found ? "yes" : "no"}' $P/misc 2>/dev/null)"
-    printf 'NTSYNC_NODE=%s\n' "$([ -c /dev/ntsync ] && echo yes || echo no)"
+    printf 'NTSYNC_DRIVER=%s\n' "$(awk '$2 == "ntsync" {found=1} END {print found ? "yes" : "no"}' "$MISC" 2>/dev/null)"
+    printf 'NTSYNC_NODE=%s\n' "$([ -c "$NTSYNC_DEV" ] && echo yes || echo no)"
     printf 'DAMON_RECLAIM_SETTING=%s\n' "$(get_conf DAMON_RECLAIM)"
     printf 'DAMON_LRU_SORT_SETTING=%s\n' "$(get_conf DAMON_LRU_SORT)"
     printf 'BBR_SETTING=%s\n' "$(get_conf BBR)"
@@ -575,7 +612,7 @@ netprio() {
         return 0
     fi
     uids=$(netprio_uids)
-    tmp="$D/ace6_kernel_center.nft.tmp"
+    nprio_rules="$D/ace6_kernel_center.nft.tmp"
     {
         echo 'table inet ace6_prio {'
         echo '    chain output {'
@@ -592,12 +629,15 @@ netprio() {
         echo '        udp dport != { 443, 80 } ip6 dscp set af41 accept'
         echo '    }'
         echo '}'
-    } > "$tmp" 2>/dev/null || { echo 'NETPRIO_TMP_FAILED'; exit 1; }
-    if ! nft_delete_own inet ace6_prio; then rm -f "$tmp"; echo 'NETPRIO_DELETE_FAILED'; exit 1; fi
-    "$NFT" -f "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; echo 'NETPRIO_FAILED'; exit 1; }
-    rm -f "$tmp" 2>/dev/null || true
+    } > "$nprio_rules" 2>/dev/null || { echo 'NETPRIO_TMP_FAILED'; exit 1; }
+    old_conf=$(get_conf NETPRIO)
+    set_conf NETPRIO on || { rm -f "$nprio_rules"; echo 'NETPRIO_FAILED'; exit 1; }
+    if ! nft_replace_own inet ace6_prio "$nprio_rules"; then
+        rm -f "$nprio_rules"; set_conf NETPRIO "${old_conf:-off}" >/dev/null 2>&1 || true
+        echo 'NETPRIO_FAILED'; exit 1
+    fi
+    rm -f "$nprio_rules" 2>/dev/null || true
     "$NFT" list table inet ace6_prio >/dev/null 2>&1 || { echo 'NETPRIO_VERIFY_FAILED'; exit 1; }
-    set_conf NETPRIO on || { echo 'NETPRIO_FAILED'; exit 1; }
     echo 'NETPRIO=on'; emit_result success yes yes yes unknown none "已应用 ace6_prio 并回读"
 }
 
@@ -689,18 +729,18 @@ nft_delete_own() {
     ! "$NFT" list table "$fam" "$table" >/dev/null 2>&1
 }
 nft_replace_own() {
-    fam=$1; table=$2; rules=$3
-    old="$D/ace6_kernel_center.nft.old.$$"; new="$D/ace6_kernel_center.nft.new.$$"
-    had=0
-    if "$NFT" list table "$fam" "$table" >/dev/null 2>&1; then
-        had=1; "$NFT" list table "$fam" "$table" > "$old" 2>/dev/null || { rm -f "$old" "$new"; return 1; }
+    _nr_fam=$1; _nr_table=$2; _nr_rules=$3
+    _nr_old="$D/ace6_kernel_center.nft.old.$$"; _nr_new="$D/ace6_kernel_center.nft.new.$$"
+    _nr_had=0
+    if "$NFT" list table "$_nr_fam" "$_nr_table" >/dev/null 2>&1; then
+        _nr_had=1; "$NFT" list table "$_nr_fam" "$_nr_table" > "$_nr_old" 2>/dev/null || { rm -f "$_nr_old" "$_nr_new"; return 1; }
     fi
-    { [ "$had" = 1 ] && echo "delete table $fam $table"; cat "$rules"; } > "$new" 2>/dev/null || { rm -f "$old" "$new"; return 1; }
-    if "$NFT" -f "$new" >/dev/null 2>&1 && "$NFT" list table "$fam" "$table" >/dev/null 2>&1; then
-        rm -f "$old" "$new" 2>/dev/null; return 0
+    { [ "$_nr_had" = 1 ] && echo "delete table $_nr_fam $_nr_table"; cat "$_nr_rules"; } > "$_nr_new" 2>/dev/null || { rm -f "$_nr_old" "$_nr_new"; return 1; }
+    if "$NFT" -f "$_nr_new" >/dev/null 2>&1 && "$NFT" list table "$_nr_fam" "$_nr_table" >/dev/null 2>&1; then
+        rm -f "$_nr_old" "$_nr_new" 2>/dev/null; return 0
     fi
-    if [ "$had" = 1 ]; then "$NFT" -f "$old" >/dev/null 2>&1 || true; else "$NFT" delete table "$fam" "$table" >/dev/null 2>&1 || true; fi
-    rm -f "$old" "$new" 2>/dev/null; return 1
+    if [ "$_nr_had" = 1 ]; then "$NFT" -f "$_nr_old" >/dev/null 2>&1 || true; else "$NFT" delete table "$_nr_fam" "$_nr_table" >/dev/null 2>&1 || true; fi
+    rm -f "$_nr_old" "$_nr_new" 2>/dev/null; return 1
 }
 nft_nat_now() {
     if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
@@ -799,11 +839,11 @@ binfmt_key() {
     case "$1" in qemu-x86_64) echo BINFMT_QEMU_X86_64 ;; box64) echo BINFMT_BOX64 ;; *) echo '' ;; esac
 }
 binfmt_now() {
-    [ -e /proc/sys/fs/binfmt_misc/register ] || { echo missing; return 0; }
+    [ -e "$BINFMT_DIR/register" ] || { echo missing; return 0; }
     found=0
     for n in ace6-box64 ace6-qemu-x86_64; do
-        [ -e "/proc/sys/fs/binfmt_misc/$n" ] || continue
-        grep -q '^enabled' "/proc/sys/fs/binfmt_misc/$n" 2>/dev/null && found=1
+        [ -e "$BINFMT_DIR/$n" ] || continue
+        grep -q '^enabled' "$BINFMT_DIR/$n" 2>/dev/null && found=1
     done
     [ "$found" = 1 ] && echo on || echo off
 }
@@ -814,24 +854,24 @@ binfmt() {
     key=$(binfmt_key "$kind")
     [ -n "$key" ] || { echo 'INVALID_BINFMT_KIND'; exit 2; }
     if [ "$op" = "register" ]; then
-        [ -e /proc/sys/fs/binfmt_misc/register ] || { echo 'BINFMT_MISC_UNAVAILABLE'; exit 1; }
+        [ -e "$BINFMT_DIR/register" ] || { echo 'BINFMT_MISC_UNAVAILABLE'; exit 1; }
         case "$path" in /*) ;; *) echo 'INVALID_BINFMT_PATH'; exit 2 ;; esac
         [ -x "$path" ] || { echo 'BINFMT_INTERPRETER_NOT_EXECUTABLE'; exit 1; }
         magic='\x7f\x45\x4c\x46\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x3e\x00'
         mask='\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff'
-        if [ -e "/proc/sys/fs/binfmt_misc/$name" ]; then
-            printf '%s\n' '-1' > "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || true
+        if [ -e "$BINFMT_DIR/$name" ]; then
+            printf '%s\n' '-1' > "$BINFMT_DIR/$name" 2>/dev/null || true
         fi
-        printf '%s\n' ":${name}:M:0:${magic}:${mask}:${path}:F" > /proc/sys/fs/binfmt_misc/register 2>/dev/null || { echo 'BINFMT_REGISTER_FAILED'; exit 1; }
-        grep -q '^enabled' "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || { echo 'BINFMT_VERIFY_FAILED'; exit 1; }
+        printf '%s\n' ":${name}:M:0:${magic}:${mask}:${path}:F" > "$BINFMT_DIR/register" 2>/dev/null || { echo 'BINFMT_REGISTER_FAILED'; exit 1; }
+        grep -q '^enabled' "$BINFMT_DIR/$name" 2>/dev/null || { echo 'BINFMT_VERIFY_FAILED'; exit 1; }
         set_conf "$key" "$path" || { emit_result failed yes no no unknown BINFMT_FAILED "配置写入失败"; echo 'BINFMT_FAILED'; exit 1; }
         echo "BINFMT=$kind"; emit_result success yes yes yes unknown none "binfmt 注册并回读"
         return 0
     fi
     if [ "$op" = "remove" ]; then
-        if [ -e "/proc/sys/fs/binfmt_misc/$name" ]; then
-            printf '%s\n' '-1' > "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || { echo 'BINFMT_REMOVE_FAILED'; exit 1; }
-            grep -q '^enabled' "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null && { echo 'BINFMT_REMOVE_FAILED'; exit 1; }
+        if [ -e "$BINFMT_DIR/$name" ]; then
+            printf '%s\n' '-1' > "$BINFMT_DIR/$name" 2>/dev/null || { echo 'BINFMT_REMOVE_FAILED'; exit 1; }
+            grep -q '^enabled' "$BINFMT_DIR/$name" 2>/dev/null && { echo 'BINFMT_REMOVE_FAILED'; exit 1; }
         fi
         set_conf "$key" "" || { emit_result failed yes no no unknown BINFMT_FAILED "配置写入失败"; echo 'BINFMT_FAILED'; exit 1; }
         echo 'BINFMT=off'; emit_result success yes no yes unknown none "已移除本模块 binfmt 条目"
@@ -918,24 +958,25 @@ weaknet() {
 ntsync() {
     case "$1" in
         on)
-            minor=$(awk '$2 == "ntsync" {print $1; exit}' /proc/misc 2>/dev/null)
+            minor=$(awk '$2 == "ntsync" {print $1; exit}' "$MISC" 2>/dev/null)
             [ -n "$minor" ] || { echo 'NTSYNC_DRIVER_MISSING'; exit 1; }
             created=0
-            if [ ! -c /dev/ntsync ]; then
-                mknod /dev/ntsync c 10 "$minor" || { echo 'NTSYNC_NODE_FAILED'; exit 1; }
+            if [ ! -c "$NTSYNC_DEV" ]; then
+                mknod "$NTSYNC_DEV" c 10 "$minor" || { echo 'NTSYNC_NODE_FAILED'; exit 1; }
                 created=1
-                : > "$MARK" 2>/dev/null || { rm -f /dev/ntsync; echo 'NTSYNC_NODE_FAILED'; exit 1; }
+                : > "$MARK" 2>/dev/null || { rm -f "$NTSYNC_DEV"; echo 'NTSYNC_NODE_FAILED'; exit 1; }
             fi
-            chmod 0666 /dev/ntsync 2>/dev/null || true
+            chmod 0666 "$NTSYNC_DEV" 2>/dev/null || true
             if ! set_conf NTSYNC on; then
-                if [ "$created" = 1 ]; then rm -f /dev/ntsync "$MARK" 2>/dev/null || true; fi
+                if [ "$created" = 1 ]; then rm -f "$NTSYNC_DEV" "$MARK" 2>/dev/null || true; fi
                 emit_result failed yes no no unknown NTSYNC_FAILED "配置写入失败"; echo 'NTSYNC_FAILED'; exit 1
             fi
             echo 'NTSYNC=on'; emit_result success yes yes yes unknown none "NTsync 节点创建/权限已回读"
             ;;
         off)
-            if [ -f "$MARK" ] && [ -c /dev/ntsync ]; then
-                rm -f /dev/ntsync
+            if [ -f "$MARK" ] && [ -c "$NTSYNC_DEV" ]; then
+                rm -f "$NTSYNC_DEV" || { echo 'NTSYNC_REMOVE_FAILED'; exit 1; }
+                [ -c "$NTSYNC_DEV" ] && { echo 'NTSYNC_REMOVE_FAILED'; exit 1; }
             fi
             rm -f "$MARK"
             if ! set_conf NTSYNC off; then emit_result failed yes no no unknown NTSYNC_FAILED "配置写入失败"; echo 'NTSYNC_FAILED'; exit 1; fi
@@ -1131,10 +1172,19 @@ restore_all() {
             rm -f "$tmp" 2>/dev/null || true
         fi
     fi
-    if [ -f "$MARK" ] && [ -c /dev/ntsync ]; then rm -f /dev/ntsync 2>/dev/null || true; fi
-    for n in ace6-box64 ace6-qemu-x86_64; do
-        [ -e "$P/sys/fs/binfmt_misc/$n" ] && printf '%s\n' '-1' > "$P/sys/fs/binfmt_misc/$n" 2>/dev/null || true
-    done
+    if [ -f "$MARK" ] && [ -c "$NTSYNC_DEV" ]; then
+        rm -f "$NTSYNC_DEV" 2>/dev/null || rfail="$rfail ntsync"
+        [ -c "$NTSYNC_DEV" ] && rfail="$rfail ntsync"
+    fi
+    if [ -d "$BINFMT_DIR" ]; then
+        for n in ace6-box64 ace6-qemu-x86_64; do
+            [ -e "$BINFMT_DIR/$n" ] || continue
+            printf '%s\n' '-1' > "$BINFMT_DIR/$n" 2>/dev/null || { rfail="$rfail binfmt"; continue; }
+            grep -q '^enabled' "$BINFMT_DIR/$n" 2>/dev/null && rfail="$rfail binfmt"
+        done
+    else
+        case "$(get_conf BINFMT_BOX64)$(get_conf BINFMT_QEMU_X86_64)" in */*) rfail="$rfail binfmt" ;; esac
+    fi
     if [ -n "$rfail" ]; then
         echo "RESTORE_ERRORS=$rfail"
         emit_result failed yes no no unknown RESTORE_FAILED "恢复原始值失败，保留状态/配置以便重试：$rfail"
