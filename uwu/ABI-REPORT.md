@@ -1,12 +1,12 @@
-# uwu 6.6.142 + FinaSU v2.2.3 ABI 强匹配记录
+# uwu 6.6.142 + FinaSU v2.3.0 ABI 强匹配记录
 
 ## 当前产物
 
-- 内核基线：`s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu` @ `88c86f87`
-- Root：FinaSU `v2.2.3-b044a462`（UAPI 7，33475）+ SUSFS 2.4.0 Inline；HMBIRD 仅 3 个兼容导出（供 `sched-walt.ko`）
-- 构建：run `52707929677`，Ubuntu clang 22.1.8，Image + modules 成功；随统一发布 `ace6-v1.0.9`（同页：R2 内核 + uwu 内核 + Kernel Center v2.2.3 + ChargeKit）
+- 内核基线：`s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu` @ `cb5ec4f03cafc358aabe1ccbd64dba8e1708bfb3`（2027-01-01 源码快照；in-tree HMBIRD）
+- Root：FinaSU `v2.3.0`（`34e9932b`，UAPI 7，33493）+ SUSFS 2.4.0 Inline；HMBIRD 为作者 KTM 6.6.142 移植版（`CONFIG_HMBIRD_SCHED=y`，默认不接管；不再使用 3 个空兼容导出）
+- 构建：run `53091508759`（`uwu-6.6.142` 分支），Ubuntu clang 22.1.8，Image + modules 成功；进入统一发布流程 `ace6-v1.1.6`
 - 真实版本串：`6.6.142-android15-8-4k-uwu`（与 uwu 厂商模块 vermagic 一致）
-- `Module.symvers`：19690 条
+- `Module.symvers`：19839 条 kernel symbols
 
 ## vendor 模块 ABI（991 个 .ko）
 
@@ -20,8 +20,9 @@
 
 结论：vendor 模块 4871/4871 导入符号 CRC 强匹配、0 不匹配、0 未知缺失。
 
-## 本轮说明（2026-12-30）
+## 本轮说明（2027-01-01）
 
-- FinaSU 升级到 v2.2.3：管理器高级安装选项、自动安全模式、NoMount v2.4.1；上游修复 #128（`CONFIG_KSU_SUSFS_SUS_PATH=y` 时不再编译独立 path hide），仓库已删除 `finasu-compat.patch`，构建不再应用；UAPI 仍为 7、签名证书仍为原 FolkSU 证书（716 字节，`2d89…8458`）。
-- 新增内核功能与 ABI 排除项见根 README、`R2-FEATURES.md` 与 release notes：KSM/ZSWAP/MPTCP/FANOTIFY/CGROUP_PIDS 因原厂 ABI 不编入；NF_TABLES/IPVLAN/Btrfs 通过 ABI 布局保护保留；IPVLAN L3S 用 veth+bridge 替代。
-- 旧版 v0.1/v0.3 报告不再维护；当前数据以本文件与统一发布 `ace6-v1.0.9` 为准。
+- 源码从旧 `88c86f8`（ReSukiSU 旧快照）切到作者新 `cb5ec4f`：去掉远端 bundled ReSukiSU/旧镜像，内核源码与设备树更新为 20270101-102711 签名包对应快照。
+- **HMBIRD**：作者在 6.6.142 中提供了 in-tree HMBIRD（Kconfig 标注为 OPLUS 6.6.89 HMBIRD core 的 KTM 实验移植；核心本身不含完整游戏策略栈）。`CONFIG_HMBIRD_SCHED=y`，`features.json` 为 `hmbird_expected=present`、`hmbird_sched=y`、`hmbird_ok=true`；System.map 出现 158 个 hmbird 符号（完整 `hmbird_sched_class` 调度类函数群）。旧的 `drivers/hmbird_compat.c` 不再生成。
+- HMBIRD 默认不接管（`__hmbird_ops_enabled=0`）；`/proc/hmbird_sched/scx_enable` 节点由 DT `/soc/oplus,hmbird/version_type/type=HMBIRD_OGKI` 门控；启停写 1/0。真机行为尚未验收。
+- 旧版 v0.1/v0.3 报告不再维护；当前数据以本文件与本次构建/统一发布为准。
