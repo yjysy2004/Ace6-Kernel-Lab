@@ -29,6 +29,7 @@ restore_control() {
 # Only restore opt-in features; never write cubic/fq/pfifo_fast merely because config exists.
 restore_control BBR bbr on "$(get_conf BBR_VERSION)"
 restore_control CAKE cake on
+restore_control IP_FWD ip_forward on
 
 if [ "$(get_conf NTSYNC)" = "on" ]; then
     minor=$(awk '$2 == "ntsync" {print $1; exit}' /proc/misc 2>/dev/null)

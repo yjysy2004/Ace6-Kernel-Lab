@@ -74,3 +74,13 @@
 - MGLRU 只显示“已启用/未启用”，原始掩码放 title；BBR 详情“接管前CC/队列”、开关按 `BBR_SETTING`、FinaSU 2.3.0 控制 framing、触摸点击黑框等修复继续保留。
 - 低延迟优先/弱网优化的功能、开关、单独恢复、详情与测试不变。
 - 版本 v2.6.7 / versionCode 26007；test-console / test-control 101 / validate 通过。
+
+
+# v2.6.8（IP 转发独立开关）
+
+- 新增独立 IP 转发开关：`performance` 页“IP 转发”，`control.sh ip_forward on|off`；按 owner 与容器 NAT 共享 `/proc/sys/net/ipv4/ip_forward`，只加入/释放 `ip_forward` owner，不动 NAT owner。
+- 关闭时仅在本模块与 NAT 都释放、且接管前为 0 时恢复 0；接管前为 1 时保持 1（开关只代表本模块接管，详情显示 `当前/接管前/Owner`）。
+- `service.sh` 开机恢复 `IP_FWD`；`restore-all`/卸载清理 owner 并按原值恢复；`diagnose` 增加 `IP_FWD` 检查；`status` 增加 `IP_FWD_SETTING/IP_FWD_NOW/IPFWD_OWNERS`。
+- 修复 `_atomic_set` 在配置只剩单个键时删除该键被 grep 返回 1 误判为写入失败的问题（否则关闭 IP_FWD 时配置写失败）。
+- 模拟：`test-control` 120 项（新增 owner 共享、原值 0/1、restore-all、非法参数）；`test-console` 验证开关/详情/恢复与 FinaSU 2.3.0 单行输出。
+- 版本 v2.6.8 / versionCode 26008。

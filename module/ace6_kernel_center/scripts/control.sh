@@ -23,7 +23,7 @@ _atomic_set() {
     file=$1; key=$2; val=$3
     dir=${file%/*}; [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || return 1
     tmp=$file.tmp.$$
-    if [ -f "$file" ]; then grep -v "^$key=" "$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }; fi
+    if [ -f "$file" ]; then grep -v "^$key=" "$file" > "$tmp" 2>/dev/null || :; fi
     printf '%s=%s\n' "$key" "$val" >> "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
     mv -f "$tmp" "$file" 2>/dev/null || { rm -f "$tmp"; return 1; }
     chmod 0644 "$file" 2>/dev/null || true
@@ -424,6 +424,9 @@ status() {
     printf 'ORIG_QDISC=%s\n' "$(state_get ORIG_QDISC)"
     printf 'ORIG_IP_FORWARD=%s\n' "$(state_get ORIG_IP_FORWARD)"
     printf 'IP_FORWARD=%s\n' "$(ipfwd_now)"
+    printf 'IP_FWD_SETTING=%s\n' "$(get_conf IP_FWD)"
+    printf 'IP_FWD_NOW=%s\n' "$([ "$(ipfwd_now)" = "1" ] && echo on || echo off)"
+    printf 'IPFWD_OWNERS=%s\n' "$(tr '\n' ',' < "$IPFWD_OWNERS" 2>/dev/null | sed 's/,$//')"
     printf 'BBR_SUPPORTED=%s\n' "$(case " $(cat "$P/sys/net/ipv4/tcp_available_congestion_control" 2>/dev/null) " in *' bbr '*|*' bbr3 '*) echo yes ;; *) echo no ;; esac)"
     printf 'BBR_VERIFIED=%s\n' "$(case "$(read_cc)" in bbr|bbr3) echo yes ;; *) echo no ;; esac)"
     printf 'BBR_EFFECTIVE=unknown\nCAKE_EFFECTIVE=unknown\nDAMON_RECLAIM_VERIFIED=%s\nDAMON_LRU_SORT_VERIFIED=%s\n' "$(feature_now "$S/module/damon_reclaim/parameters/enabled")" "$(feature_now "$S/module/damon_lru_sort/parameters/enabled")"
@@ -627,6 +630,18 @@ ipfwd_release() {
         rm -f "$IPFWD_OWNERS" 2>/dev/null || true
     fi
     return 0
+}
+ip_forward() {
+    case "$1" in on|off) ;; *) emit_result failed yes no no unknown INVALID_IP_FWD_VALUE "参数非法"; echo 'INVALID_IP_FWD_VALUE'; exit 2 ;; esac
+    if [ "$1" = on ]; then
+        ipfwd_acquire ip_forward || { emit_result failed yes no no unknown IPFWD_FAILED "IP 转发开启/保存失败"; echo 'IP_FWD_FAILED'; exit 1; }
+        if ! set_conf IP_FWD on; then ipfwd_release ip_forward >/dev/null 2>&1 || true; emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败，已释放 owner"; echo 'IP_FWD_FAILED'; exit 1; fi
+        echo 'IP_FWD=on'; emit_result success yes yes yes unknown none "IP 转发已开启并加入 owner；实际值=$(ipfwd_now)"
+    else
+        if ! ipfwd_release ip_forward; then emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'IP_FWD_FAILED'; exit 1; fi
+        if ! set_conf IP_FWD off; then emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; echo 'IP_FWD_FAILED'; exit 1; fi
+        echo 'IP_FWD=off'; emit_result success yes no yes unknown none "已释放 IP 转发 owner；实际值=$(ipfwd_now)"
+    fi
 }
 nft_delete_own() {
     fam=$1; table=$2
@@ -1086,7 +1101,8 @@ diagnose() {
     if [ "$(get_conf CAKE)" = on ] && [ "$qd" != cake ]; then printf 'CAKE|abnormal|%s|cake|config+default_qdisc|重新开启 CAKE\n' "$qd"; else printf 'CAKE|normal|%s|cake=on 或未启用|default_qdisc|无\n' "$qd"; fi
     wn=$(weaknet_now); printf 'WEAKNET|%s|%s|on/partial/off/missing|sysctl|重新应用/检查内核参数\n' "$([ "$wn" = on ] && echo normal || ([ "$wn" = missing ] && echo unsupported || echo warning))" "$wn"
     nat=$(nft_nat_now); printf 'NFT_NAT|%s|%s|on/off/missing|nft table|检查 nft/规则\n' "$([ "$nat" = missing ] && echo unsupported || echo normal)" "$nat"
-    printf 'IP_FORWARD|normal|%s|0/1|%s|由 NAT 开启时保存/恢复\n' "$(ipfwd_now)" "$P/sys/net/ipv4/ip_forward"
+    printf 'IP_FORWARD|normal|%s|0/1|%s|由 NAT/独立 IP_FWD 开关按 owner 开启时保存/恢复\n' "$(ipfwd_now)" "$P/sys/net/ipv4/ip_forward"
+    if [ "$(get_conf IP_FWD)" = on ] && [ "$(ipfwd_now)" != 1 ]; then printf 'IP_FWD|abnormal|%s|期望 1|config+sysfs|重新开启 IP 转发开关\n' "$(ipfwd_now)"; elif [ "$(get_conf IP_FWD)" = on ]; then printf 'IP_FWD|normal|%s|on/回读匹配|config+sysfs|无\n' "$(ipfwd_now)"; else printf 'IP_FWD|normal|%s|off/未设置|config+sysfs|无\n' "$(get_conf IP_FWD)"; fi
     for pair in "NFT_FLOW_TABLE:NF_FLOW_TABLE" "NFT_FLOW_OFFLOAD:NFT_FLOW_OFFLOAD" "NFT_SYNPROXY:NFT_SYNPROXY" "NFT_BRIDGE:NF_TABLES_BRIDGE"; do
         label=${pair%%:*}; sym=${pair#*:}; val=$(cfg_symbol "$sym")
         case "$val" in
@@ -1143,9 +1159,10 @@ case "$1" in
     binfmt) binfmt "$2" "$3" "$4" ;;
     ipfwd)
         case "$2" in acquire) ipfwd_acquire "$3" && echo 'IPFWD=acquired' ;; release) ipfwd_release "$3" && echo 'IPFWD=released' ;; *) echo 'INVALID_IPFWD_OP'; exit 2 ;; esac ;;
+    ip_forward) ip_forward "$2" ;;
     restore-all) restore_all ;;
     diagnose) diagnose ;;
     weaknet) weaknet "$2" ;;
     weaknet_now) weaknet_now ;;
-    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|nft_template ingress|arp|fib|flowtable|synproxy|bridge|tc_template|tools|ipfwd acquire|release <owner>|restore-all|diagnose|binfmt register|remove <kind> <path>'; exit 2 ;;
+    *) echo 'usage: control.sh status|snapshot|metrics|usage|who|modules|mounts|bpf|perapp|attribution|pid N|bridge|bbr on [bbr3|bbr]|bbr off|bbr_version bbr3|bbr|cake|ntsync|damon_reclaim|damon_lru_sort|netprio|weaknet on|off|netprio_apps PKGS|netdiag|nft_nat on|off|nft_forward set|clear|nft_template ingress|arp|fib|flowtable|synproxy|bridge|tc_template|tools|ipfwd acquire|release <owner>|ip_forward on|off|restore-all|diagnose|binfmt register|remove <kind> <path>'; exit 2 ;;
 esac

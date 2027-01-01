@@ -235,6 +235,43 @@ rmdir "$T/proc/sys/net/ipv4/tcp_mtu_probing"; printf '0\n' > "$T/proc/sys/net/ip
 rmdir "$T/proc/sys/net/ipv4/ip_forward"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
 out=$(run restore-all); echo "$out" | grep -q 'RESTORED=yes' && ok || bad "combined restore retry failed"
 
+# standalone IP forwarding switch (v2.6.8): owner sharing with NAT, preserve original, restore-all
+run restore-all >/dev/null 2>&1 || true
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_STATE.tx" "$ACE6_IPFWD_OWNERS" "$T/tables/inet.ace6_nat"
+printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+out=$(run ip_forward on); echo "$out" | grep -q 'IP_FWD=on' && ok || bad "ip_forward on: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "ip_forward on value"
+assert_eq "$(run ip_forward on 2>&1 | grep -c 'STATUS=success')" 1 "ip_forward idempotent on"
+grep -q '^ip_forward$' "$ACE6_IPFWD_OWNERS" && ok || bad "ip_forward owner not added"
+assert_eq "$(sed -n 's/^IP_FWD=//p' "$ACE6_CONF")" on "ip_forward config on"
+run nft_nat on >/dev/null
+assert_eq "$(grep -c . "$ACE6_IPFWD_OWNERS")" 2 "ip_forward + nft_nat owners"
+run ip_forward off >/dev/null
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "ip_forward off keeps value while NAT owner"
+grep -q '^nft_nat$' "$ACE6_IPFWD_OWNERS" && ok || bad "nft_nat owner lost after ip_forward off"
+assert_eq "$(sed -n 's/^IP_FWD=//p' "$ACE6_CONF")" off "ip_forward config off"
+run ip_forward on >/dev/null
+run nft_nat off >/dev/null
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "nft_nat off keeps ip_forward owner"
+grep -q '^ip_forward$' "$ACE6_IPFWD_OWNERS" && ok || bad "ip_forward owner lost after NAT off"
+run ip_forward off >/dev/null
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "ip_forward off restores original 0"
+[ ! -e "$ACE6_IPFWD_OWNERS" ] && ok || bad "ipfwd owners file left after both released"
+# original 1 must remain 1 when module releases its owner
+printf '1\n' > "$T/proc/sys/net/ipv4/ip_forward"
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_IPFWD_OWNERS"
+run ip_forward on >/dev/null; run ip_forward off >/dev/null
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "ip_forward off preserves system original 1"
+assert_eq "$(sed -n 's/^IP_FWD=//p' "$ACE6_CONF")" off "ip_forward off setting"
+# restore-all releases standalone owner and restores original 0
+printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"; rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_IPFWD_OWNERS"
+run ip_forward on >/dev/null
+out=$(run restore-all); echo "$out" | grep -q 'RESTORED=yes' && ok || bad "restore-all ip_forward: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "restore-all ip_forward original 0"
+[ ! -e "$ACE6_IPFWD_OWNERS" ] && ok || bad "restore-all ipfwd owners not cleared"
+# invalid arg
+out=$(run ip_forward maybe); echo "$out" | grep -q 'INVALID_IP_FWD_VALUE' && ok || bad "ip_forward invalid arg"
+
 # P1 read-only templates (no rules applied)
 for t in flowtable synproxy bridge; do
     out=$(run nft_template "$t"); echo "$out" | grep -q 'table ' && ok || bad "nft_template $t missing table"

@@ -8,8 +8,8 @@ global.document={getElementById:id=>dom[id], createElement:elem, addEventListene
 const actions=[];
 const cmds=[];
 let calls=0, tick, allow=false, success=false;
-let liveVersion='bbr3', selectedVersion='bbr3', forceSettingOff=false;
-const memoryKeys=['DAMON_RECLAIM','DAMON_LRU_SORT','CAKE','NETPRIO','WEAKNET','NFT_NAT'];
+let liveVersion='bbr3', selectedVersion='bbr3', forceSettingOff=false, ipOrigForward='0';
+const memoryKeys=['DAMON_RECLAIM','DAMON_LRU_SORT','CAKE','NETPRIO','WEAKNET','NFT_NAT','IP_FWD'];
 const memorySetting=Object.fromEntries(memoryKeys.map(k=>[k,'']));
 const memoryRuntime=Object.fromEntries(memoryKeys.map(k=>[k,'off']));
 function memoryFields(){
@@ -37,23 +37,25 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   if (bfCmd) { if (!allow) return ''; return reply(bfCmd[1] === 'register' ? 'BINFMT=' + bfCmd[2] : 'BINFMT=off'); }
   const appsCmd = raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh netprio_apps ?([A-Za-z0-9._,]*)$/);
   if (appsCmd) { if (!allow) return ''; return reply('NETPRIO_APPS=' + appsCmd[1]); }
-  const memory = raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet|nft_nat|ntsync) (on|off)$/);
+  const memory = raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet|nft_nat|ntsync|ip_forward) (on|off)$/);
   if (memory) {
     if (!allow) return '';
-    const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',cake:'CAKE',netprio:'NETPRIO',weaknet:'WEAKNET',nft_nat:'NFT_NAT',ntsync:'NTSYNC'}[memory[1]];
-    memorySetting[key]=memoryRuntime[key]=memory[2];
+    const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',cake:'CAKE',netprio:'NETPRIO',weaknet:'WEAKNET',nft_nat:'NFT_NAT',ntsync:'NTSYNC',ip_forward:'IP_FWD'}[memory[1]];
+    memorySetting[key]=memory[2];
+    if (key==='IP_FWD') memoryRuntime[key] = memory[2]==='on' ? 'on' : (ipOrigForward==='1' ? 'on' : 'off');
+    else memoryRuntime[key]=memory[2];
     return reply(key+'='+memory[2]);
   }
   const match=raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|netdiag|who|modules|mounts|bpf|perapp|attribution|pid 1234)$/);
   assert(match);
   const action=match[1]; actions.push(action);
-  let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_SECURITY_LANDLOCK=y\nCONFIG_DAMON_RECLAIM=y\nCONFIG_DAMON_LRU_SORT=y\nCONFIG_KVM=n\nCONFIG_LSM="landlock,lockdown,yama,bpf"\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'NTSYNC_SETTING=\nBBR_SETTING=\nFWD_NOW=off\nBINFMT_NOW=off\nSTATUS_END=yes\n'}[action];
+  let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_SECURITY_LANDLOCK=y\nCONFIG_DAMON_RECLAIM=y\nCONFIG_DAMON_LRU_SORT=y\nCONFIG_KVM=n\nCONFIG_LSM="landlock,lockdown,yama,bpf"\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'IP_FORWARD='+(memoryRuntime.IP_FWD==='on'?'1':'0')+'\nORIG_IP_FORWARD='+ipOrigForward+'\nIPFWD_OWNERS=ip_forward\nNTSYNC_SETTING=\nBBR_SETTING=\nFWD_NOW=off\nBINFMT_NOW=off\nSTATUS_END=yes\n'}[action];
   if (action==='bridge') data=process.env.LIVE_READ ? '' : 'BRIDGE_ABI=1\nRUNNABLE=5\nSWITCHES=6\nSWAP_IN=0\nSWAP_OUT=0\nMAJOR_FAULTS=10\nOOM_EVENTS=0\nRECLAIMED=50\nBRIDGE_END=1\n';
   if (action==='netdiag') data='netdiag fixture\nNETDIAG_END=yes\n';
   if (['usage','who','modules','mounts','bpf','perapp','attribution','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
   if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
-  if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\nSTATUS_END=yes\n';
-  if (forceSettingOff && action==='status') data='TCP_CONGESTION=bbr3\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\nMGLRU=0x0001\n'+memoryFields()+'ORIG_TCP_CC=bbr3\nORIG_QDISC=fq\nBBR_SETTING=off\nBBR_VERSION=bbr3\nNTSYNC_SETTING=\nSTATUS_END=yes\n';
+  if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'IP_FORWARD='+(memoryRuntime.IP_FWD==='on'?'1':'0')+'\nORIG_IP_FORWARD='+ipOrigForward+'\nIPFWD_OWNERS=ip_forward\nBBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\nSTATUS_END=yes\n';
+  if (forceSettingOff && action==='status') data='TCP_CONGESTION=bbr3\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\nMGLRU=0x0001\n'+memoryFields()+'IP_FORWARD='+(memoryRuntime.IP_FWD==='on'?'1':'0')+'\nORIG_IP_FORWARD='+ipOrigForward+'\nIPFWD_OWNERS=ip_forward\nORIG_TCP_CC=bbr3\nORIG_QDISC=fq\nBBR_SETTING=off\nBBR_VERSION=bbr3\nNTSYNC_SETTING=\nSTATUS_END=yes\n';
   return reply(data);
 }}};
 require(base+'webroot/app.js');
@@ -104,6 +106,16 @@ for (const [kind,toggle,now] of [['cake','cakeToggle','cakeNow'],['netprio','net
 }
 assert(dom.bbrToggle.checked);
 assert(!dom.cakeToggle.disabled);
+// IP forwarding standalone switch: shares owner with NAT; off does not clear a system original 1.
+assert(dom.ipfwdToggle && dom.ipfwdRecover && dom.ipfwdDetail);
+dom.ipfwdToggle.disabled=false; dom.ipfwdToggle.checked=true; dom.ipfwdToggle.change({target:{checked:true}});
+assert(dom.ipfwdToggle.checked); assert(dom.history.textContent.includes('ip_forward on 已回读确认'));
+assert(dom.ipfwdDetail.textContent.includes('ENABLED=on') && dom.ipfwdDetail.textContent.includes('当前=开'));
+ipOrigForward='1';
+dom.ipfwdToggle.checked=false; dom.ipfwdToggle.disabled=false; dom.ipfwdToggle.change({target:{checked:false}});
+assert(!dom.ipfwdToggle.checked, 'IP forward switch must reflect IP_FWD setting');
+assert(dom.ipfwdDetail.textContent.includes('ENABLED=off') && dom.ipfwdDetail.textContent.includes('当前=开'), 'original 1 must remain on after owner release');
+ipOrigForward='0';
 // BBR + CAKE mixed: BBR on keeps cake and readback should accept DEFAULT_QDISC=cake
 dom.bbrToggle.checked=false; dom.bbrToggle.disabled=false;
 send('bbr on bbr3');
@@ -146,7 +158,7 @@ allow=true; success=true; dom.netprioApps.value='com.tencent.mg'; dom.saveNetpri
 allow=true; success=true;
 const recovers=[
   ['bbr','BBR=off'],['cake','CAKE=off'],['netprio','NETPRIO=off'],['weaknet','WEAKNET=off'],['nftnat','NFT_NAT=off'],['ntsync','NTSYNC=off'],
-  ['reclaim','DAMON_RECLAIM=off'],['lruSort','DAMON_LRU_SORT=off'],['fwd','FWD=cleared'],['binfmt','BINFMT=off']
+  ['reclaim','DAMON_RECLAIM=off'],['lruSort','DAMON_LRU_SORT=off'],['fwd','FWD=cleared'],['binfmt','BINFMT=off'],['ipfwd','IP_FWD=off']
 ];
 for (const [kind,expect] of recovers) {
   assert(dom[kind+'Recover'], 'missing recover button '+kind);

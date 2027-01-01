@@ -560,7 +560,8 @@
     cake: {id: 'cakeToggle', command: 'cake', key: 'CAKE', label: 'CAKE 默认队列', on: '把默认队列设为 cake（可单独或配合 BBR）', off: '恢复默认队列 fq/pfifo_fast'},
     netprio: {id: 'netprioToggle', command: 'netprio', key: 'NETPRIO', label: '低延迟优先', on: '开启低延迟优先（nft DSCP 标记）', off: '关闭低延迟优先'},
     weaknet: {id: 'weaknetToggle', command: 'weaknet', key: 'WEAKNET', label: '弱网优化', on: '开启弱网优化（TCP 参数）', off: '关闭弱网优化并恢复原值'},
-    nftnat: {id: 'nftNatToggle', command: 'nft_nat', key: 'NFT_NAT', label: '容器 NAT（nft）', on: '开启容器 NAT（br-ace6）', off: '关闭容器 NAT'}
+    nftnat: {id: 'nftNatToggle', command: 'nft_nat', key: 'NFT_NAT', label: '容器 NAT（nft）', on: '开启容器 NAT（br-ace6）', off: '关闭容器 NAT'},
+    ipfwd: {id: 'ipfwdToggle', command: 'ip_forward', key: 'IP_FWD', label: 'IP 转发', on: '独立开启 IP 转发（与容器 NAT 按 owner 共享）', off: '释放本模块 IP 转发 owner（其它 owner/系统原值保留）'}
   };
   function memoryState(value) {
     if (value === 'partial') return '部分生效（部分参数缺失）';
@@ -624,9 +625,10 @@
       if (!node) return;
       var setting = state[meta.key + '_SETTING'];
       var now = state[meta.key + '_NOW'];
-      var on = setting === 'on' || (setting !== 'off' && now === 'on');
+      var on = meta.key === 'IP_FWD' ? setting === 'on' : (setting === 'on' || (setting !== 'off' && now === 'on'));
       node.checked = meta.saved = on;
     });
+    if ($('ipfwdDetail')) setText('ipfwdDetail', 'ENABLED=' + (state.IP_FWD_SETTING || '未设置') + ' · 当前=' + (state.IP_FORWARD === '1' ? '开' : (state.IP_FORWARD === '0' ? '关' : '未知')) + ' · 接管前=' + (state.ORIG_IP_FORWARD || '未记录') + ' · Owner=' + (state.IPFWD_OWNERS || '无') + '（与容器 NAT 共享）');
   }
 
   function refresh(known) {
@@ -767,12 +769,16 @@
       if (!hasLine(output, meta.key + '=' + expected)) throw new Error(output || '未收到确认');
       actual = parseStatus(readState('status'));
       var nowVal = actual[meta.key + '_NOW'];
-      if (actual[meta.key + '_SETTING'] !== expected || (nowVal !== expected && !(meta.key === 'WEAKNET' && expected === 'on' && nowVal === 'partial'))) throw new Error('回读不一致，请核对当前状态');
+      var settingOk = actual[meta.key + '_SETTING'] === expected;
+      var nowOk = meta.key === 'IP_FWD'
+        ? (expected === 'on' ? nowVal === 'on' : true)
+        : (nowVal === expected || (meta.key === 'WEAKNET' && expected === 'on' && nowVal === 'partial'));
+      if (!settingOk || !nowOk) throw new Error('回读不一致，请核对当前状态');
       if (meta.key === 'WEAKNET' && expected === 'on' && nowVal === 'partial') log('弱网部分参数生效（内核缺失部分参数），状态为部分生效');
       setControlProgress(kind, '已回读确认', 'ok');
       log(label + ' 已回读确认');
-      setText('actionMessage', meta.label + (enabled ? ' 已开启' : ' 已关闭'));
-      toast(meta.label + (enabled ? ' 已开启' : ' 已关闭'));
+      setText('actionMessage', meta.key === 'IP_FWD' && !enabled ? 'IP 转发 owner 已释放（当前值可能由系统/其它 owner 保留）' : (meta.label + (enabled ? ' 已开启' : ' 已关闭')));
+      toast(meta.key === 'IP_FWD' && !enabled ? 'IP 转发 owner 已释放' : (meta.label + (enabled ? ' 已开启' : ' 已关闭')));
     } catch (error) {
       setControlProgress('ntsync', '失败/已回滚', 'bad');
       setControlProgress(kind, '失败/已回滚', 'bad');
@@ -834,6 +840,7 @@
     netprio: {cmd: 'netprio off', expect: 'NETPRIO=off', label: '低延迟优先'},
     weaknet: {cmd: 'weaknet off', expect: 'WEAKNET=off', label: '弱网优化'},
     nftnat: {cmd: 'nft_nat off', expect: 'NFT_NAT=off', label: '容器 NAT'},
+    ipfwd: {cmd: 'ip_forward off', expect: 'IP_FWD=off', label: 'IP 转发'},
     ntsync: {cmd: 'ntsync off', expect: 'NTSYNC=off', label: 'NTSYNC'},
     reclaim: {cmd: 'damon_reclaim off', expect: 'DAMON_RECLAIM=off', label: 'DAMON 主动回收'},
     lruSort: {cmd: 'damon_lru_sort off', expect: 'DAMON_LRU_SORT=off', label: 'DAMON 冷热排序'},
@@ -989,7 +996,7 @@
     $('lruSortToggle').addEventListener('change', function (event) {
       toggleMemory('lruSort', event.target.checked);
     });
-    ['cake', 'netprio', 'weaknet', 'nftnat'].forEach(function (kind) {
+    ['cake', 'netprio', 'weaknet', 'nftnat', 'ipfwd'].forEach(function (kind) {
       $(memorySwitches[kind].id).addEventListener('change', function (event) {
         toggleMemory(kind, event.target.checked);
       });

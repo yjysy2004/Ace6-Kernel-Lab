@@ -145,11 +145,11 @@
         <div class="status-grid">
           <div title="系统自带的厂商模块，由 vendor_dlkm 加载，不归本模块管理"><span>Wi-Fi 驱动</span><strong id="wifiNow">—</strong></div>
           <div><span>Droidspaces 模块</span><strong id="droidspacesNow">—</strong></div>
-          <div title="没有独立开关，只随容器 NAT 按 owner 共享"><span>IP 转发</span><strong id="ipfwdNow">—</strong></div>
+          <div title="性能页有独立开关；与容器 NAT 按 owner 共享，当前值也可能来自系统/其它应用"><span>IP 转发</span><strong id="ipfwdNow">—</strong></div>
           <div><span>BBR 回读验证</span><strong id="bbrVerifiedNow">—</strong></div>
         </div>
       </div>
-      <p class="hint">核心运行值实时读取自 /proc；“接管前 CC/队列”仅在 BBR/CAKE 详情。Wi-Fi 驱动是系统自带的厂商模块（由 vendor_dlkm 加载），只读展示、不归本模块控制；IP 转发没有独立开关，只随容器 NAT 按 owner 共享，当前值可能来自系统/其它应用；低延迟、弱网、DAMON、CAKE、容器 NAT 的开关与单项恢复在「性能」页，BBR 回读结果也见 BBR 详情。</p>
+      <p class="hint">核心运行值实时读取自 /proc；“接管前 CC/队列”仅在 BBR/CAKE 详情。Wi-Fi 驱动是系统自带的厂商模块（由 vendor_dlkm 加载），只读展示、不归本模块控制；IP 转发有独立开关（性能页），并与容器 NAT 按 owner 共享，当前值也可能来自系统/其它应用；低延迟、弱网、DAMON、CAKE、容器 NAT、IP 转发的开关与单项恢复在「性能」页，BBR 回读结果也见 BBR 详情。</p>
     </section>
 
     <section class="card" id="switchesCard">
@@ -210,6 +210,17 @@
         </div>
         <label class="switch" aria-label="容器 NAT 开关">
           <input id="nftNatToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>IP 转发</strong> <span class="control-progress" id="ipfwdProgress" role="status"></span><button class="link-button control-recover" id="ipfwdRecover" type="button">恢复此项</button>
+          <p>独立开启 /proc/sys/net/ipv4/ip_forward，按 owner 与容器 NAT 共享；本开关只加入/释放自己的 owner，不动 NAT 的占用；关闭时只在本模块和 NAT 都释放、且接管前为 0 时恢复 0。</p>
+          <p class="hint" id="ipfwdDetail">状态读取中…</p>
+        </div>
+        <label class="switch" aria-label="IP 转发开关">
+          <input id="ipfwdToggle" type="checkbox">
           <span class="slider"></span>
         </label>
       </div>
