@@ -23,26 +23,40 @@ state_get() {
     sed -n "s/^$1=//p" "$STATE" 2>/dev/null | tail -n 1
 }
 _lock_acquire() {
-    _lk_lock="$1.lock"; _lk_tries=0; _lk_nopid=0
-    while ! mkdir "$_lk_lock" 2>/dev/null; do
+    _lk_lock="$1.lock"; _lk_tries=0
+    while [ "$_lk_tries" -lt 30 ]; do
+        if mkdir "$_lk_lock" 2>/dev/null; then
+            _lk_tmp="$_lk_lock/pid.tmp.$$"
+            if printf '%s\n' "$$" > "$_lk_tmp" 2>/dev/null && mv -f "$_lk_tmp" "$_lk_lock/pid" 2>/dev/null && [ "$(cat "$_lk_lock/pid" 2>/dev/null)" = "$$" ]; then
+                _last_lock=$_lk_lock
+                trap '_lock_release "$_last_lock"' 0
+                return 0
+            fi
+            rm -f "$_lk_tmp" 2>/dev/null
+            [ -f "$_lk_lock/pid" ] || rmdir "$_lk_lock" 2>/dev/null
+            return 1
+        fi
         if [ -f "$_lk_lock/pid" ]; then
             _lk_op=$(cat "$_lk_lock/pid" 2>/dev/null)
             if [ -n "$_lk_op" ] && ! kill -0 "$_lk_op" 2>/dev/null; then
-                rm -f "$_lk_lock/pid" 2>/dev/null; rmdir "$_lk_lock" 2>/dev/null; continue
+                # Re-check the PID file so a freshly replaced owner is not removed.
+                if [ "$(cat "$_lk_lock/pid" 2>/dev/null)" = "$_lk_op" ]; then
+                    rm -f "$_lk_lock/pid" 2>/dev/null; rmdir "$_lk_lock" 2>/dev/null; continue
+                fi
             fi
         elif [ -d "$_lk_lock" ]; then
-            # Lock acquired but killed before writing its PID: reclaim after a short grace.
-            _lk_nopid=$((_lk_nopid + 1))
-            if [ "$_lk_nopid" -ge 10 ]; then rmdir "$_lk_lock" 2>/dev/null; _lk_nopid=0; continue; fi
+            # No PID file: only reclaim when the lock dir is old (avoid racing a just-created lock).
+            _lk_now=$(date +%s 2>/dev/null || echo 0)
+            _lk_mt=$(stat -c %Y "$_lk_lock" 2>/dev/null || echo 0)
+            if [ "${_lk_now:-0}" -gt 0 ] && [ "${_lk_mt:-0}" -gt 0 ] && [ $((_lk_now - _lk_mt)) -ge 30 ]; then
+                rm -f "$_lk_lock"/pid.tmp.* 2>/dev/null
+                rmdir "$_lk_lock" 2>/dev/null; continue
+            fi
         fi
         _lk_tries=$((_lk_tries + 1))
-        [ "$_lk_tries" -ge 30 ] && return 1
         sleep 0.05 2>/dev/null || sleep 1
     done
-    _last_lock=$_lk_lock
-    printf '%s\n' "$$" > "$_lk_lock/pid" 2>/dev/null || true
-    trap '_lock_release "$_last_lock"' 0
-    return 0
+    return 1
 }
 _lock_release() {
     _lk_lock=$1
@@ -897,6 +911,12 @@ binfmt() {
             printf '%s\n' '-1' > "$BINFMT_DIR/$name" 2>/dev/null || true
         fi
         printf '%s\n' ":${name}:M:0:${magic}:${mask}:${path}:F" > "$BINFMT_DIR/register" 2>/dev/null || { echo 'BINFMT_REGISTER_FAILED'; exit 1; }
+        _bf_try=0
+        while [ "$_bf_try" -lt 20 ]; do
+            grep -q '^enabled' "$BINFMT_DIR/$name" 2>/dev/null && break
+            _bf_try=$((_bf_try + 1))
+            sleep 0.05 2>/dev/null || sleep 1
+        done
         grep -q '^enabled' "$BINFMT_DIR/$name" 2>/dev/null || { echo 'BINFMT_VERIFY_FAILED'; exit 1; }
         set_conf "$key" "$path" || { emit_result failed yes no no unknown BINFMT_FAILED "配置写入失败"; echo 'BINFMT_FAILED'; exit 1; }
         echo "BINFMT=$kind"; emit_result success yes yes yes unknown none "binfmt 注册并回读"
@@ -1270,6 +1290,52 @@ diagnose() {
     elif [ "$(get_conf IP_FWD)" = on ]; then printf 'IP_FWD_OWNERS|abnormal|none|配置 on 应有 ip_forward owner|config+owner|重新开启 IP 转发开关\n'
     elif [ "$(ipfwd_now)" = 1 ] && [ "$(state_get ORIG_IP_FORWARD)" = 0 ]; then printf 'IP_FWD_OWNERS|warning|%s|ip_forward=1 但无 owner|sysfs+state|可能被系统/其它应用开启；本模块不拥有\n' "$(ipfwd_now)"
     else printf 'IP_FWD_OWNERS|normal|%s|无 owner|owner+sysfs|无\n' "${owners:-none}"; fi
+    # binfmt / ntsync / DAMON config-vs-runtime consistency (read-only).
+    _bf_cfg=""; _bf_en=""
+    [ -n "$(get_conf BINFMT_QEMU_X86_64)" ] && _bf_cfg="qemu"
+    [ -n "$(get_conf BINFMT_BOX64)" ] && _bf_cfg="${_bf_cfg:+$_bf_cfg,}box64"
+    grep -q '^enabled' "$BINFMT_DIR/ace6-qemu-x86_64" 2>/dev/null && _bf_en="qemu"
+    grep -q '^enabled' "$BINFMT_DIR/ace6-box64" 2>/dev/null && _bf_en="${_bf_en:+$_bf_en,}box64"
+    if [ ! -e "$BINFMT_DIR/register" ]; then
+        if [ -n "$_bf_cfg" ]; then printf 'BINFMT_STATE|unsupported|missing|已配置:%s|binfmt+config|检查内核 binfmt_misc 挂载\n' "$_bf_cfg"
+        else printf 'BINFMT_STATE|normal|missing|未配置|binfmt+config|无\n'; fi
+    elif [ "$_bf_cfg" = "$_bf_en" ]; then
+        printf 'BINFMT_STATE|normal|%s|配置与启用条目一致|binfmt+config|无\n' "${_bf_en:-none}"
+    elif [ -n "$_bf_cfg" ] && [ -z "$_bf_en" ]; then
+        printf 'BINFMT_STATE|abnormal|none|配置:%s|binfmt+config|重新注册或清除配置\n' "$_bf_cfg"
+    elif [ -z "$_bf_cfg" ] && [ -n "$_bf_en" ]; then
+        printf 'BINFMT_STATE|warning|%s|条目启用但配置无记录|binfmt+config|确认是否本模块注册\n' "$_bf_en"
+    else
+        printf 'BINFMT_STATE|abnormal|cfg=%s en=%s|部分一致|binfmt+config|重新注册或清除配置\n' "$_bf_cfg" "$_bf_en"
+    fi
+    _nset=$(get_conf NTSYNC)
+    _ndrv=$(awk '$2 == "ntsync" {f=1} END {print f ? "yes" : "no"}' "$MISC" 2>/dev/null)
+    _nnode=no; [ -c "$NTSYNC_DEV" ] && _nnode=yes
+    if [ "$_ndrv" != yes ]; then
+        if [ "$_nset" = on ]; then printf 'NTSYNC_STATE|unsupported|driver=no node=%s|驱动未注册|misc+dev|内核未编入或未注册 ntsync\n' "$_nnode"
+        else printf 'NTSYNC_STATE|normal|driver=no node=%s|未配置|misc+dev|无\n' "$_nnode"; fi
+    else
+        case "$_nset:$_nnode" in
+            on:yes) printf 'NTSYNC_STATE|normal|node=yes|开关 on 且节点存在|config+dev|无\n' ;;
+            on:no) printf 'NTSYNC_STATE|abnormal|node=no|开关 on 应创建节点|config+dev|重新开启 NTSYNC 或检查 /dev 权限\n' ;;
+            off:yes) printf 'NTSYNC_STATE|warning|node=yes|设置 off 但节点存在|config+dev|模块外创建或上次残留；确认归属\n' ;;
+            off:no|'':no) printf 'NTSYNC_STATE|normal|node=no|未启用|config+dev|无\n' ;;
+            '':yes) printf 'NTSYNC_STATE|warning|node=yes|节点存在但配置无记录|config+dev|确认是否本模块创建\n' ;;
+            *) printf 'NTSYNC_STATE|warning|setting=%s node=%s|on/off|config+dev|检查状态\n' "${_nset:-未设置}" "$_nnode" ;;
+        esac
+    fi
+    for pair in "DAMON_RECLAIM:damon_reclaim" "DAMON_LRU_SORT:damon_lru_sort"; do
+        _dk=${pair%%:*}; _dm=${pair#*:}
+        _ds=$(get_conf "$_dk"); _dn=$(feature_now "$S/module/$_dm/parameters/enabled")
+        case "$_ds:$_dn" in
+            on:on) printf '%s_STATE|normal|on|开关 on 且运行 on|config+sysfs|无\n' "$_dk" ;;
+            on:off) printf '%s_STATE|abnormal|off|开关 on 但运行 off|config+sysfs|重新开启或检查参数写入\n' "$_dk" ;;
+            on:missing) printf '%s_STATE|unsupported|missing|开关 on 但参数不存在|config+sysfs|内核未编入或节点缺失\n' "$_dk" ;;
+            off:on|'':on) printf '%s_STATE|warning|on|运行 on 但配置 %s|config+sysfs|系统/外部开启；确认归属\n' "$_dk" "${_ds:-未记录}" ;;
+            off:off|'':off|off:missing|'':missing) printf '%s_STATE|normal|%s|未启用|config+sysfs|无\n' "$_dk" "${_dn}" ;;
+            *) printf '%s_STATE|warning|setting=%s runtime=%s|on/off/missing|config+sysfs|检查状态\n' "$_dk" "${_ds:-未设置}" "$_dn" ;;
+        esac
+    done
     for pair in "NFT_FLOW_TABLE:NF_FLOW_TABLE" "NFT_FLOW_OFFLOAD:NFT_FLOW_OFFLOAD" "NFT_SYNPROXY:NFT_SYNPROXY" "NFT_BRIDGE:NF_TABLES_BRIDGE"; do
         label=${pair%%:*}; sym=${pair#*:}; val=$(cfg_symbol "$sym")
         case "$val" in

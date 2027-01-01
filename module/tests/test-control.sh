@@ -386,6 +386,22 @@ rmdir "$BINFMT/ace6-box64"
 out=$(run binfmt register box64 /no/such/interp); echo "$out" | grep -q 'BINFMT_INTERPRETER_NOT_EXECUTABLE' && ok || bad "binfmt non-executable not rejected: $out"
 rm -f "$BINFMT/register"; assert_eq "$(run status | sed -n 's/^BINFMT_NOW=//p')" missing "binfmt_now missing register"
 
+# binfmt register success path: FIFO simulates kernel creating the entry from the register write
+rm -f "$BINFMT/register"; mkfifo "$BINFMT/register"
+( IFS= read -r line < "$BINFMT/register"; _nm=$(printf '%s' "$line" | cut -d: -f2); printf 'enabled\n' > "$BINFMT/$_nm" ) &
+_bfreader=$!
+printf '#!/bin/sh\nexit 0\n' > "$T/fakeinterp"; chmod +x "$T/fakeinterp"
+out=$(run binfmt register qemu-x86_64 "$T/fakeinterp")
+wait "$_bfreader" 2>/dev/null || true
+echo "$out" | grep -q 'BINFMT=qemu-x86_64' && ok || bad "binfmt register success path: $out"
+assert_eq "$(sed -n 's/^BINFMT_QEMU_X86_64=//p' "$ACE6_CONF" 2>/dev/null)" "$T/fakeinterp" "binfmt register config"
+assert_eq "$(run status | sed -n 's/^BINFMT_NOW=//p')" on "binfmt register status on"
+# kernel creates no entry (regular file register): verify failure
+rm -f "$BINFMT/register"; : > "$BINFMT/register"
+out=$(run binfmt register box64 "$T/fakeinterp" 2>&1)
+echo "$out" | grep -q 'BINFMT_VERIFY_FAILED' && ok || bad "binfmt register verify failure: $out"
+rm -f "$BINFMT/ace6-qemu-x86_64" "$BINFMT/ace6-box64" "$ACE6_CONF"; : > "$BINFMT/register"
+
 # restore-all: binfmt enabled entry disabled; failure keeps config/state
 : > "$BINFMT/register"; printf 'enabled\n' > "$BINFMT/ace6-qemu-x86_64"
 printf 'BINFMT_QEMU_X86_64=/data/data/com.termux/files/usr/bin/qemu-x86_64\n' > "$ACE6_CONF"
@@ -472,15 +488,49 @@ mkdir -p "$ACE6_IPFWD_OWNERS.lock"; printf '999999\n' > "$ACE6_IPFWD_OWNERS.lock
 out=$(run ip_forward on); echo "$out" | grep -q 'IP_FWD=on' && ok || bad "stale ipfwd owner lock not recovered: $out"
 run ip_forward off >/dev/null; [ ! -e "$ACE6_IPFWD_OWNERS.lock" ] && ok || bad "ipfwd owner lock left"
 
-# lock dir with no PID recovered after grace
-rmdir "$ACE6_CONF.lock" 2>/dev/null || true; mkdir -p "$ACE6_CONF.lock"
-run cake on >/dev/null; [ ! -e "$ACE6_CONF.lock" ] && ok || bad "pid-less config lock not reclaimed"
+# lock dir with no PID recovered after age grace (fresh pid-less lock is not stolen)
+rmdir "$ACE6_CONF.lock" 2>/dev/null || true; mkdir -p "$ACE6_CONF.lock"; touch -d '60 seconds ago' "$ACE6_CONF.lock"
+run cake on >/dev/null; [ ! -e "$ACE6_CONF.lock" ] && ok || bad "old pid-less config lock not reclaimed"
 run cake off >/dev/null 2>&1 || true
+rmdir "$ACE6_CONF.lock" 2>/dev/null || true; mkdir -p "$ACE6_CONF.lock"
+run cake on >/dev/null 2>&1; run cake off >/dev/null 2>&1 || true
+[ -d "$ACE6_CONF.lock" ] && ok || bad "fresh pid-less lock was stolen (should remain and time out)"
+rmdir "$ACE6_CONF.lock" 2>/dev/null || true
 # diagnose: IP_FWD=on without owner is abnormal
 rm -f "$ACE6_CONF" "$ACE6_IPFWD_OWNERS"; printf 'IP_FWD=on\n' > "$ACE6_CONF"; printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
 run ip_forward off >/dev/null 2>&1 || true
 printf 'IP_FWD=on\n' > "$ACE6_CONF"
 out=$(run diagnose); echo "$out" | grep -q 'IP_FWD_OWNERS|abnormal' && ok || bad "diagnose missed IP_FWD config on without owner: $out"
+rm -f "$ACE6_CONF"
+
+# diagnose: binfmt / ntsync / DAMON config-vs-runtime consistency
+rm -f "$BINFMT/ace6-qemu-x86_64" "$BINFMT/ace6-box64"; : > "$BINFMT/register"
+printf 'BINFMT_QEMU_X86_64=%s\n' "$T/fakeinterp" > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'BINFMT_STATE|abnormal' && ok || bad "diagnose binfmt configured-not-enabled: $out"
+printf 'enabled\n' > "$BINFMT/ace6-qemu-x86_64"
+out=$(run diagnose); echo "$out" | grep -q 'BINFMT_STATE|normal' && ok || bad "diagnose binfmt consistent: $out"
+rm -f "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'BINFMT_STATE|warning' && ok || bad "diagnose binfmt entry-without-config: $out"
+rm -f "$BINFMT/register"; printf 'BINFMT_QEMU_X86_64=%s\n' "$T/fakeinterp" > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'BINFMT_STATE|unsupported' && ok || bad "diagnose binfmt unavailable+config: $out"
+: > "$BINFMT/register"; rm -f "$BINFMT/ace6-qemu-x86_64" "$ACE6_CONF"
+printf '200 ntsync\n' > "$T/proc/misc"; mkdir -p "$T/dev"
+export ACE6_NTSYNC_DEV="$T/dev/ntsync_diag"; rm -f "$ACE6_NTSYNC_DEV"
+printf 'NTSYNC=on\n' > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'NTSYNC_STATE|abnormal' && ok || bad "diagnose ntsync configured-no-node: $out"
+mknod "$ACE6_NTSYNC_DEV" c 10 200 2>/dev/null
+out=$(run diagnose); echo "$out" | grep -q 'NTSYNC_STATE|normal' && ok || bad "diagnose ntsync consistent: $out"
+printf 'NTSYNC=off\n' > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'NTSYNC_STATE|warning' && ok || bad "diagnose ntsync node-without-setting: $out"
+unset ACE6_NTSYNC_DEV; rm -f "$T/dev/ntsync_diag" "$T/proc/misc" "$ACE6_CONF"
+mkdir -p "$T/sys/module/damon_reclaim/parameters" "$T/sys/module/damon_lru_sort/parameters"
+printf 'N\n' > "$T/sys/module/damon_reclaim/parameters/enabled"; printf 'N\n' > "$T/sys/module/damon_lru_sort/parameters/enabled"
+printf 'DAMON_RECLAIM=on\nDAMON_LRU_SORT=off\n' > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'DAMON_RECLAIM_STATE|abnormal' && ok || bad "diagnose damon configured-off: $out"
+printf 'Y\n' > "$T/sys/module/damon_reclaim/parameters/enabled"
+out=$(run diagnose); echo "$out" | grep -q 'DAMON_RECLAIM_STATE|normal' && ok || bad "diagnose damon consistent: $out"
+printf 'Y\n' > "$T/sys/module/damon_lru_sort/parameters/enabled"
+out=$(run diagnose); echo "$out" | grep -q 'DAMON_LRU_SORT_STATE|warning' && ok || bad "diagnose damon runtime-on-without-setting: $out"
 rm -f "$ACE6_CONF"
 
 # P1 read-only templates (no rules applied)
@@ -495,5 +545,79 @@ printf 'unknown_gz=1\n' > "$T/proc/config.gz"
 out=$(run diagnose); echo "$out" | grep -q 'NFT_FLOW_TABLE|unverifiable' && ok || bad "P1 diag should be unverifiable without IKCONFIG"
 # diagnose read-only
 out=$(run diagnose); echo "$out" | grep -q 'DIAG_END=yes' && ok || bad "diagnose"
+# multi-process concurrency: config lock, lock timeout, owner lock
+LIB="$T/control-lib.sh"
+awk '/^case "\$1" in/{exit} {print}' "$CTRL" > "$LIB"
+OLD_CONF=$ACE6_CONF; OLD_STATE=$ACE6_STATE; OLD_OWNERS=$ACE6_IPFWD_OWNERS
+export ACE6_CONF="$T/conc.conf" ACE6_STATE="$T/conc.state" ACE6_IPFWD_OWNERS="$T/conc.owners"
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_IPFWD_OWNERS"; rmdir "$ACE6_CONF.lock" 2>/dev/null || true
+_i=1
+while [ "$_i" -le 10 ]; do
+    sh -c '. "$1"; set_conf "C$2" "v$2"' sh "$LIB" "$_i" &
+    _i=$((_i + 1))
+done
+wait
+assert_eq "$(grep -c '^C[0-9]*=v' "$ACE6_CONF")" 10 "concurrent set_conf: all 10 keys present"
+assert_eq "$(cut -d= -f1 "$ACE6_CONF" | sort | uniq -d | wc -l | tr -d ' ')" 0 "concurrent set_conf: unique keys"
+[ -z "$(ls -d "$ACE6_CONF".lock "$ACE6_CONF".tmp.* "$ACE6_STATE".lock 2>/dev/null)" ] && ok || bad "concurrent writes left lock/temp files"
+# waits for a live lock holder then succeeds
+mkdir -p "$ACE6_CONF.lock"; printf '%s\n' "$$" > "$ACE6_CONF.lock/pid"
+( sleep 0.6; rm -f "$ACE6_CONF.lock/pid"; rmdir "$ACE6_CONF.lock" 2>/dev/null ) &
+_holder=$!
+sh -c '. "$1"; set_conf WAIT_TEST ok' sh "$LIB"; _rc=$?
+wait "$_holder" 2>/dev/null || true
+assert_eq "$_rc" 0 "set_conf waits for live lock holder"
+grep -qx 'WAIT_TEST=ok' "$ACE6_CONF" && ok || bad "waiting set_conf did not write"
+# times out without corrupting config
+sleep 3 & _sp=$!
+mkdir -p "$ACE6_CONF.lock"; printf '%s\n' "$_sp" > "$ACE6_CONF.lock/pid"
+sh -c '. "$1"; set_conf TIMEOUT_TEST x' sh "$LIB"; _rc=$?
+kill "$_sp" 2>/dev/null; wait "$_sp" 2>/dev/null || true
+rm -f "$ACE6_CONF.lock/pid"; rmdir "$ACE6_CONF.lock" 2>/dev/null || true
+assert_eq "$_rc" 1 "set_conf fails when lock is held beyond timeout"
+grep -q '^TIMEOUT_TEST=' "$ACE6_CONF" && bad "timed-out set_conf wrote key" || ok
+# concurrent owners: unique owner record and clean lock
+printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"; rm -f "$ACE6_STATE" "$ACE6_IPFWD_OWNERS"
+_i=1
+while [ "$_i" -le 8 ]; do sh "$CTRL" ip_forward on >/dev/null 2>&1 & _i=$((_i + 1)); done
+wait
+assert_eq "$(grep -c '^ip_forward$' "$ACE6_IPFWD_OWNERS" 2>/dev/null)" 1 "concurrent ip_forward on: owner once"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "concurrent ip_forward on: ip_forward=1"
+[ ! -e "$ACE6_IPFWD_OWNERS.lock" ] && ok || bad "owner lock left after concurrent on"
+_i=1
+while [ "$_i" -le 8 ]; do sh "$CTRL" ip_forward off >/dev/null 2>&1 & _i=$((_i + 1)); done
+wait
+[ ! -s "$ACE6_IPFWD_OWNERS" ] && ok || bad "concurrent ip_forward off left owners"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "concurrent ip_forward off: ip_forward=0"
+[ ! -e "$ACE6_IPFWD_OWNERS.lock" ] && ok || bad "owner lock left after concurrent off"
+export ACE6_CONF="$OLD_CONF" ACE6_STATE="$OLD_STATE" ACE6_IPFWD_OWNERS="$OLD_OWNERS"
+
+# real bundled nft in an isolated network namespace (skip when unavailable on this host)
+NFT_BIN="$ROOT/ace6_kernel_center/bin/nft"
+if [ -x "$NFT_BIN" ] && unshare -n true 2>/dev/null && "$NFT_BIN" --version >/dev/null 2>&1; then
+    RT="$T/realnft"; mkdir -p "$RT/data" "$RT/proc/sys/net/ipv4" "$RT/sys"
+    printf '0\n' > "$RT/proc/sys/net/ipv4/ip_forward"
+    cat > "$RT/run.sh" <<'EOS'
+#!/bin/sh
+set -e
+RT="$1"; CTRL="$2"; NFTB="$3"
+export ACE6_DATA="$RT/data" ACE6_CONF="$RT/data/conf" ACE6_STATE="$RT/data/state"
+export ACE6_PROC="$RT/proc" ACE6_SYS="$RT/sys" ACE6_IPFWD_OWNERS="$RT/data/owners" ACE6_NFT="$NFTB"
+sh "$CTRL" nft_nat on >/dev/null
+sh "$CTRL" nft_forward set tcp 2222 192.168.66.2 22 >/dev/null
+sh "$CTRL" netprio on >/dev/null
+"$NFTB" list table inet ace6_nat >/dev/null
+"$NFTB" list table inet ace6_fwd >/dev/null
+"$NFTB" list table inet ace6_prio >/dev/null
+sh "$CTRL" nft_nat off >/dev/null
+sh "$CTRL" nft_forward clear >/dev/null
+sh "$CTRL" netprio off >/dev/null
+[ -z "$("$NFTB" list tables 2>/dev/null)" ]
+EOS
+    unshare -n sh "$RT/run.sh" "$RT" "$CTRL" "$NFT_BIN" >/dev/null 2>&1 && ok || bad "real bundled nft: apply/list/remove in isolated netns"
+else
+    echo "SKIP: real bundled nft test (needs aarch64 binary + unshare -n)" >&2
+fi
+
 echo "control host simulation: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
