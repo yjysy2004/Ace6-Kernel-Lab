@@ -609,22 +609,25 @@ def main():
             fail(f'kernel release differs: official={off_rel} ours={our_rel}')
         note(f'kernel release: official={off_rel} ours={our_rel}')
 
-        # config diff
-        o_only = {k: (off_cfg_d[k], our_cfg.get(k, '<absent>')) for k in off_cfg_d
-                  if k not in our_cfg or our_cfg[k] != off_cfg_d[k]}
-        u_only = {k: (our_cfg[k], off_cfg_d.get(k, '<absent>')) for k in our_cfg
-                  if k not in off_cfg_d or off_cfg_d[k] != our_cfg[k]}
+        # config diff：缺失/未设置统一按 'n' 处理，避免把“官方关、我们开”的新功能误报成官方缺失
+        all_keys = set(off_cfg_d) | set(our_cfg)
+        off_all = {k: off_cfg_d.get(k, 'n') for k in all_keys}
+        our_all = {k: our_cfg.get(k, 'n') for k in all_keys}
+        o_only = {k: (off_all[k], our_all[k]) for k in all_keys
+                  if off_all[k] != 'n' and off_all[k] != our_all[k]}
+        u_only = {k: (our_all[k], off_all[k]) for k in all_keys
+                  if our_all[k] != 'n' and off_all[k] != our_all[k]}
         unexp = {k: v for k, v in o_only.items() if k not in ALLOWED_OFFICIAL_ONLY}
         report['config'] = {'official_only': o_only, 'ours_only': u_only,
                             'allowed_official_only': sorted(ALLOWED_OFFICIAL_ONLY),
                             'unexpected_official_only': unexp,
-                            'sched_equal': {k: {'official': off_cfg_d.get(k), 'ours': our_cfg.get(k)}
+                            'sched_equal': {k: {'official': off_all.get(k), 'ours': our_all.get(k)}
                                             for k in SCHED_KEYS}}
         if unexp:
             fail('official config has options missing/changed in ours: ' + ', '.join(sorted(unexp)))
         for k in SCHED_KEYS:
-            if off_cfg_d.get(k) != our_cfg.get(k):
-                fail(f'sched config differs for {k}: official={off_cfg_d.get(k)} ours={our_cfg.get(k)}')
+            if off_all.get(k) != our_all.get(k):
+                fail(f'sched config differs for {k}: official={off_all.get(k)} ours={our_all.get(k)}')
         note(f'config: official_only={len(o_only)} (unexpected={len(unexp)}) ours_only={len(u_only)}')
         (out_dir / 'config-official-only.json').write_text(json.dumps(o_only, indent=1, ensure_ascii=False))
         (out_dir / 'config-ours-only.json').write_text(json.dumps(u_only, indent=1, ensure_ascii=False))
