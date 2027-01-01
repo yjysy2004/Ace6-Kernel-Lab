@@ -4,17 +4,18 @@ PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOS
 
 **分支**：`main` 已合并 R2 与 uwu 两条线（原 `r2-features` / `uwu-6.6.142` 分支已合并到 `main` 并删除）；两个内核共用同一份 Kernel Center 模块、veth-bridge 脚本、nft 1.0.9 工具和文档。
 
-## 当前预发布（2026-12-30，统一页）
+## 当前预发布（2027-01-01，统一页）
 
-- **统一 Release `ace6-v1.0.9`**（预发布）同一页放两种内核与配套模块。**命名对齐**：原厂 6.6.118 线（内部常叫 R2 / R2 daily-root）改名为 `Stock-6.6.118`，uwuAOSP 线保持 `uwuAOSP-6.6.142`；文件名不再用 R2，避免混淆：
-  - `Ace6-Stock-6.6.118-FinaSU-v1.0.9-AnyKernel3.zip`（原厂 6.6.118 基线，原 R2 daily-root；FinaSU v2.3.0；原厂导出 9116/9116、驱动依赖 3272/3272）
-  - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.0.9-AnyKernel3.zip`（uwuAOSP 基线，FinaSU v2.3.0；vendor 导入 4871 匹配 / 0 不匹配）
-  - `Ace6-Kernel-Center-v2.6.19.zip`、`Ace6-ChargeKit-v1.1.19-ace6.30.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
+- **统一 Release [`ace6-v1.1.6`](https://github.com/yjysy2004/Ace6-Kernel-Lab/releases/tag/ace6-v1.1.6)**（预发布）同一页放两种内核与配套模块。**命名对齐**：原厂 6.6.118 线（内部常叫 R2 / R2 daily-root）改名为 `Stock-6.6.118`，uwuAOSP 线保持 `uwuAOSP-6.6.142`；文件名不再用 R2，避免混淆：
+  - `Ace6-Stock-6.6.118-FinaSU-v1.1.6-AnyKernel3.zip`（原厂 6.6.118 基线，R2 full-root；FinaSU v2.3.0；原厂导出 9116/9116、驱动依赖 3272/3272）
+  - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.1.6-AnyKernel3.zip`（uwuAOSP 6.6.142；FinaSU v2.3.0；源码 `cb5ec4f`；**真 HMBIRD 调度类已编入**，`CONFIG_HMBIRD_SCHED=y`，默认不接管；vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided）
+  - `Ace6-Kernel-Center-v2.6.19.zip`、`Ace6-ChargeKit-v1.2.3-ace6.41.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
+- **HMBIRD（uwu 线）**：作者 6.6.89 HMBIRD core 到 6.6.142 的 KTM 移植；不再是旧版的 3 个空兼容导出。默认不启用；启用前确认 `/proc/hmbird_sched/scx_enable` 存在（取决于 DT `oplus,hmbird/version_type=HMBIRD_OGKI`），写 `1`/`0` 启停。该核心不含完整游戏策略栈，实机未验收。
 - **内核 AK3 不内嵌模块**：FinaSU 的 AnyKernel3 校验拒绝任何含 `module.prop` 的 ZIP（会报 `module ZIPs are not AnyKernel3 packages`）。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
-- **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态）；模块版本 v2.6.19。
+- **R2 与 uwu 共用同一份 Kernel Center 模块和自带工具**（veth-bridge 脚本、nft 1.0.9 用户态）；模块版本 v2.6.19。本次发布在 CI 用 root 跑完整 Kernel Center 测试（238 项通过；x86 runner 跳过仅 aarch64 的真实 nft 用例，本地 aarch64 239 项）。
 - **FinaSU v2.3.0**（manager 高级安装选项/自动安全模式/NoMount v2.4.1；内核侧 #128 上游修复，不再需要兼容补丁）随内核内建；UAPI 仍为 7、签名证书沿用原 FolkSU 证书（716 字节 / 2d89…8458）。
 - 正式 Latest 仍是 `r2-daily-root-v1.0.2`（未动）；新包为预发布，**尚未真机验收**，刷前备份 boot。
-- 被取代的预发布（R2 v1.0.4–v1.0.8、uwu v0.3–v0.7）与旧的独立模块 Release 已清理；`r2-daily-root-beta3` 保留作为 AK3 模板。
+- 旧版预发布保留用于回退；`ace6-v1.1.5` 及更早的 uwu 包仍是旧“仅 3 个兼容导出”内核；`r2-daily-root-beta3` 保留作为 AK3 模板。
 
 ## PLQ110 模块信任与无线检查
 
