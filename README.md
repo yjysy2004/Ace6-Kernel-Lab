@@ -1,24 +1,25 @@
 # OnePlus Ace 6 · R2 / uwuAOSP 内核工程
 
-PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOSP 6.6.142）的可刷 AnyKernel3 内核包 + 配套 Kernel Center / ChargeKit 模块 ZIP（同页发布、分开安装）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.3.0 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；预发布包尚未真机验收，刷前备份 boot。
+PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOSP 6.6.142）的可刷 AnyKernel3 内核包 + 配套 Kernel Center / ChargeKit 模块 ZIP（同页发布、分开安装）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.3.0 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；正式版已发布；HMBIRD/ChargeKit 的真机未验收项见下，刷前备份 boot。
 
 **分支**：`main` 已合并 R2 与 uwu 两条线（原 `r2-features` / `uwu-6.6.142` 分支已合并到 `main` 并删除）；两个内核共用同一份 Kernel Center 模块、veth-bridge 脚本、nft 1.0.9 工具和文档。
 
-## 当前预发布（2027-01-01，统一页）
+## 当前正式版（2027-01-01，统一页）
 
-- **统一 Release [`ace6-v1.1.9`](https://github.com/yjysy2004/Ace6-Kernel-Lab/releases/tag/ace6-v1.1.9)**（预发布）同一页放两种内核与配套模块：
-  - `Ace6-Stock-6.6.118-FinaSU-v1.1.9-AnyKernel3.zip`（原厂 6.6.118 基线，R2 full-root；FinaSU v2.3.0；原厂导出 9116/9116、驱动依赖 3272/3272）
-  - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.1.9-AnyKernel3.zip`（uwuAOSP 6.6.142；FinaSU v2.3.0；源码 `cb5ec4f`；**真 HMBIRD 调度类已编入**，`CONFIG_HMBIRD_SCHED=y`，默认不接管；vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided）
-  - `Ace6-Kernel-Center-v2.6.19.zip`、`Ace6-ChargeKit-v1.4.0-ace6.45.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
-- **ChargeKit v1.4.0-ace6.45**：Ace 6 当前参数保持不变（**PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A/120W 标签**）；双引擎环境门禁：越狱临时 root、BL 锁定/未知、或检测到已启用的 cvchg 时 → `ENGINE=kernel`，不写 dtbo/不启动 unthrottle，让位外部 **cvchg**；BL 明确解锁且无 cvchg → dtbo 引擎。审计修复：cvchg 禁用/移除标记识别、一次性默认迁移、运行中引擎重检与释放、启动等待 300 秒上限、恒压读取失败保护、恢复原厂 dtbo 指引、11 键显示。Host 测试 engine 372/service 66/unthrottle 107/dtbo 19/pps 2 全过；真机未验收。
+- **统一 Release [`ace6-v1.2.0`](https://github.com/yjysy2004/Ace6-Kernel-Lab/releases/tag/ace6-v1.2.0)**（正式版，Latest）同一页放两种内核与配套模块：
+  - `Ace6-Stock-6.6.118-FinaSU-v1.2.0-AnyKernel3.zip`（原厂 6.6.118 基线，R2 full-root；FinaSU v2.3.0；原厂导出 9116/9116、驱动依赖 3272/3272）
+  - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.2.0-AnyKernel3.zip`（uwuAOSP 6.6.142；FinaSU v2.3.0；源码 `cb5ec4f`；**真 HMBIRD 调度类已编入**，`CONFIG_HMBIRD_SCHED=y`，默认不接管；vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided）
+  - `Ace6-Kernel-Center-v2.6.19.zip`、`Ace6-ChargeKit-v1.4.1-ace6.46.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
+- **ChargeKit v1.4.1-ace6.46**：Ace 6 当前参数保持不变（**PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A/120W 标签**）；双引擎环境门禁；v1.4.0 审计修复 + v1.4.1 WebUI 性能修复（首屏 2 次 root exec、每轮 tick 1 次、dmesg 每 5 轮一次、懒加载、tick 单飞、仅监控页轮询）。Host 测试 engine 372/service 66/unthrottle 107/dtbo 19/pps 2 + 模拟 harness 126/126 全过；真机未验收。
 - **多机型策略**：当前运行期只支持 PLQ110；其他机型不写规则、维持原厂。将来扩展只允许 **QC/PD 与 PPS 55W** 两项通用调整，其余保持原厂。参考数据（不参与运行期）：ChargeKit `docs/device-matrix-cvchg-v2.4.2-reference.md`（59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 无机型表。
 - **ChargeKit 来源与许可**：代码基础来自 SkyBlue997/oplus-battery-kit v1.0.2 与 benbaobaoshigemi/oplus-charge-unthrottle v2.1（两者当前均无 LICENSE 文件，版权归原作者）；外部引擎/参考数据参考 aapplle/op13-cvchg（GPL-2.0-only，未并入其代码；GPL 全文在 ChargeKit `docs/licenses/GPL-2.0.txt`）。详见 ChargeKit NOTICE.md。
+- **Kernel Center 页面归位**：v2.6.19 起网络页只放网络项（BBR/CAKE、低延迟、优先应用、弱网、容器 NAT/IP 转发、端口转发、网络诊断），性能页放 NTSYNC/DAMON，内核能力页放 binfmt_misc；设备上的旧 v2.6.8 截图分类问题安装同页 v2.6.19 即可解决。
 - **cvchg（外部内核引擎）**：GPL-2.0-only，不随包附带；需要越狱临时 root/BL 锁定场景的内核引擎时，从其 [Releases](https://github.com/aapplle/op13-cvchg/releases) 单独安装；不要在 ChargeKit unthrottle 运行时同时使用。
 - **HMBIRD（uwu 线）**：作者 6.6.89 HMBIRD core 到 6.6.142 的 KTM 移植；默认不启用；启用前确认 `/proc/hmbird_sched/scx_enable` 存在（取决于 DT `oplus,hmbird/version_type=HMBIRD_OGKI`），写 `1`/`0` 启停。该核心不含完整游戏策略栈，实机未验收。
 - **内核 AK3 不内嵌模块**；刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
 - **R2 与 uwu 共用 Kernel Center v2.6.19**；本次发布 CI 用 root 跑完整 Kernel Center 测试（238 项通过；x86 runner 跳过仅 aarch64 的真实 nft 用例，本地 aarch64 239 项）。
-- 正式 Latest 仍是 `r2-daily-root-v1.0.2`（未动）；新包为预发布，**尚未真机验收**，刷前备份 boot。
-- 旧版保留：`ace6-v1.1.8`（ChargeKit v1.3.2）；`ace6-v1.1.7`（ChargeKit v1.3.0）；`ace6-v1.1.6`（ChargeKit v1.2.3）；`ace6-v1.1.5` 及更早 uwu 为旧兼容导出内核。`v1.3.1-ace6.43` 为误改（PPS 压回 55W），该 ChargeKit Release 已删除；Ace6 参数已在 v1.3.2 恢复。
+- 正式 Latest 为 `ace6-v1.2.0`；旧正式 Latest `r2-daily-root-v1.0.2` 与预发布 `ace6-v1.1.5..v1.1.9` 保留作回退。**HMBIRD 与 ChargeKit 真机未验收项仍在**，刷前备份 boot。
+- 正式版页面中的 ChargeKit 已从 v1.4.0 替换为 v1.4.1（历史预发布 `ace6-v1.1.9` 仍是 v1.4.0）。`v1.3.1-ace6.43` 为误改（PPS 压回 55W），该 ChargeKit Release 已删除；Ace6 参数已在 v1.3.2 恢复。
 
 ## PLQ110 模块信任与无线检查
 
