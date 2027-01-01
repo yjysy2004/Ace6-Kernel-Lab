@@ -71,10 +71,12 @@ run ipfwd release veth >/dev/null; assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_for
 # forward validation + atomic failure retains old
 out=$(run nft_forward set tcp 2222 999.1.1.1 22); echo "$out" | grep -q 'INVALID_FWD_IP' && ok || bad "invalid ipv4 accepted"
 run nft_forward set tcp 2222 192.168.66.2 22 >/dev/null; [ -f "$T/tables/inet.ace6_fwd" ] && ok || bad "fwd set"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "fwd set enables ip_forward"; grep -q '^nft_forward$' "$ACE6_IPFWD_OWNERS" && ok || bad "fwd owner missing"
 old=$(cat "$T/tables/inet.ace6_fwd")
 export NFT_FAIL=1; out=$(run nft_forward set tcp 2223 192.168.66.3 23); unset NFT_FAIL; echo "$out" | grep -q 'FWD_FAILED' && ok || bad "fwd fail status"
 assert_eq "$(cat "$T/tables/inet.ace6_fwd")" "$old" "fwd old table preserved on failure"
 run nft_forward clear >/dev/null; [ ! -f "$T/tables/inet.ace6_fwd" ] && ok || bad "fwd clear"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "fwd clear restores ip_forward"; [ ! -s "$ACE6_IPFWD_OWNERS" ] || ! grep -q '^nft_forward$' "$ACE6_IPFWD_OWNERS" && ok || bad "fwd owner not released"
 # restore-all restores cc/qdisc/weaknet and removes state/config
 run weaknet on >/dev/null; run bbr on bbr3 >/dev/null; run nft_nat on >/dev/null
 run restore-all >/dev/null; assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" cubic "restore-all cc"; assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" fq_codel "restore-all qdisc"; assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 0 "restore-all weaknet"; assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "restore-all ipfwd"; [ ! -f "$ACE6_CONF" ] && [ ! -f "$ACE6_STATE" ] && ok || bad "restore-all config/state removed"

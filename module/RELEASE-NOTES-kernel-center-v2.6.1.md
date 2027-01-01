@@ -100,3 +100,12 @@
 - 组件自适应：状态网格 `auto-fit minmax(120px,1fr)`（窄屏 380 以下强制 2 列）、开关标题行 flex-wrap、选择框/输入框 `flex:1 1 140px; min-width:0`、按钮可换行、终端表单可换行、pre 不横向溢出、KV 标签窄屏可换行。
 - `viewport-fit=cover` 适配安全区；触摸点击无黑框与 46×28 开关保留。
 - 版本 v2.6.10 / versionCode 26010；test-console / test-control 120 / validate 通过。
+
+
+# v2.6.11（网络功能归位/端口转发接 IP 转发 owner）
+
+- 页面分组：低延迟优先、优先应用、容器 NAT、IP 转发、弱网优化从「性能」页移到「网络」页新增的“网络开关”卡片；性能页保留 BBR+CAKE、NTSYNC、DAMON 回收/排序；`PAGE_GROUPS` 更新。
+- 操作提示 `#actionMessage` 移到页面顶部（导航下方），任一页操作都能看到；空时隐藏。
+- 网络页按钮统一 COUI 样式：应用/清除/注册/移除/保存并应用（绿色主按钮/灰色次按钮，40px 高，圆角 12px）。
+- 端口转发 `nft_forward set/clear` 接入 IP 转发 owner：`set` 获取 `nft_forward` owner，失败/配置写入失败回滚释放；`clear` 释放；与独立 IP 转发开关、容器 NAT 共享；`service.sh` 恢复的端口转发同样获取 owner。
+- 版本 v2.6.11 / versionCode 26011；test-console / test-control / validate 通过。

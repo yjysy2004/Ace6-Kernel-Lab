@@ -61,6 +61,11 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
 assert(dom.guideCount.textContent.includes('69 项'));
+assert(dom.networkCard && dom.pageNetwork && dom.pagePerformance);
+dom.pageNetwork.click(); assert.equal(dom.networkCard.hidden, false); assert.equal(dom.switchesCard.hidden, true); assert.equal(dom.netToolsCard.hidden, false);
+dom.pagePerformance.click(); assert.equal(dom.networkCard.hidden, true); assert.equal(dom.switchesCard.hidden, false);
+dom.pageOverview.click();
+assert(dom.ipfwdToggle && dom.applyFwd && dom.clearFwd && dom.applyBinfmt && dom.removeBinfmt && dom.saveNetprioApps);
 assert.equal(dom.bbrVersion.value,'bbr3');
 assert.equal(dom.kernelRelease.textContent,'未读取到');
 assert.equal(dom.guideList.children.length, 8);

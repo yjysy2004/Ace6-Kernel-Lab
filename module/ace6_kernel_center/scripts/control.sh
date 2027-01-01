@@ -717,8 +717,9 @@ nft_forward() {
         clear)
             if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
             if [ -x "$NFT" ]; then nft_delete_own inet ace6_fwd || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_fwd 失败"; echo 'FWD_DELETE_FAILED'; exit 1; }; fi
+            ipfwd_release nft_forward || { emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'FWD_FAILED'; exit 1; }
             set_conf FWD_ON off || true
-            echo 'FWD=cleared'; emit_result success yes no yes unknown none "已删除本模块 ace6_fwd，不触碰其他表"
+            echo 'FWD=cleared'; emit_result success yes no yes unknown none "已删除本模块 ace6_fwd 并释放 IP 转发 owner，不触碰其他表"
             return 0
             ;;
         set)
@@ -740,10 +741,11 @@ nft_forward() {
                 echo '    }'
                 echo '}'
             } > "$rules" 2>/dev/null || { emit_result failed yes no no unknown STATE_WRITE_FAILED "规则临时文件失败"; echo 'FWD_TMP_FAILED'; exit 1; }
-            if ! nft_replace_own inet ace6_fwd "$rules"; then rm -f "$rules"; emit_result failed yes no no unknown NFT_APPLY_FAILED "端口转发应用失败，旧规则已保留/回滚"; echo 'FWD_FAILED'; exit 1; fi
+            if ! ipfwd_acquire nft_forward; then rm -f "$rules"; emit_result failed yes no no unknown IPFWD_FAILED "IP 转发开启/保存失败"; echo 'FWD_FAILED'; exit 1; fi
+            if ! nft_replace_own inet ace6_fwd "$rules"; then rm -f "$rules"; ipfwd_release nft_forward || true; emit_result failed yes no no unknown NFT_APPLY_FAILED "端口转发应用失败，旧规则已保留/回滚"; echo 'FWD_FAILED'; exit 1; fi
             rm -f "$rules" 2>/dev/null || true
-            { set_conf FWD_ON on && set_conf FWD_PROTO "$proto" && set_conf FWD_PORT "$port" && set_conf FWD_TO_IP "$ip" && set_conf FWD_TO_PORT "$dport"; } || { emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; echo 'FWD_FAILED'; exit 1; }
-            echo 'FWD=set'; emit_result success yes yes yes unknown none "已原子替换 ace6_fwd 并回读"
+            if ! { set_conf FWD_ON on && set_conf FWD_PROTO "$proto" && set_conf FWD_PORT "$port" && set_conf FWD_TO_IP "$ip" && set_conf FWD_TO_PORT "$dport"; }; then nft_delete_own inet ace6_fwd >/dev/null 2>&1 || true; ipfwd_release nft_forward || true; emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败，规则/IP 转发已回滚"; echo 'FWD_FAILED'; exit 1; fi
+            echo 'FWD=set'; emit_result success yes yes yes unknown none "已原子替换 ace6_fwd 并加入 IP 转发 owner；不触碰其他表"
             ;;
         *) emit_result failed yes no no unknown INVALID_FWD_OP "参数非法"; echo 'INVALID_FWD_OP'; exit 2 ;;
     esac

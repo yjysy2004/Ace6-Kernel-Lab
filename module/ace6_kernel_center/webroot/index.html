@@ -27,6 +27,7 @@
       <button class="page-tab" id="pageMonitor" type="button">监控</button>
       <button class="page-tab" id="pageKernel" type="button">内核能力</button>
     </nav>
+    <p id="actionMessage" class="hint action-message" role="status"></p>
 
     <section class="card" id="kernelCard">
       <div class="card-head">
@@ -79,6 +80,71 @@
       <p class="hint">只读 /proc 与 sysfs，展开时一次采样（单次 `attribution` 调用）。“持有”是此刻快照，不保证历史或操作成功；全局共享功能（BBR、PSI、MGLRU、ZRAM 等）无法归因到单个应用。</p>
       <pre id="attributionReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
+    <section class="card" id="networkCard">
+      <h2>网络开关</h2>
+      <div class="toggle-row">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>低延迟优先 <em>实验性</em></strong> <span class="control-progress" id="netprioProgress" role="status"></span><button class="link-button control-recover" id="netprioRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="低延迟优先开关">
+          <input id="netprioToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+        </div>
+        <div class="toggle-copy">
+          <p>用 nft 给 DNS 与 UDP 游戏/语音标 DSCP（EF/AF41），排除 QUIC（UDP 443/80）；不替换 wlan0/rmnet 厂商队列。开启 CAKE 后本机队列可识别优先级；不能控制其他设备或运营商。</p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>优先应用（按 UID）</strong>
+          <p>填包名，逗号分隔；这些应用的流量直接标 EF（优先于下面的 UDP 规则）。读取 /data/system/packages.list 解析 UID；包名不存在则跳过。保存后若低延迟优先已开启会立刻重建 nft 规则。</p>
+          <label class="select-row" for="netprioApps">包名列表
+            <input id="netprioApps" type="text" autocomplete="off" spellcheck="false" placeholder="com.tencent.tmgp.sgame,com.tencent.mm">
+          </label>
+          <button id="saveNetprioApps" type="button">保存并应用</button>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>容器 NAT（nft）<em>实验性</em></strong> <span class="control-progress" id="nftnatProgress" role="status"></span><button class="link-button control-recover" id="nftnatRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="容器 NAT 开关">
+          <input id="nftNatToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+        </div>
+        <div class="toggle-copy">
+          <p>用 nft 为 br-ace6 网段做 MASQUERADE 与 FORWARD；IP 转发按 owner 共享并记录原始值；只替换/删除自有 ace6_nat 表，不触碰 netd 表。</p>
+          <p class="hint" id="nftnatDetail">状态读取中…</p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>IP 转发</strong> <span class="control-progress" id="ipfwdProgress" role="status"></span><button class="link-button control-recover" id="ipfwdRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="IP 转发开关">
+          <input id="ipfwdToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+        </div>
+        <div class="toggle-copy">
+          <p>独立开启 /proc/sys/net/ipv4/ip_forward，按 owner 与容器 NAT 共享；本开关只加入/释放自己的 owner，不动 NAT 的占用；关闭时只在本模块和 NAT 都释放、且接管前为 0 时恢复 0。</p>
+          <p class="hint" id="ipfwdDetail">状态读取中…</p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>弱网优化 <em>实验性</em></strong> <span class="control-progress" id="weaknetProgress" role="status"></span><button class="link-button control-recover" id="weaknetRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="弱网优化开关">
+          <input id="weaknetToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+        </div>
+        <div class="toggle-copy">
+          <p>逐参数写入/回读；部分内核缺失参数会标 partial，写入失败整批回滚；关闭按快照恢复。不改善射频信号。</p>
+          <p class="hint" id="weaknetDetail">状态读取中…</p>
+        </div>
+      </div>
+    </section>
+
     <section class="card" id="netToolsCard">
       <h2>nft 端口转发 / binfmt_misc</h2>
       <p class="hint">只写本模块自有表（ace6_fwd）和 ace6-* binfmt 条目，不碰厂商/netd 表；改动可一键清除/移除。</p>
@@ -188,67 +254,6 @@
       </div>
       <div class="toggle-row">
         <div class="toggle-head">
-          <div class="toggle-title"><strong>低延迟优先 <em>实验性</em></strong> <span class="control-progress" id="netprioProgress" role="status"></span><button class="link-button control-recover" id="netprioRecover" type="button">恢复此项</button></div>
-          <label class="switch" aria-label="低延迟优先开关">
-          <input id="netprioToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
-        </div>
-        <div class="toggle-copy">
-          <p>用 nft 给 DNS 与 UDP 游戏/语音标 DSCP（EF/AF41），排除 QUIC（UDP 443/80）；不替换 wlan0/rmnet 厂商队列。开启 CAKE 后本机队列可识别优先级；不能控制其他设备或运营商。</p>
-        </div>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>优先应用（按 UID）</strong>
-          <p>填包名，逗号分隔；这些应用的流量直接标 EF（优先于下面的 UDP 规则）。读取 /data/system/packages.list 解析 UID；包名不存在则跳过。保存后若低延迟优先已开启会立刻重建 nft 规则。</p>
-          <label class="select-row" for="netprioApps">包名列表
-            <input id="netprioApps" type="text" autocomplete="off" spellcheck="false" placeholder="com.tencent.tmgp.sgame,com.tencent.mm">
-          </label>
-          <button id="saveNetprioApps" type="button">保存并应用</button>
-        </div>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-head">
-          <div class="toggle-title"><strong>容器 NAT（nft）<em>实验性</em></strong> <span class="control-progress" id="nftnatProgress" role="status"></span><button class="link-button control-recover" id="nftnatRecover" type="button">恢复此项</button></div>
-          <label class="switch" aria-label="容器 NAT 开关">
-          <input id="nftNatToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
-        </div>
-        <div class="toggle-copy">
-          <p>用 nft 为 br-ace6 网段做 MASQUERADE 与 FORWARD；IP 转发按 owner 共享并记录原始值；只替换/删除自有 ace6_nat 表，不触碰 netd 表。</p>
-          <p class="hint" id="nftnatDetail">状态读取中…</p>
-        </div>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-head">
-          <div class="toggle-title"><strong>IP 转发</strong> <span class="control-progress" id="ipfwdProgress" role="status"></span><button class="link-button control-recover" id="ipfwdRecover" type="button">恢复此项</button></div>
-          <label class="switch" aria-label="IP 转发开关">
-          <input id="ipfwdToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
-        </div>
-        <div class="toggle-copy">
-          <p>独立开启 /proc/sys/net/ipv4/ip_forward，按 owner 与容器 NAT 共享；本开关只加入/释放自己的 owner，不动 NAT 的占用；关闭时只在本模块和 NAT 都释放、且接管前为 0 时恢复 0。</p>
-          <p class="hint" id="ipfwdDetail">状态读取中…</p>
-        </div>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-head">
-          <div class="toggle-title"><strong>弱网优化 <em>实验性</em></strong> <span class="control-progress" id="weaknetProgress" role="status"></span><button class="link-button control-recover" id="weaknetRecover" type="button">恢复此项</button></div>
-          <label class="switch" aria-label="弱网优化开关">
-          <input id="weaknetToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
-        </div>
-        <div class="toggle-copy">
-          <p>逐参数写入/回读；部分内核缺失参数会标 partial，写入失败整批回滚；关闭按快照恢复。不改善射频信号。</p>
-          <p class="hint" id="weaknetDetail">状态读取中…</p>
-        </div>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-head">
           <div class="toggle-title"><strong>NTSYNC 设备节点 <em>实验性</em></strong> <span class="control-progress" id="ntsyncProgress" role="status"></span><button class="link-button control-recover" id="ntsyncRecover" type="button">恢复此项</button></div>
           <label class="switch" aria-label="NTSYNC 设备节点开关">
           <input id="ntsyncToggle" type="checkbox">
@@ -283,8 +288,7 @@
           <p>按页面冷热访问给 LRU 排序。默认关闭；开启前建议与现有 MGLRU 做对照，成功后保存开机设置。</p>
         </div>
       </div>
-      <p id="actionMessage" class="hint" role="status"></p>
-    </section>
+    </section>    </section>
 
     <details class="card" id="moduleGuide">
       <summary>功能模块 · 展开查看每项用途</summary>

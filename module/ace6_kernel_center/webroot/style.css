@@ -548,3 +548,9 @@ pre{max-width:100%;overflow-x:auto}
 @media (min-width:900px){
   .page{max-width:820px}
 }
+
+.action-message{margin:0 2px 12px;font-size:12px}
+.action-message:empty{display:none}
+#applyFwd,#clearFwd,#applyBinfmt,#removeBinfmt,#saveNetprioApps{border:0;border-radius:12px;padding:10px 16px;font:600 13px/1 var(--sans);background:var(--green);color:#fff;min-height:40px;margin:10px 8px 0 0;cursor:pointer;max-width:100%}
+#clearFwd,#removeBinfmt{background:var(--surface-2);color:var(--text);border:1px solid var(--line)}
+#applyFwd:active,#clearFwd:active,#applyBinfmt:active,#removeBinfmt:active,#saveNetprioApps:active{opacity:.78}

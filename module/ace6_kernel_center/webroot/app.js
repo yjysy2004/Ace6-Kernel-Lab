@@ -795,7 +795,7 @@
   var PAGE_GROUPS = {
     overview: ['kernelCard', 'overviewCard', 'diagCard', 'statusCard'],
     performance: ['switchesCard'],
-    network: ['netToolsCard', 'netPanel'],
+    network: ['networkCard', 'netToolsCard', 'netPanel'],
     monitor: ['terminalCard', 'bridgePanel', 'usagePanel', 'attributionPanel'],
     kernel: ['moduleGuide', 'configPanel', 'howtoCard']
   };
