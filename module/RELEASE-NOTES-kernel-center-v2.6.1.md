@@ -53,3 +53,14 @@
 # v2.6.5（状态卡去重/当前值）
 
 - 移除状态卡里重复的“原始/接管前拥塞控制、默认队列”；只保留“当前拥塞控制 / 当前默认队列”（实时 /proc），原始基准仅保留在 BBR/CAKE 详情与恢复逻辑。版本 v2.6.5 / 26005。
+
+
+# v2.6.6（FinaSU 2.3.0 控制误判修复）
+
+- FinaSU 2.3.0 的 `ksu.exec` 对多行输出只返回最后一行，旧控制命令用 `firstLine()` 匹配 `BBR=off`/`CAKE=on` 等，实际命令成功却显示“失败/已回滚”。所有控制命令改为 `| base64 | tr -d '\r\n'` 单行协议，解码完整输出后按行匹配（兼容旧管理器完整输出与 2.3.0 只回最后一行）。
+- BBR 开关改按 `BBR_SETTING`，不再按当前 CC；原厂默认 CC=bbr3 时关闭模块不会再被强制显示成开启。
+- BBR 详情“原始CC/原始队列”改为“接管前CC/接管前队列”；标题在窄屏使用 `clamp` + 平衡换行，不再出现单字“心”换行。
+- 去掉 Android WebView 点击按钮/开关/折叠项的方形黑框（`-webkit-tap-highlight-color: transparent`，触摸屏禁用 focus-visible 轮廓；仅桌面键盘保留绿色轮廓）。
+- 总览重排：“当前状态”只留 6 项核心运行值（当前 CC/队列、NTSYNC 合并、ZRAM、MGLRU、IP 转发）；DAMON/CAKE/低延迟/弱网/容器 NAT 当前状态移到性能页各自开关下；移除 Wi-Fi 驱动（系统自带厂商模块，不归本模块）、Droidspaces 静态安装卡、BBR 回读验证卡；MGLRU 只显示“已启用/未启用”，原始掩码放 title。
+- 新增模拟：`ksu.exec` 未包 base64 时只返回最后一行；控制输出首行带 `TX_RECOVERED=yes`；验证 framing、按行匹配、开关与标签。`test-console`、`test-control`（101 项）、`validate` 全过。
+- 版本 v2.6.6 / versionCode 26006。

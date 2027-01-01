@@ -1,3 +1,4 @@
+> v2.6.6：修复 FinaSU 2.3.0 下控制命令被误判“失败/已回滚”——`ksu.exec` 多行输出只回最后一行，控制命令改用 base64 单行协议并按行匹配；BBR 开关改按 `BBR_SETTING`（不再跟随当前 CC）；详情“原始CC/队列”改“接管前CC/队列”；总览“当前状态”只保留 6 项核心运行值，开关状态移到性能页对应项，移除 Wi-Fi/Droidspaces/BBR 回读验证等非运行时/重复卡；MGLRU 不再显示长串 0x0001；窄屏标题不再孤字换行；去掉点击方形黑框。
 # Ace6 内核功能中心（R2 / uwuAOSP 通用版）
 
 > v2.6.5：状态卡去重——只保留“当前拥塞控制/当前默认队列”（实时 /proc），删除误导的“原始/接管前”独立卡；接管前基准仅在 BBR/CAKE 详情与恢复逻辑中使用。
@@ -36,7 +37,7 @@
 v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计数、内核能力时分别读取一次；折叠重开会刷新。首次 config 查询也可加载能力，后续搜索使用页面缓存。只有 watch 主动开启后才定时采样，切后台即停，不自动恢复。之前明确开启的开机设置不受影响。可搜索所有返回的配置项，包括未启用项和参数。缺项、权限不足或数据不完整不推断为关闭。运行证据仅代表接口可见，不保证应用获授权。
 
 - **真实内核身份**：读 `/proc/sys/kernel/osrelease` 和 `/proc/version`，不是可能被 SUSFS 伪装的 `uname`。
-- **当前状态**：TCP 拥塞控制、队列规则、Wi-Fi 驱动、NTSYNC 驱动/节点、Droidspaces 模块、ZRAM 压缩、MGLRU，以及 DAMON 主动回收/冷热排序的运行开关状态。
+- **当前状态（总览，仅 6 项核心运行值）**：TCP 拥塞控制、队列规则、NTSYNC（驱动+节点合并）、ZRAM 压缩、MGLRU、IP 转发。模块开关状态（DAMON/CAKE/低延迟/弱网/容器 NAT/NTSYNC）显示在性能页对应开关下；BBR/CAKE 回读验证在详情里；Wi-Fi 是系统自带的厂商模块，不归本模块管理，也不再占用状态卡。
 - **功能清单**：FinaSU、SUSFS、Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、Netfilter、BBR/FQ、ZRAM/MGLRU、KVM、USB gadget 等，并写明用什么软件接入。
 - **功能模块说明**：v1.4.0 新增按功能分组的折叠说明，逐项写明用途、默认状态和限制。默认折叠，展开只显示本地说明，不读取内核、不触发健康接口核验，也不会启用任何功能。
 
@@ -100,7 +101,7 @@ v1.5.5：BBR+FQ 开关改为**跟随当前实际内核状态**（内核默认 `b
 
 - **FinaSU**：FinaSU 管理器 APK；Root、模块、内置 FolkZygisk、Sui、NoMount、SUSFS 控件都在管理器里。
 - **SUSFS**：FinaSU 管理器中的 SUSFS 页面；不需要另装 SUSFS 模块。
-- **Droidspaces**：Droidspaces App + Linux rootfs；模块只检查安装目录。
+- **Droidspaces**：Droidspaces App + Linux rootfs；本模块不负责启动或停止容器。
 - **NTSYNC**：支持 NTSYNC 后端的 Wine/Proton，且需要可访问的 `/dev/ntsync`。
 - **NTFS3 / SquashFS**：Root shell 或支持 Root 挂载的文件管理器，用 `mount` 使用；普通文件管理器不一定自动识别。
 - **Netfilter recent/LOG**：`iptables` / `ip6tables`；图形化可用基于 iptables 的防火墙，但 VPN 类防火墙不一定会调用这些模块。

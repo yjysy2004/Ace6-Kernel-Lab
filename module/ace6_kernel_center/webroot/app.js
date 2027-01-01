@@ -257,13 +257,30 @@
     return result === null || result === undefined ? '' : String(result);
   }
 
+  function decodeFrame(frame) {
+    var bytes = Uint8Array.from(atob(frame), function (c) { return c.charCodeAt(0); });
+    return new TextDecoder().decode(bytes);
+  }
+
+  // FinaSU 2.3.0 的 ksu.exec 对多行输出只回最后一行；所有控制命令都用 base64 单行协议，
+  // 这样不管管理器返回完整输出还是最后一行，都能拿到 control.sh 的完整结果。
+  function runControl(command) {
+    var frame = run(command + " | base64 | tr -d '\\r\\n'").trim();
+    if (!frame) return '';
+    try { return decodeFrame(frame); }
+    catch (e) { throw new Error('控制输出解码失败：' + frame.slice(0, 80)); }
+  }
+
+  function hasLine(out, expected) {
+    return String(out || '').split(/\r?\n/).some(function (line) { return line.trim() === expected; });
+  }
+
   // fastCmd may return only the final line. Frame read-only replies on one line.
   function readState(action) {
     if (!['status', 'snapshot', 'metrics', 'usage', 'bridge', 'netdiag', 'who', 'modules', 'mounts', 'bpf', 'perapp', 'attribution'].includes(action) && !/^pid [1-9][0-9]{0,6}$/.test(action)) throw new Error('未知查询');
     var frame = run(CONTROL + ' ' + action + " | base64 | tr -d '\\r\\n'").trim();
     if (!frame) throw new Error('未收到数据');
-    var bytes = Uint8Array.from(atob(frame), function (c) { return c.charCodeAt(0); });
-    var text = new TextDecoder().decode(bytes);
+    var text = decodeFrame(frame);
     var end = {status:'STATUS_END=yes', metrics:'SAMPLE_END=yes', snapshot:'SNAPSHOT_END=yes', bridge:'BRIDGE_END=1', netdiag:'NETDIAG_END=yes'}[action] || 'REPORT_END=yes';
     if (!text.trimEnd().split('\n').pop().startsWith(end)) throw new Error('响应不完整');
     return text;
@@ -563,13 +580,14 @@
     setText('kernelLine', state.KERNEL_LINE || '未读取到');
     setText('tcpNow', state.TCP_CONGESTION || '未读取到');
     setText('qdiscNow', state.DEFAULT_QDISC || '未读取到');
-    setText('wifiNow', display(state.WIFI_DRIVER, '已加载', '未加载'));
-    setText('droidspacesNow', display(state.DROIDSPACES_MODULE, '已安装', '未安装'));
-    setText('ntsyncDriverNow', display(state.NTSYNC_DRIVER, '已注册', '未注册'));
-    setText('ntsyncNodeNow', display(state.NTSYNC_NODE, '存在', '不存在'));
+    var ntsync = state.NTSYNC_DRIVER === 'yes' ? '已注册' : '未注册';
+    if (state.NTSYNC_NODE === 'yes') ntsync += ' · 节点存在';
+    else if (state.NTSYNC_DRIVER === 'yes') ntsync += ' · 节点不存在';
+    setText('ntsyncNow', ntsync);
     setText('zramNow', state.ZRAM_COMP || '未读取到');
     var mg = state.MGLRU;
-    setText('mglruNow', !mg ? '未读取到' : /^(0x)?0+$/.test(mg) ? '未启用（' + mg + '）' : mg + '（已启用）');
+    setText('mglruNow', !mg ? '未读取到' : /^(0x)?0+$/.test(mg) ? '未启用' : '已启用');
+    if ($('mglruNow')) $('mglruNow').title = 'MGLRU=' + (mg || '未读取到');
     setText('reclaimNow', memoryState(state.DAMON_RECLAIM_NOW));
     setText('lruSortNow', memoryState(state.DAMON_LRU_SORT_NOW));
     setText('cakeNow', memoryState(state.CAKE_NOW));
@@ -577,9 +595,8 @@
     setText('weaknetNow', memoryState(state.WEAKNET_NOW));
     if ($('netprioApps')) $('netprioApps').value = state.NETPRIO_APPS || '';
     if ($('nftnatNow')) setText('nftnatNow', memoryState(state.NFT_NAT_NOW));
-    if ($('bbrVerifiedNow')) setText('bbrVerifiedNow', state.BBR_VERIFIED === 'yes' ? '已回读' : '未验证');
     if ($('ipfwdNow')) setText('ipfwdNow', state.IP_FORWARD === '1' ? '已开启' : (state.IP_FORWARD === '0' ? '关闭' : '未知'));
-    if ($('bbrDetail')) setText('bbrDetail', 'SUPPORTED=' + (state.BBR_SUPPORTED || '未知') + ' · ENABLED=' + (state.BBR_SETTING || '未设置') + ' · VERIFIED=' + (state.BBR_VERIFIED || '未知') + ' · EFFECTIVE=' + (state.BBR_EFFECTIVE || 'unknown') + '（无延迟实测） · 原始CC=' + (state.ORIG_TCP_CC || '未记录') + ' · 原始队列=' + (state.ORIG_QDISC || '未记录'));
+    if ($('bbrDetail')) setText('bbrDetail', 'SUPPORTED=' + (state.BBR_SUPPORTED || '未知') + ' · ENABLED=' + (state.BBR_SETTING || '未设置') + ' · VERIFIED=' + (state.BBR_VERIFIED || '未知') + ' · EFFECTIVE=' + (state.BBR_EFFECTIVE || 'unknown') + '（无延迟实测） · 接管前CC=' + (state.ORIG_TCP_CC || '未记录') + ' · 接管前队列=' + (state.ORIG_QDISC || '未记录'));
     if ($('cakeDetail')) setText('cakeDetail', 'ENABLED=' + (state.CAKE_SETTING || '未设置') + ' · VERIFIED=' + (state.CAKE_NOW === 'on' ? 'yes' : 'no') + ' · EFFECTIVE=' + (state.CAKE_EFFECTIVE || 'unknown') + '（仅默认队列，各接口需 tc 确认） · 当前=' + (state.DEFAULT_QDISC || '未知'));
     if ($('weaknetDetail')) setText('weaknetDetail', 'ENABLED=' + (state.WEAKNET_SETTING || '未设置') + ' · VERIFIED=' + (state.WEAKNET_NOW || '未知') + ' · EFFECTIVE=unknown（无业务实测） · 异常时运行诊断或恢复模块改动');
     if ($('nftnatDetail')) setText('nftnatDetail', 'ENABLED=' + (state.NFT_NAT_SETTING || '未设置') + ' · VERIFIED=' + (state.NFT_NAT_NOW || '未知') + ' · EFFECTIVE=unknown（需真机转发生效验证） · IP转发=' + (state.IP_FORWARD === '1' ? '开启' : '关闭') + ' · 原始IP转发=' + (state.ORIG_IP_FORWARD || '未记录'));
@@ -596,7 +613,7 @@
       if (version === 'bbr' && avail.indexOf('bbr') < 0) version = 'bbr3';
     }
     $('bbrVersion').value = savedBBRVersion = version;
-    var actualBBR = (state.TCP_CONGESTION === 'bbr3' || state.TCP_CONGESTION === 'bbr');
+    var actualBBR = state.BBR_SETTING === 'on';
     $('bbrToggle').checked = savedBBR = actualBBR;
     $('ntsyncToggle').checked = savedNtsync = state.NTSYNC_SETTING === 'on';
     Object.keys(memorySwitches).forEach(function (kind) {
@@ -655,9 +672,9 @@
     try {
       setControlProgress('bbr', '执行中…', 'busy');
       var command = CONTROL + ' bbr ' + (enabled ? 'on ' + version : 'off');
-      var output = run(command).trim();
+      var output = runControl(command).trim();
       var expected = enabled ? 'on' : 'off';
-      if (firstLine(output) !== 'BBR=' + expected) throw new Error(output || '未收到确认');
+      if (!hasLine(output, 'BBR=' + expected)) throw new Error(output || '未收到确认');
       actual = parseStatus(readState('status'));
       var cakeOn = actual.CAKE_NOW === 'on' || actual.CAKE_SETTING === 'on';
       var origCC = actual.ORIG_TCP_CC && actual.ORIG_TCP_CC !== 'UNKNOWN' ? actual.ORIG_TCP_CC : actual.TCP_CONGESTION;
@@ -705,9 +722,9 @@
     try {
       setControlProgress('ntsync', '执行中…', 'busy');
       var command = CONTROL + ' ntsync ' + (enabled ? 'on' : 'off');
-      var output = run(command).trim();
+      var output = runControl(command).trim();
       var expected = enabled ? 'on' : 'off';
-      if (firstLine(output) !== 'NTSYNC=' + expected) throw new Error(output || '未收到确认');
+      if (!hasLine(output, 'NTSYNC=' + expected)) throw new Error(output || '未收到确认');
       actual = parseStatus(readState('status'));
       var ok = actual.NTSYNC_NODE === (enabled ? 'yes' : 'no') && actual.NTSYNC_SETTING === expected;
       if (!ok) throw new Error('回读不一致，请核对当前状态');
@@ -743,9 +760,9 @@
     try {
       setControlProgress(kind, '执行中…', 'busy');
       var command = CONTROL + ' ' + meta.command + ' ' + (enabled ? 'on' : 'off');
-      var output = run(command).trim();
+      var output = runControl(command).trim();
       var expected = enabled ? 'on' : 'off';
-      if (firstLine(output) !== meta.key + '=' + expected) throw new Error(output || '未收到确认');
+      if (!hasLine(output, meta.key + '=' + expected)) throw new Error(output || '未收到确认');
       actual = parseStatus(readState('status'));
       var nowVal = actual[meta.key + '_NOW'];
       if (actual[meta.key + '_SETTING'] !== expected || (nowVal !== expected && !(meta.key === 'WEAKNET' && expected === 'on' && nowVal === 'partial'))) throw new Error('回读不一致，请核对当前状态');
@@ -794,7 +811,7 @@
     showPage('overview');
   }
   function runDiagnose() {
-    var r = run(CONTROL + ' diagnose');
+    var r = runControl(CONTROL + ' diagnose');
     var text = (r || '').trim();
     setText('diagReport', text || '诊断无输出');
     var bad = 0, warn = 0, unk = 0, total = 0;
@@ -834,13 +851,9 @@
     var btn = $(kind + 'Recover'); if (btn) btn.disabled = true;
     try {
       var out;
-      if (kind === 'binfmt') { run(CONTROL + ' binfmt remove qemu-x86_64 x'); out = run(CONTROL + ' binfmt remove box64 x'); }
-      else out = run(CONTROL + ' ' + spec.cmd);
-      var line = firstLine(out);
-      if (line !== spec.expect) {
-        if (kind === 'binfmt' && /BINFMT=off/.test(out)) line = 'BINFMT=off';
-        else throw new Error(line || '未收到确认');
-      }
+      if (kind === 'binfmt') { runControl(CONTROL + ' binfmt remove qemu-x86_64 x'); out = runControl(CONTROL + ' binfmt remove box64 x'); }
+      else out = runControl(CONTROL + ' ' + spec.cmd);
+      if (!hasLine(out, spec.expect)) throw new Error(firstLine(out) || '未收到确认');
       setControlProgress(kind, '已恢复/关闭', 'ok'); log(spec.label + ' 单项恢复完成');
     } catch (e) {
       setControlProgress(kind, '恢复失败', 'bad'); log(spec.label + ' 单项恢复失败：' + e.message);
@@ -857,7 +870,7 @@
     Object.keys(recoverSpec).forEach(function (kind) { var b = $(kind + 'Recover'); if (b) b.addEventListener('click', function () { recoverControl(kind); }); });
     if ($('restoreButton')) $('restoreButton').addEventListener('click', function () {
       if (!window.confirm('恢复模块记录的原始 CC/qdisc/weaknet/IP 转发并清理模块配置；其他模块规则不删。继续？')) return;
-      try { var out = run(CONTROL + ' restore-all').trim(); if (out.indexOf('RESTORED=yes') < 0) throw new Error(out || '恢复失败'); log('已恢复模块改动'); setText('actionMessage', '已恢复模块记录的原始值'); } catch (e) { log('恢复失败：' + e.message); setText('actionMessage', '恢复失败：' + e.message); }
+      try { var out = runControl(CONTROL + ' restore-all').trim(); if (out.indexOf('RESTORED=yes') < 0) throw new Error(out || '恢复失败'); log('已恢复模块改动'); setText('actionMessage', '已恢复模块记录的原始值'); } catch (e) { log('恢复失败：' + e.message); setText('actionMessage', '恢复失败：' + e.message); }
       refresh();
     });
     renderGuide();
@@ -891,14 +904,14 @@
       if (!/^(tcp|udp)$/.test(proto) || !/^[0-9]{1,5}$/.test(port) || !/^[0-9]{1,3}(\.[0-9]{1,3}){3}$/.test(ip) || !/^[0-9]{1,5}$/.test(dport)) { toast('端口转发参数不合法'); return; }
       if (Number(port) < 1 || Number(port) > 65535 || Number(dport) < 1 || Number(dport) > 65535) { toast('端口需在 1-65535'); return; }
       busy = true;
-      setControlProgress('fwd', '执行中…', 'busy'); try { var out = run(CONTROL + ' nft_forward set ' + proto + ' ' + port + ' ' + ip + ' ' + dport).trim(); if (firstLine(out) !== 'FWD=set') throw new Error(out || '未收到确认'); setControlProgress('fwd', '已应用', 'ok'); log('端口转发已应用：' + proto + ' ' + port + ' → ' + ip + ':' + dport); setText('actionMessage', '端口转发已应用'); toast('端口转发已应用'); }
+      setControlProgress('fwd', '执行中…', 'busy'); try { var out = runControl(CONTROL + ' nft_forward set ' + proto + ' ' + port + ' ' + ip + ' ' + dport).trim(); if (!hasLine(out, 'FWD=set')) throw new Error(out || '未收到确认'); setControlProgress('fwd', '已应用', 'ok'); log('端口转发已应用：' + proto + ' ' + port + ' → ' + ip + ':' + dport); setText('actionMessage', '端口转发已应用'); toast('端口转发已应用'); }
       catch (error) { log('端口转发失败：' + error.message); setText('actionMessage', '操作失败：' + error.message); toast('操作失败，请查看页面提示'); }
       finally { busy = false; refresh(); }
     });
     $('clearFwd').addEventListener('click', function () {
       if (busy || unavailable) return;
       busy = true;
-      try { var out = run(CONTROL + ' nft_forward clear').trim(); if (firstLine(out) !== 'FWD=cleared') throw new Error(out || '未收到确认'); setControlProgress('fwd', '已清除', 'ok'); log('端口转发已清除'); setText('actionMessage', '端口转发已清除'); toast('端口转发已清除'); }
+      try { var out = runControl(CONTROL + ' nft_forward clear').trim(); if (!hasLine(out, 'FWD=cleared')) throw new Error(out || '未收到确认'); setControlProgress('fwd', '已清除', 'ok'); log('端口转发已清除'); setText('actionMessage', '端口转发已清除'); toast('端口转发已清除'); }
       catch (error) { log('清除端口转发失败：' + error.message); setText('actionMessage', '操作失败：' + error.message); toast('操作失败，请查看页面提示'); }
       finally { busy = false; refresh(); }
     });
@@ -908,7 +921,7 @@
       if (!/^(qemu-x86_64|box64)$/.test(kind) || !/^\/[A-Za-z0-9._\/-]+$/.test(path)) { toast('请填写可执行解释器的绝对路径（不含空格）'); return; }
       if (!window.confirm('注册 binfmt_misc（' + kind + ' → ' + path + '）？错误的解释器路径会导致 x86_64 ELF 无法运行，重启可清除。')) return;
       busy = true;
-      try { var out = run(CONTROL + ' binfmt register ' + kind + ' ' + path).trim(); if (firstLine(out) !== 'BINFMT=' + kind) throw new Error(out || '未收到确认'); log('binfmt_misc 已注册：' + kind + ' → ' + path); setText('actionMessage', 'binfmt_misc 已注册'); toast('binfmt_misc 已注册'); }
+      try { var out = runControl(CONTROL + ' binfmt register ' + kind + ' ' + path).trim(); if (!hasLine(out, 'BINFMT=' + kind)) throw new Error(out || '未收到确认'); log('binfmt_misc 已注册：' + kind + ' → ' + path); setText('actionMessage', 'binfmt_misc 已注册'); toast('binfmt_misc 已注册'); }
       catch (error) { log('binfmt_misc 注册失败：' + error.message); setText('actionMessage', '操作失败：' + error.message); toast('操作失败，请查看页面提示'); }
       finally { busy = false; refresh(); }
     });
@@ -916,7 +929,7 @@
       if (busy || unavailable) return;
       var kind = $('binfmtType').value;
       busy = true;
-      try { var out = run(CONTROL + ' binfmt remove ' + kind + ' x').trim(); if (out !== 'BINFMT=off') throw new Error(out || '未收到确认'); log('binfmt_misc 已移除：' + kind); setText('actionMessage', 'binfmt_misc 已移除'); toast('binfmt_misc 已移除'); }
+      try { var out = runControl(CONTROL + ' binfmt remove ' + kind + ' x').trim(); if (!hasLine(out, 'BINFMT=off')) throw new Error(out || '未收到确认'); log('binfmt_misc 已移除：' + kind); setText('actionMessage', 'binfmt_misc 已移除'); toast('binfmt_misc 已移除'); }
       catch (error) { log('移除 binfmt_misc 失败：' + error.message); setText('actionMessage', '操作失败：' + error.message); toast('操作失败，请查看页面提示'); }
       finally { busy = false; refresh(); }
     });
@@ -926,8 +939,8 @@
       if (!/^[A-Za-z0-9._,]*$/.test(apps)) { toast('包名只允许字母、数字、点、下划线、逗号'); return; }
       busy = true;
       try {
-        var out = run(CONTROL + ' netprio_apps ' + apps).trim();
-        if (out !== 'NETPRIO_APPS=' + apps) throw new Error(out || '未收到确认');
+        var out = runControl(CONTROL + ' netprio_apps ' + apps).trim();
+        if (!hasLine(out, 'NETPRIO_APPS=' + apps)) throw new Error(out || '未收到确认');
         log('优先应用已保存：' + (apps || '（清空）'));
         setText('actionMessage', '优先应用已保存');
         toast('优先应用已保存');
@@ -946,8 +959,8 @@
       var prior = savedBBRVersion;
       if (!$('bbrToggle').checked) {
         try {
-          var saved = run(CONTROL + ' bbr_version ' + version).trim();
-          if (saved !== 'BBR_VERSION=' + version) throw new Error(saved || '未收到确认');
+          var saved = runControl(CONTROL + ' bbr_version ' + version).trim();
+          if (!hasLine(saved, 'BBR_VERSION=' + version)) throw new Error(saved || '未收到确认');
           savedBBRVersion = version;
           log('已选择 ' + version + '，开启 BBR+FQ 时生效');
           setText('actionMessage', '已选择 ' + version + '（开启 BBR+FQ 时生效）');

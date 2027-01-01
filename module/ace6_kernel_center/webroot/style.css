@@ -368,7 +368,7 @@ body{background:radial-gradient(1100px 480px at 50% -14%,var(--accent-soft),tran
 .hero-copy{min-width:0;flex:1}
 .kicker{display:flex;align-items:center;gap:7px;font:600 10.5px/1 var(--sans);letter-spacing:.14em;color:var(--green);margin-bottom:8px}
 .live-dot{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px var(--accent-soft);flex:0 0 auto}
-.hero h1{font:700 26px/1.15 var(--sans);letter-spacing:-.02em;color:var(--text);margin:0}
+.hero h1{font:700 clamp(20px,5.4vw,26px)/1.15 var(--sans);letter-spacing:-.02em;color:var(--text);margin:0;text-wrap:balance;word-break:keep-all}
 .hero h1 em{font-style:normal;font-weight:500;color:var(--muted)}
 .hero p{margin:7px 0 0;color:var(--muted);font-size:12.5px;line-height:1.4}
 .chip{font:600 10px/1 var(--sans);letter-spacing:.08em;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 10px;box-shadow:var(--shadow-soft);flex:0 0 auto}
@@ -435,7 +435,7 @@ body{background:radial-gradient(1100px 480px at 50% -14%,var(--accent-soft),tran
 .foot{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:18px 4px 0;color:var(--faint);font-size:11px;letter-spacing:.02em}
 @media (max-width:520px){
   .page{padding-left:13px;padding-right:13px;padding-top:calc(16px + var(--safe-top))}
-  .hero h1{font-size:23px}
+  .hero h1{font-size:20px}
   .card{padding:14px;border-radius:20px}
   .page-tab{padding:9px 12px;font-size:12.5px}
   .status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -455,3 +455,18 @@ body{background:radial-gradient(1100px 480px at 50% -14%,var(--accent-soft),tran
 .pager,.page-tab{transition:none !important}
 .card .status-grid > div{background:var(--surface-2)}
 @media (prefers-reduced-motion:reduce){*{animation:none !important;transition:none !important}}
+
+
+/* Remove Android WebView square tap highlight / default focus ring on touch;
+   keep a green ring for keyboard focus-visible only. */
+*{ -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+button, a, summary, label, .switch, .switch input, .page-tab, input, select, textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+:focus { outline: none; }
+:focus-visible { outline: 2px solid var(--green-dark); outline-offset: 2px; }
+button:focus-visible, .page-tab:focus-visible, summary:focus-visible, .link-button:focus-visible {
+  outline: 2px solid var(--green-dark); outline-offset: 2px;
+}
+@media (pointer: coarse) { :focus-visible { outline: none; } }
+.toggle-copy .hint strong{color:var(--text);font-weight:700}

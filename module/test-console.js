@@ -1,13 +1,14 @@
 // No device writes: only the three literal read actions can run on the host.
 const fs = require('fs'), cp = require('child_process'), assert = require('assert');
 const base = __dirname + '/ace6_kernel_center/', dom = {};
+const FRAME_SUFFIX = " | base64 | tr -d '\\r\\n'";
 function elem() { return {value:'', children:[], appendChild(child){this.children.push(child);}, addEventListener(k,f){this[k]=f;}}; }
 for (const [,id] of fs.readFileSync(base+'webroot/index.html','utf8').matchAll(/id="([^"]+)"/g)) dom[id]=elem();
 global.document={getElementById:id=>dom[id], createElement:elem, addEventListener(k,f){this[k]=f;}};
 const actions=[];
 const cmds=[];
 let calls=0, tick, allow=false, success=false;
-let liveVersion='bbr3', selectedVersion='bbr3';
+let liveVersion='bbr3', selectedVersion='bbr3', forceSettingOff=false;
 const memoryKeys=['DAMON_RECLAIM','DAMON_LRU_SORT','CAKE','NETPRIO','WEAKNET','NFT_NAT'];
 const memorySetting=Object.fromEntries(memoryKeys.map(k=>[k,'']));
 const memoryRuntime=Object.fromEntries(memoryKeys.map(k=>[k,'off']));
@@ -18,28 +19,32 @@ function memoryFields(){
 global.setInterval=f=>{tick=f;return 1;}; global.clearInterval=()=>tick=null;
 global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   calls++; cmds.push(cmd);
-  if (allow && / bbr off$/.test(cmd)) return 'BBR=off';
-  if (allow && / bbr on(?: (?:bbr3|bbr))?$/.test(cmd)) {
-    const m=cmd.match(/ bbr on (bbr3|bbr)$/);
+  const framed = cmd.endsWith(FRAME_SUFFIX);
+  const raw = framed ? cmd.slice(0, -FRAME_SUFFIX.length) : cmd;
+  // FinaSU 2.3.0: unframed multi-line output is truncated to the last line; framed replies are one line.
+  const reply = (text) => framed ? Buffer.from(String(text)).toString('base64') : String(text).trim().split(/\r?\n/).pop();
+  if (allow && / bbr off$/.test(raw)) return reply('TX_RECOVERED=yes\nBBR=off\nSTATUS=success');
+  if (allow && / bbr on(?: (?:bbr3|bbr))?$/.test(raw)) {
+    const m=raw.match(/ bbr on (bbr3|bbr)$/);
     if (m) liveVersion=m[1];
-    return 'BBR=on';
+    return reply('TX_RECOVERED=yes\nBBR=on\nSTATUS=success');
   }
-  const vsel=cmd.match(/ bbr_version (bbr3|bbr)$/);
-  if (vsel) { if (!allow) return ''; selectedVersion=vsel[1]; return 'BBR_VERSION='+vsel[1]; }
-  const fwdCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh nft_forward (set|clear)(?: (tcp|udp) ([0-9]+) ([0-9.]+) ([0-9]+))?$/);
-  if (fwdCmd) { if (!allow) return ''; return fwdCmd[1] === 'clear' ? 'FWD=cleared' : 'FWD=set'; }
-  const bfCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh binfmt (register|remove) (qemu-x86_64|box64)(?: ([A-Za-z0-9._\/-]+))?$/);
-  if (bfCmd) { if (!allow) return ''; return bfCmd[1] === 'register' ? 'BINFMT=' + bfCmd[2] : 'BINFMT=off'; }
-  const appsCmd = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh netprio_apps ?([A-Za-z0-9._,]*)$/);
-  if (appsCmd) { if (!allow) return ''; return 'NETPRIO_APPS=' + appsCmd[1]; }
-  const memory = cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet|nft_nat|ntsync) (on|off)$/);
+  const vsel=raw.match(/ bbr_version (bbr3|bbr)$/);
+  if (vsel) { if (!allow) return ''; selectedVersion=vsel[1]; return reply('BBR_VERSION='+vsel[1]); }
+  const fwdCmd = raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh nft_forward (set|clear)(?: (tcp|udp) ([0-9]+) ([0-9.]+) ([0-9]+))?$/);
+  if (fwdCmd) { if (!allow) return ''; return reply(fwdCmd[1] === 'clear' ? 'TX_RECOVERED=yes\nFWD=cleared' : 'TX_RECOVERED=yes\nFWD=set'); }
+  const bfCmd = raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh binfmt (register|remove) (qemu-x86_64|box64)(?: ([A-Za-z0-9._\/-]+))?$/);
+  if (bfCmd) { if (!allow) return ''; return reply(bfCmd[1] === 'register' ? 'BINFMT=' + bfCmd[2] : 'BINFMT=off'); }
+  const appsCmd = raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control\.sh netprio_apps ?([A-Za-z0-9._,]*)$/);
+  if (appsCmd) { if (!allow) return ''; return reply('NETPRIO_APPS=' + appsCmd[1]); }
+  const memory = raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (damon_reclaim|damon_lru_sort|cake|netprio|weaknet|nft_nat|ntsync) (on|off)$/);
   if (memory) {
     if (!allow) return '';
     const key={damon_reclaim:'DAMON_RECLAIM',damon_lru_sort:'DAMON_LRU_SORT',cake:'CAKE',netprio:'NETPRIO',weaknet:'WEAKNET',nft_nat:'NFT_NAT',ntsync:'NTSYNC'}[memory[1]];
     memorySetting[key]=memoryRuntime[key]=memory[2];
-    return key+'='+memory[2];
+    return reply(key+'='+memory[2]);
   }
-  const match=cmd.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|netdiag|who|modules|mounts|bpf|perapp|attribution|pid 1234) \| base64 \| tr -d '\\r\\n'$/);
+  const match=raw.match(/^sh \/data\/adb\/modules\/ace6_kernel_center\/scripts\/control.sh (snapshot|metrics|status|usage|bridge|netdiag|who|modules|mounts|bpf|perapp|attribution|pid 1234)$/);
   assert(match);
   const action=match[1]; actions.push(action);
   let data={snapshot:'CONFIG_BPF_LSM=y\nCONFIG_SECURITY_LANDLOCK=y\nCONFIG_DAMON_RECLAIM=y\nCONFIG_DAMON_LRU_SORT=y\nCONFIG_KVM=n\nCONFIG_LSM="landlock,lockdown,yama,bpf"\nCONFIG_TCP_CONG_BBR3=y\nCONFIG_TCP_CONG_BBR=y\nCONFIG_NET_SCH_FQ=y\nIKCFG_DONE=yes\nSNAPSHOT_END=yes\n',metrics:'MEMAVAILABLE=40\nSAMPLE_END=yes\n',status:'TCP_CONGESTION=cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'NTSYNC_SETTING=\nBBR_SETTING=\nFWD_NOW=off\nBINFMT_NOW=off\nSTATUS_END=yes\n'}[action];
@@ -48,7 +53,8 @@ global.window={addEventListener(){},confirm:()=>allow,alert(){},ksu:{exec(cmd){
   if (['usage','who','modules','mounts','bpf','perapp','attribution','pid 1234'].includes(action)) data='fixture\nREPORT_END=yes\n';
   if (process.env.LIVE_READ && !allow && ['usage','metrics','status','snapshot'].includes(action)) data=cp.execFileSync('sh',[base+'scripts/control.sh',action]);
   if (success && action==='status') data='TCP_CONGESTION='+liveVersion+'\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC='+(memoryRuntime.CAKE==='on'?'cake':'fq')+'\nMGLRU=0x0001\n'+memoryFields()+'BBR_SETTING=on\nBBR_VERSION='+liveVersion+'\nNTSYNC_SETTING=\nSTATUS_END=yes\n';
-  return Buffer.from(data).toString('base64');
+  if (forceSettingOff && action==='status') data='TCP_CONGESTION=bbr3\nTCP_AVAILABLE=bbr3 bbr cubic\nDEFAULT_QDISC=fq\nMGLRU=0x0001\n'+memoryFields()+'ORIG_TCP_CC=bbr3\nORIG_QDISC=fq\nBBR_SETTING=off\nBBR_VERSION=bbr3\nNTSYNC_SETTING=\nSTATUS_END=yes\n';
+  return reply(data);
 }}};
 require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
@@ -107,7 +113,14 @@ assert.equal(dom.cakeNow.textContent,'运行中');
 assert.equal(dom.bbrToggle.checked,true);
 assert(!dom.ksmToggle && !dom.zswapToggle && !dom.mptcpToggle);
 assert(!dom.ksmNow && !dom.zswapNow && !dom.mptcpNow);
-assert(dom.mglruNow.textContent.includes('已启用'));
+assert.equal(dom.mglruNow.textContent, '已启用');
+assert(!dom.mglruNow.textContent.includes('0x0001'));
+assert(!dom.wifiNow && !dom.droidspacesNow && !dom.bbrVerifiedNow);
+const statusHtml = fs.readFileSync(base+'webroot/index.html','utf8').match(/<section class="card" id="statusCard">[\s\S]*?<\/section>/)[0];
+assert.equal((statusHtml.match(/<strong id=/g)||[]).length, 6);
+assert(statusHtml.includes('id="ntsyncNow"') && statusHtml.includes('id="ipfwdNow"'));
+assert(!/wifiNow|droidspacesNow|bbrVerifiedNow|reclaimNow|lruSortNow|cakeNow|netprioNow|weaknetNow|nftnatNow/.test(statusHtml));
+assert(dom.cakeNow && dom.reclaimNow && dom.lruSortNow && dom.netprioNow && dom.weaknetNow && dom.nftnatNow);
 assert(dom.evidence.textContent.includes('默认 LSM'));
 assert(dom.evidence.textContent.includes('Landlock'));
 assert(dom.evidence.textContent.includes('配置包含 bpf'));
@@ -139,13 +152,25 @@ for (const [kind,expect] of recovers) {
   assert(dom[kind+'Progress'].textContent.includes('已恢复') || dom[kind+'Progress'].textContent.includes('已应用') || dom[kind+'Progress'].textContent.includes('已清除'), kind+' progress='+dom[kind+'Progress'].textContent);
   assert(dom[kind+'Progress'].className.includes('ok'), kind+' progress class='+dom[kind+'Progress'].className);
 }
-assert(cmds.some(c=>/ bbr off$/.test(c)));
-assert(cmds.some(c=>/ cake off$/.test(c)));
-assert(cmds.some(c=>/ ntsync off$/.test(c)));
-assert(cmds.some(c=>/ nft_forward clear$/.test(c)));
-assert(cmds.some(c=>/ binfmt remove qemu-x86_64 x$/.test(c)));
-assert(cmds.some(c=>/ binfmt remove box64 x$/.test(c)));
-assert(cmds.some(c=>/ damon_reclaim off$/.test(c)));
-assert(cmds.some(c=>/ damon_lru_sort off$/.test(c)));
+const rawCmds = cmds.map(c => c.replace(FRAME_SUFFIX, ''));
+assert(cmds.every(c => c.endsWith(FRAME_SUFFIX)), 'all shell commands must be single-line base64 framed');
+assert(rawCmds.some(c=>/ bbr off$/.test(c)));
+assert(rawCmds.some(c=>/ cake off$/.test(c)));
+assert(rawCmds.some(c=>/ ntsync off$/.test(c)));
+assert(rawCmds.some(c=>/ nft_forward clear$/.test(c)));
+assert(rawCmds.some(c=>/ binfmt remove qemu-x86_64 x$/.test(c)));
+assert(rawCmds.some(c=>/ binfmt remove box64 x$/.test(c)));
+assert(rawCmds.some(c=>/ damon_reclaim off$/.test(c)));
+assert(rawCmds.some(c=>/ damon_lru_sort off$/.test(c)));
+
+// BBR switch must follow BBR_SETTING, not the current congestion control (original bbr3).
+forceSettingOff = true; success = false;
+dom.refreshButton.click();
+assert.equal(dom.bbrToggle.checked, false, 'BBR switch must be off when BBR_SETTING=off even if current CC is bbr3');
+assert(dom.bbrDetail.textContent.includes('ENABLED=off'));
+assert(dom.bbrDetail.textContent.includes('接管前CC=bbr3'));
+assert(dom.bbrDetail.textContent.includes('接管前队列=fq'));
+assert(!dom.bbrDetail.textContent.includes('原始CC='));
+forceSettingOff = false;
 
 console.log('console tests passed');

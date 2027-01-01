@@ -46,7 +46,7 @@
 
     <section class="card" id="overviewCard">
       <h2>总览</h2>
-      <p class="hint" id="overviewSummary">先看异常，再看细节：内核身份、已启用功能、最近操作与快捷入口。进入各页面只读取所需数据，不自动应用任何设置。</p>
+      <p class="hint" id="overviewSummary">先看异常，再看核心运行值与快捷入口：内核身份、当前 CC/队列、NTSYNC/ZRAM/MGLRU/IP 转发；模块开关、回读验证和诊断分页查看，不自动应用设置。</p>
       <p class="hint">快捷：<button class="link-button" id="overviewDiag" type="button">只读诊断</button> · <button class="link-button" id="overviewRefresh" type="button">刷新基础状态</button> · <button class="link-button" id="restoreButton" type="button">恢复模块改动</button></p>
     </section>
 
@@ -121,22 +121,12 @@
       <div class="status-grid">
         <div><span>当前拥塞控制</span><strong id="tcpNow">—</strong></div>
         <div><span>当前默认队列</span><strong id="qdiscNow">—</strong></div>
-        <div><span>Wi-Fi 驱动</span><strong id="wifiNow">—</strong></div>
-        <div><span>Droidspaces 模块</span><strong id="droidspacesNow">—</strong></div>
-        <div><span>NTSYNC 驱动</span><strong id="ntsyncDriverNow">—</strong></div>
-        <div><span>NTSYNC 节点</span><strong id="ntsyncNodeNow">—</strong></div>
+        <div><span>NTSYNC</span><strong id="ntsyncNow">—</strong></div>
         <div><span>ZRAM 压缩</span><strong id="zramNow">—</strong></div>
         <div><span>MGLRU</span><strong id="mglruNow">—</strong></div>
-        <div><span>DAMON 主动回收</span><strong id="reclaimNow">—</strong></div>
-        <div><span>DAMON 冷热排序</span><strong id="lruSortNow">—</strong></div>
-        <div><span>CAKE 默认队列</span><strong id="cakeNow">—</strong></div>
-        <div><span>低延迟优先</span><strong id="netprioNow">—</strong></div>
-        <div><span>弱网优化</span><strong id="weaknetNow">—</strong></div>
-        <div><span>容器 NAT</span><strong id="nftnatNow">—</strong></div>
-        <div><span>BBR 回读验证</span><strong id="bbrVerifiedNow">—</strong></div>
         <div><span>IP 转发</span><strong id="ipfwdNow">—</strong></div>
       </div>
-      <p class="hint">“当前”实时读取自 /proc；模块首次修改前保存的“接管前 CC/队列”仅在 BBR/CAKE 详情中显示，用于关闭/恢复时回写。</p>
+      <p class="hint">核心运行值实时读取自 /proc；模块开关和 BBR/CAKE 回读验证见「性能」页对应项。Wi-Fi/厂商模块由系统自带，不归本模块管理；接管前 CC/队列仅在 BBR/CAKE 详情中显示。</p>
     </section>
 
     <section class="card" id="switchesCard">
@@ -162,6 +152,7 @@
         <div class="toggle-copy">
           <strong>CAKE 默认队列</strong> <span class="control-progress" id="cakeProgress" role="status"></span><button class="link-button control-recover" id="cakeRecover" type="button">恢复此项</button>
           <p>开启后把默认队列设为 cake：可单独开启或与 BBR 叠加；关闭按 BBR 依赖恢复 fq，否则恢复记录的原队列；无原始记录时不猜测 fq/pfifo_fast。</p>
+          <p class="hint">当前：<strong id="cakeNow">—</strong></p>
           <p class="hint" id="cakeDetail">状态读取中…</p>
         </div>
         <label class="switch" aria-label="CAKE 默认队列开关">
@@ -173,6 +164,7 @@
         <div class="toggle-copy">
           <strong>低延迟优先 <em>实验性</em></strong> <span class="control-progress" id="netprioProgress" role="status"></span><button class="link-button control-recover" id="netprioRecover" type="button">恢复此项</button>
           <p>用 nft 给 DNS 与 UDP 游戏/语音标 DSCP（EF/AF41），排除 QUIC（UDP 443/80）；不替换 wlan0/rmnet 厂商队列。开启 CAKE 后本机队列可识别优先级；不能控制其他设备或运营商。</p>
+          <p class="hint">当前：<strong id="netprioNow">—</strong></p>
         </div>
         <label class="switch" aria-label="低延迟优先开关">
           <input id="netprioToggle" type="checkbox">
@@ -193,6 +185,7 @@
         <div class="toggle-copy">
           <strong>容器 NAT（nft）<em>实验性</em></strong> <span class="control-progress" id="nftnatProgress" role="status"></span><button class="link-button control-recover" id="nftnatRecover" type="button">恢复此项</button>
           <p>用 nft 为 br-ace6 网段做 MASQUERADE 与 FORWARD；IP 转发按 owner 共享并记录原始值；只替换/删除自有 ace6_nat 表，不触碰 netd 表。</p>
+          <p class="hint">当前：<strong id="nftnatNow">—</strong></p>
           <p class="hint" id="nftnatDetail">状态读取中…</p>
         </div>
         <label class="switch" aria-label="容器 NAT 开关">
@@ -204,6 +197,7 @@
         <div class="toggle-copy">
           <strong>弱网优化 <em>实验性</em></strong> <span class="control-progress" id="weaknetProgress" role="status"></span><button class="link-button control-recover" id="weaknetRecover" type="button">恢复此项</button>
           <p>逐参数写入/回读；部分内核缺失参数会标 partial，写入失败整批回滚；关闭按快照恢复。不改善射频信号。</p>
+          <p class="hint">当前：<strong id="weaknetNow">—</strong></p>
           <p class="hint" id="weaknetDetail">状态读取中…</p>
         </div>
         <label class="switch" aria-label="弱网优化开关">
@@ -225,6 +219,7 @@
         <div class="toggle-copy">
           <strong>DAMON 主动回收</strong> <span class="control-progress" id="reclaimProgress" role="status"></span><button class="link-button control-recover" id="reclaimRecover" type="button">恢复此项</button>
           <p>按内存压力水位和 CPU 预算回收冷页。默认关闭；仅内核实际编入且参数可写时启用，成功后保存开机设置。</p>
+          <p class="hint">当前：<strong id="reclaimNow">—</strong></p>
         </div>
         <label class="switch" aria-label="DAMON 主动回收开关">
           <input id="reclaimToggle" type="checkbox">
@@ -235,6 +230,7 @@
         <div class="toggle-copy">
           <strong>DAMON 冷热排序</strong> <span class="control-progress" id="lruSortProgress" role="status"></span><button class="link-button control-recover" id="lruSortRecover" type="button">恢复此项</button>
           <p>按页面冷热访问给 LRU 排序。默认关闭；开启前建议与现有 MGLRU 做对照，成功后保存开机设置。</p>
+          <p class="hint">当前：<strong id="lruSortNow">—</strong></p>
         </div>
         <label class="switch" aria-label="DAMON 冷热排序开关">
           <input id="lruSortToggle" type="checkbox">
