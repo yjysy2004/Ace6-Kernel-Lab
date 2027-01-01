@@ -92,3 +92,11 @@
 - 开关样式：46×28 轨道、22px 白色滑块、18px 行程、轨道内描边；触摸点击无黑框规则保留。
 - 覆盖 9 个开关行（BBR/CAKE/低延迟/容器 NAT/IP 转发/弱网/NTSYNC/DAMON 回收/DAMON 排序）；端口转发、binfmt、优先应用等无开关行不受影响。
 - 版本 v2.6.9 / versionCode 26009；test-console / test-control 120 / validate 通过。
+
+
+# v2.6.10（整体 UI 自适应）
+
+- 流式布局：`.page` 宽度 100% / max 760（≥900px 居中 820），左右/上下 padding 与卡片圆角、标题字号、状态网格间距全部用 `clamp()`。
+- 组件自适应：状态网格 `auto-fit minmax(120px,1fr)`（窄屏 380 以下强制 2 列）、开关标题行 flex-wrap、选择框/输入框 `flex:1 1 140px; min-width:0`、按钮可换行、终端表单可换行、pre 不横向溢出、KV 标签窄屏可换行。
+- `viewport-fit=cover` 适配安全区；触摸点击无黑框与 46×28 开关保留。
+- 版本 v2.6.10 / versionCode 26010；test-console / test-control 120 / validate 通过。
