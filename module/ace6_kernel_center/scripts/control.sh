@@ -381,6 +381,8 @@ status() {
     printf 'MGLRU=%s\n' "$(cat $S/kernel/mm/lru_gen/enabled 2>/dev/null)"
     printf 'DAMON_RECLAIM_NOW=%s\n' "$(feature_now $S/module/damon_reclaim/parameters/enabled)"
     printf 'DAMON_LRU_SORT_NOW=%s\n' "$(feature_now $S/module/damon_lru_sort/parameters/enabled)"
+    [ -r $P/modules ] && printf 'WIFI_DRIVER=%s\n' "$(grep -q '^qca_cld3_kiwi_v2 ' $P/modules 2>/dev/null && echo yes || echo no)"
+    printf 'DROIDSPACES_MODULE=%s\n' "$([ -d $D/modules/droidspaces ] && echo yes || echo no)"
     printf 'NTSYNC_DRIVER=%s\n' "$(awk '$2 == "ntsync" {found=1} END {print found ? "yes" : "no"}' $P/misc 2>/dev/null)"
     printf 'NTSYNC_NODE=%s\n' "$([ -c /dev/ntsync ] && echo yes || echo no)"
     printf 'DAMON_RECLAIM_SETTING=%s\n' "$(get_conf DAMON_RECLAIM)"

@@ -470,3 +470,7 @@ button:focus-visible, .page-tab:focus-visible, summary:focus-visible, .link-butt
 }
 @media (pointer: coarse) { :focus-visible { outline: none; } }
 .toggle-copy .hint strong{color:var(--text);font-weight:700}
+
+
+.status-section + .status-section{margin-top:13px}
+.status-section h3{margin:0 0 7px;font:600 11.5px/1.3 var(--sans);color:var(--muted);letter-spacing:.04em}

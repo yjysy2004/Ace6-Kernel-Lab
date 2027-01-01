@@ -64,3 +64,13 @@
 - 总览重排：“当前状态”只留 6 项核心运行值（当前 CC/队列、NTSYNC 合并、ZRAM、MGLRU、IP 转发）；DAMON/CAKE/低延迟/弱网/容器 NAT 当前状态移到性能页各自开关下；移除 Wi-Fi 驱动（系统自带厂商模块，不归本模块）、Droidspaces 静态安装卡、BBR 回读验证卡；MGLRU 只显示“已启用/未启用”，原始掩码放 title。
 - 新增模拟：`ksu.exec` 未包 base64 时只返回最后一行；控制输出首行带 `TX_RECOVERED=yes`；验证 framing、按行匹配、开关与标签。`test-console`、`test-control`（101 项）、`validate` 全过。
 - 版本 v2.6.6 / versionCode 26006。
+
+
+
+# v2.6.7（总览重排/保留全部状态）
+
+- 总览“当前状态”保留全部 16 项，按「网络与队列 / 内核与内存 / 系统与验证」三组展示，不再把状态卡堆在一起；低延迟、弱网、IP 转发、Wi-Fi、Droidspaces、BBR 回读均保留。
+- Wi-Fi 驱动保留但标注为系统自带厂商模块（vendor_dlkm 加载），只读展示、不归本模块控制；IP 转发保留但标注“无独立开关，只随容器 NAT 按 owner 共享”，当前值可能来自系统/其它应用。
+- MGLRU 只显示“已启用/未启用”，原始掩码放 title；BBR 详情“接管前CC/队列”、开关按 `BBR_SETTING`、FinaSU 2.3.0 控制 framing、触摸点击黑框等修复继续保留。
+- 低延迟优先/弱网优化的功能、开关、单独恢复、详情与测试不变。
+- 版本 v2.6.7 / versionCode 26007；test-console / test-control 101 / validate 通过。

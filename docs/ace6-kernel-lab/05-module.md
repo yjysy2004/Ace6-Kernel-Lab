@@ -19,7 +19,7 @@
 
 ## 功能说明与开关
 
-WebUI 显示真实 `/proc/version`、`/proc/sys/kernel/osrelease`，以及 TCP 拥塞控制、qdisc、NTSYNC（驱动+节点）、ZRAM 压缩、MGLRU、IP 转发；模块开关状态在性能页对应项下，Wi-Fi 等厂商模块不归本模块管理。它把内核功能分为“已内建 / 可切换 / 系统自动 / 未编入”几类，并写明需要哪些软件。
+WebUI 显示真实 `/proc/version`、`/proc/sys/kernel/osrelease`，以及 TCP 拥塞控制、qdisc、NTSYNC（驱动+节点）、ZRAM 压缩、MGLRU，以及按三组展示的 16 项状态（含 WiFi/厂商模块说明、IP 转发随 NAT 说明）；模块开关状态在性能页对应项下，Wi-Fi 等厂商模块不归本模块管理。它把内核功能分为“已内建 / 可切换 / 系统自动 / 未编入”几类，并写明需要哪些软件。
 
 可切换项只有两个：
 

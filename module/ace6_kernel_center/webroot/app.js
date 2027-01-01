@@ -580,10 +580,10 @@
     setText('kernelLine', state.KERNEL_LINE || '未读取到');
     setText('tcpNow', state.TCP_CONGESTION || '未读取到');
     setText('qdiscNow', state.DEFAULT_QDISC || '未读取到');
-    var ntsync = state.NTSYNC_DRIVER === 'yes' ? '已注册' : '未注册';
-    if (state.NTSYNC_NODE === 'yes') ntsync += ' · 节点存在';
-    else if (state.NTSYNC_DRIVER === 'yes') ntsync += ' · 节点不存在';
-    setText('ntsyncNow', ntsync);
+    setText('wifiNow', display(state.WIFI_DRIVER, '已加载', '未加载'));
+    setText('droidspacesNow', display(state.DROIDSPACES_MODULE, '已安装', '未安装'));
+    setText('ntsyncDriverNow', display(state.NTSYNC_DRIVER, '已注册', '未注册'));
+    setText('ntsyncNodeNow', display(state.NTSYNC_NODE, '存在', '不存在'));
     setText('zramNow', state.ZRAM_COMP || '未读取到');
     var mg = state.MGLRU;
     setText('mglruNow', !mg ? '未读取到' : /^(0x)?0+$/.test(mg) ? '未启用' : '已启用');
@@ -593,6 +593,8 @@
     setText('cakeNow', memoryState(state.CAKE_NOW));
     setText('netprioNow', memoryState(state.NETPRIO_NOW));
     setText('weaknetNow', memoryState(state.WEAKNET_NOW));
+    if ($('bbrVerifiedNow')) setText('bbrVerifiedNow', state.BBR_VERIFIED === 'yes' ? '已回读' : '未验证');
+    if ($('ipfwdNow')) setText('ipfwdNow', state.IP_FORWARD === '1' ? '已开启' : (state.IP_FORWARD === '0' ? '关闭' : '未知'));
     if ($('netprioApps')) $('netprioApps').value = state.NETPRIO_APPS || '';
     if ($('nftnatNow')) setText('nftnatNow', memoryState(state.NFT_NAT_NOW));
     if ($('ipfwdNow')) setText('ipfwdNow', state.IP_FORWARD === '1' ? '已开启' : (state.IP_FORWARD === '0' ? '关闭' : '未知'));
