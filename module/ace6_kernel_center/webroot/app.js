@@ -611,7 +611,13 @@
     if ($('cakeDetail')) setText('cakeDetail', '开关=' + (state.CAKE_SETTING || '未设置') + ' · 回读=' + (state.CAKE_NOW === 'on' ? 'yes' : 'no') + ' · 实际效果=未测（仅默认队列，各接口需 tc 确认） · 当前默认队列=' + (state.DEFAULT_QDISC || '未知'));
     if ($('weaknetDetail')) setText('weaknetDetail', '开关=' + (state.WEAKNET_SETTING || '未设置') + ' · 回读=' + (state.WEAKNET_NOW || '未知') + ' · 实际效果=未测（无业务实测） · 异常时运行诊断或恢复模块改动');
     if ($('nftnatDetail')) setText('nftnatDetail', '开关=' + (state.NFT_NAT_SETTING || '未设置') + ' · 回读=' + (state.NFT_NAT_NOW || '未知') + ' · 实际效果=未测（需真机转发生效验证） · IP转发=' + (state.IP_FORWARD === '1' ? '开启' : '关闭') + ' · 接管前IP转发=' + (state.ORIG_IP_FORWARD || '未记录'));
-    if ($('fwdNow')) setText('fwdNow', state.FWD_NOW === 'on' ? ('当前规则：' + (state.FWD_PROTO || '?').toUpperCase() + ' ' + (state.FWD_PORT || '?') + ' → ' + (state.FWD_TO_IP || '?') + ':' + (state.FWD_TO_PORT || '?')) : (state.FWD_NOW === 'missing' ? 'nft 不可用' : '当前规则：未设置（不转发）'));
+    if ($('fwdNow')) {
+      var fnow = state.FWD_NOW, fset = state.FWD_SETTING;
+      if (fnow === 'on') setText('fwdNow', '当前规则：' + (state.FWD_PROTO || '?').toUpperCase() + ' ' + (state.FWD_PORT || '?') + ' → ' + (state.FWD_TO_IP || '?') + ':' + (state.FWD_TO_PORT || '?') + (fset === 'on' ? '' : '（配置未保存；重启会丢失）'));
+      else if (fnow === 'missing') setText('fwdNow', 'nft 不可用');
+      else if (fset === 'on') setText('fwdNow', '规则缺失，但配置 FWD_ON=on（重启会尝试恢复）；请重新应用或清除');
+      else setText('fwdNow', '当前规则：未设置（不转发）');
+    }
     if ($('fwdProto') && state.FWD_PROTO) $('fwdProto').value = state.FWD_PROTO;
     if ($('fwdPort') && state.FWD_PORT) $('fwdPort').value = state.FWD_PORT;
     if ($('fwdIp') && state.FWD_TO_IP) $('fwdIp').value = state.FWD_TO_IP;
