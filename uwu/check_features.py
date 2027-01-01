@@ -34,14 +34,22 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('config')
     ap.add_argument('--json-out')
+    ap.add_argument('--hmbird', choices=('absent', 'present'), default='absent')
     a = ap.parse_args()
     cfg = parse(a.config)
     missing = [k for k in P0 + DEPS if cfg.get(k) != 'y']
     forbidden = [k for k in FORBIDDEN if cfg.get(k) in ('y', 'm')]
+    hmbird_val = cfg.get('HMBIRD_SCHED', 'absent')
+    if a.hmbird == 'present':
+        forbidden = [k for k in forbidden if k != 'HMBIRD_SCHED']
+        hmbird_ok = hmbird_val == 'y'
+    else:
+        hmbird_ok = hmbird_val not in ('y', 'm')
     report = {'p0_total': len(P0), 'deps_total': len(DEPS),
               'missing': missing, 'forbidden_present': forbidden,
-              'hmbird_sched': cfg.get('HMBIRD_SCHED', 'absent'),
-              'feature_match': not missing and not forbidden}
+              'hmbird_sched': hmbird_val, 'hmbird_expected': a.hmbird,
+              'hmbird_ok': hmbird_ok,
+              'feature_match': not missing and not forbidden and hmbird_ok}
     text = json.dumps(report, ensure_ascii=False, indent=2)
     print(text)
     if a.json_out:
