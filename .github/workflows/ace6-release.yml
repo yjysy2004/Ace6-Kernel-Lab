@@ -60,7 +60,8 @@ jobs:
           set -euo pipefail
           node module/test-console.js
           python3 -B module/validate.py
-          sh module/tests/test-control.sh
+          # NTSYNC tests need CAP_MKNOD; GitHub-hosted runner user lacks it, root has it.
+          sudo sh module/tests/test-control.sh
           python3 -B module/build.py --out "$RUNNER_TEMP/kc"
           KC_VER=$(sed -n 's/^version=//p' module/ace6_kernel_center/module.prop | head -1)
           test -n "$KC_VER"

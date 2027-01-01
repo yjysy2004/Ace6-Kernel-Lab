@@ -6,8 +6,6 @@ export ACE6_DATA="$T/data" ACE6_PROC="$T/proc" ACE6_SYS="$T/sys" ACE6_NFT="$T/bi
 export ACE6_CONF="$T/data/ace6_kernel_center.conf" ACE6_STATE="$T/data/ace6_kernel_center.state"
 export ACE6_WEAKNET_PREV="$T/data/ace6_kernel_center.weaknet.prev" ACE6_IPFWD_OWNERS="$T/data/ace6_kernel_center.ipfwd"
 mkdir -p "$ACE6_DATA" "$T/proc/sys/net/ipv4" "$T/proc/sys/net/core" "$T/sys/net/ipv4" "$T/bin" "$T/tables"
-MKNOD_OK=0
-if mknod "$T/.mknod_test" c 1 3 2>/dev/null; then MKNOD_OK=1; rm -f "$T/.mknod_test"; fi
 printf 'bbr3 bbr cubic\n' > "$T/proc/sys/net/ipv4/tcp_available_congestion_control"
 printf 'cubic\n' > "$T/proc/sys/net/ipv4/tcp_congestion_control"
 printf 'fq_codel\n' > "$T/proc/sys/net/core/default_qdisc"
@@ -416,7 +414,6 @@ out=$(run restore-all); echo "$out" | grep -q 'RESTORE_FAILED' && echo "$out" | 
 rmdir "$BINFMT/ace6-qemu-x86_64"; run restore-all >/dev/null 2>&1 || true
 
 # ntsync: fake /proc/misc + temp device path (requires mknod privilege)
-if [ "$MKNOD_OK" = 1 ]; then
 mkdir -p "$T/dev"; printf '200 ntsync\n' > "$T/proc/misc"
 export ACE6_NTSYNC_DEV="$T/dev/ntsync"
 MARK="$T/data/ace6_kernel_center.ntsync"; rm -f "$T/dev/ntsync" "$MARK"
@@ -432,9 +429,6 @@ out=$(run ntsync off); echo "$out" | grep -q 'NTSYNC=off' && ok || bad "ntsync o
 printf '200 ntsync\n' > "$T/proc/misc"
 unset ACE6_NTSYNC_DEV
 rm -f "$T/dev/ntsync"
-else
-echo "SKIP: ntsync node tests (mknod not permitted in this environment)" >&2
-fi
 
 # service.sh: restore opt-in settings after boot using fake proc/sys/data
 run restore-all >/dev/null 2>&1 || true
@@ -462,24 +456,18 @@ FWD_PORT=2222
 FWD_TO_IP=192.168.66.2
 FWD_TO_PORT=22
 CONF
-if [ "$MKNOD_OK" != 1 ]; then
-  grep -v '^NTSYNC=on$' "$ACE6_CONF" > "$ACE6_CONF.tmp"; mv "$ACE6_CONF.tmp" "$ACE6_CONF"
-fi
 SVC_LOG="$T/service.log"; rm -f "$SVC_LOG"; : > "$SVC_LOG"
 ACE6_NTSYNC_DEV="$T/dev/ntsync" ACE6_SERVICE_LOG="$SVC_LOG" sh "$ROOT/ace6_kernel_center/service.sh" 2>&1 | tail -2
-for k in BBR CAKE NETPRIO WEAKNET NFT_NAT FWD DAMON_RECLAIM DAMON_LRU_SORT; do
+for k in BBR CAKE NTSYNC NETPRIO WEAKNET NFT_NAT FWD DAMON_RECLAIM DAMON_LRU_SORT; do
   grep -q "restore $k: ok" "$SVC_LOG" && ok || bad "service restore $k not ok: $(cat "$SVC_LOG")"
 done
-if [ "$MKNOD_OK" = 1 ]; then
-  grep -q 'restore NTSYNC: ok' "$SVC_LOG" && ok || bad "service restore NTSYNC not ok: $(cat "$SVC_LOG")"
-fi
 assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_congestion_control")" bbr3 "service bbr"
 assert_eq "$(cat "$T/proc/sys/net/core/default_qdisc")" cake "service cake"
 assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "service nat ip_forward"
 assert_eq "$(cat "$T/proc/sys/net/ipv4/tcp_mtu_probing")" 1 "service weaknet"
 assert_eq "$(cat "$T/sys/module/damon_reclaim/parameters/enabled")" Y "service damon reclaim"
 assert_eq "$(cat "$T/sys/module/damon_lru_sort/parameters/enabled")" Y "service damon sort"
-[ "$MKNOD_OK" = 1 ] && { [ -c "$T/dev/ntsync" ] && ok || bad "service ntsync node"; }
+[ -c "$T/dev/ntsync" ] && ok || bad "service ntsync node"
 [ -f "$T/tables/inet.ace6_nat" ] && ok || bad "service nat table"
 [ -f "$T/tables/inet.ace6_fwd" ] && ok || bad "service fwd table"
 [ -f "$T/tables/inet.ace6_prio" ] && ok || bad "service netprio table"
@@ -530,14 +518,10 @@ printf '200 ntsync\n' > "$T/proc/misc"; mkdir -p "$T/dev"
 export ACE6_NTSYNC_DEV="$T/dev/ntsync_diag"; rm -f "$ACE6_NTSYNC_DEV"
 printf 'NTSYNC=on\n' > "$ACE6_CONF"
 out=$(run diagnose); echo "$out" | grep -q 'NTSYNC_STATE|abnormal' && ok || bad "diagnose ntsync configured-no-node: $out"
-if [ "$MKNOD_OK" = 1 ]; then
-  mknod "$ACE6_NTSYNC_DEV" c 10 200 2>/dev/null
-  out=$(run diagnose); echo "$out" | grep -q 'NTSYNC_STATE|normal' && ok || bad "diagnose ntsync consistent: $out"
-  printf 'NTSYNC=off\n' > "$ACE6_CONF"
-  out=$(run diagnose); echo "$out" | grep -q 'NTSYNC_STATE|warning' && ok || bad "diagnose ntsync node-without-setting: $out"
-else
-  echo "SKIP: diagnose ntsync node cases (mknod not permitted in this environment)" >&2
-fi
+mknod "$ACE6_NTSYNC_DEV" c 10 200 2>/dev/null
+out=$(run diagnose); echo "$out" | grep -q 'NTSYNC_STATE|normal' && ok || bad "diagnose ntsync consistent: $out"
+printf 'NTSYNC=off\n' > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'NTSYNC_STATE|warning' && ok || bad "diagnose ntsync node-without-setting: $out"
 unset ACE6_NTSYNC_DEV; rm -f "$T/dev/ntsync_diag" "$T/proc/misc" "$ACE6_CONF"
 mkdir -p "$T/sys/module/damon_reclaim/parameters" "$T/sys/module/damon_lru_sort/parameters"
 printf 'N\n' > "$T/sys/module/damon_reclaim/parameters/enabled"; printf 'N\n' > "$T/sys/module/damon_lru_sort/parameters/enabled"
