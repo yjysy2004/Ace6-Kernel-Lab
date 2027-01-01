@@ -44,6 +44,10 @@ def validate_source():
         raise ValueError('unexpected module id or version')
     if not prop['versionCode'].isdigit():
         raise ValueError('versionCode must be numeric')
+    ver = re.fullmatch(r'v(\d+)\.(\d+)\.(\d+)', prop['version'])
+    expected_code = int(ver.group(1)) * 10000 + int(ver.group(2)) * 1000 + int(ver.group(3))
+    if int(prop['versionCode']) != expected_code:
+        raise ValueError(f"versionCode {prop['versionCode']} != {expected_code} for {prop['version']}")
     if any(part in {'system', 'zygisk', 'system.prop', 'sepolicy.rule'} for part in actual):
         raise ValueError('module must not inject system files or policy')
     for name in EXECUTABLES:
@@ -57,6 +61,14 @@ def validate_source():
         if re.search(r'https?://', text):
             raise ValueError('WebUI must not load external resources: ' + name)
     html = (SOURCE / 'webroot/index.html').read_text(encoding='utf-8')
+    ids = re.findall(r'\bid="([^"]+)"', html)
+    if len(ids) != len(set(ids)):
+        raise ValueError('duplicate HTML ids: ' + ','.join(sorted({x for x in ids if ids.count(x) > 1})))
+    for tag in ('section', 'div', 'details', 'label', 'p', 'span'):
+        opened = len(re.findall(r'<' + tag + r'(?:\s|>)', html))
+        closed = len(re.findall(r'</' + tag + r'>', html))
+        if opened != closed:
+            raise ValueError(f'unbalanced <{tag}>: {opened} open, {closed} close')
     if 'style.css' not in html or 'app.js' not in html:
         raise ValueError('WebUI entry is missing local assets')
     js = (SOURCE / 'webroot/app.js').read_text(encoding='utf-8')

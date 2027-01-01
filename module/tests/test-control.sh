@@ -274,6 +274,37 @@ assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "restore-all ip_forward o
 # invalid arg
 out=$(run ip_forward maybe); echo "$out" | grep -q 'INVALID_IP_FWD_VALUE' && ok || bad "ip_forward invalid arg"
 
+# failure injection: owner write failure must not leave ip_forward=1 / owner behind
+run restore-all >/dev/null 2>&1 || true
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_STATE.tx" "$ACE6_IPFWD_OWNERS" "$T/tables/inet.ace6_nat" "$T/tables/inet.ace6_fwd"
+printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+export ACE6_IPFWD_OWNERS="$T/no_such_dir/owners"
+out=$(run ip_forward on); unset ACE6_IPFWD_OWNERS; export ACE6_IPFWD_OWNERS="$T/data/ace6_kernel_center.ipfwd"
+echo "$out" | grep -q 'IP_FWD_FAILED' && ok || bad "owner write failure not reported: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "owner write failure rolled back ip_forward"
+# reapply failure keeps existing owner/ip_forward and old table
+run nft_nat on >/dev/null
+export NFT_FAIL=1; out=$(run nft_nat on); unset NFT_FAIL
+echo "$out" | grep -q 'NFT_NAT_FAILED' && ok || bad "reapply NAT failure not reported: $out"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "reapply NAT failure keeps ip_forward"
+grep -q '^nft_nat$' "$ACE6_IPFWD_OWNERS" && ok || bad "reapply NAT failure lost existing owner"
+[ -f "$T/tables/inet.ace6_nat" ] && ok || bad "reapply NAT failure lost old table"
+run nft_nat off >/dev/null
+# forward clear without nft must fail, not pretend cleared
+run nft_forward set tcp 2222 192.168.66.2 22 >/dev/null
+export ACE6_NFT="$T/no-such-nft"; out=$(run nft_forward clear); unset ACE6_NFT
+echo "$out" | grep -q 'FWD_FAILED' && ok || bad "clear without nft reported success: $out"
+grep -q '^nft_forward$' "$ACE6_IPFWD_OWNERS" && ok || bad "clear without nft released owner"
+[ -f "$T/tables/inet.ace6_fwd" ] && ok || bad "clear without nft removed table"
+# forward config write failure must not apply table / leave owner
+rm -f "$T/tables/inet.ace6_fwd"; run nft_forward clear >/dev/null 2>&1 || true
+old_conf_env="$ACE6_CONF"; : > "$T/blocked_conf"; export ACE6_CONF="$T/blocked_conf/conf"
+out=$(run nft_forward set tcp 2223 192.168.66.3 23); export ACE6_CONF="$old_conf_env"
+echo "$out" | grep -q 'FWD_FAILED' && ok || bad "fwd config write failure not reported: $out"
+[ ! -f "$T/tables/inet.ace6_fwd" ] && ok || bad "fwd config write failure created table"
+! grep -q '^nft_forward$' "$ACE6_IPFWD_OWNERS" 2>/dev/null && ok || bad "fwd config write failure left owner"
+assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "fwd config write failure restored ip_forward"
+
 # P1 read-only templates (no rules applied)
 for t in flowtable synproxy bridge; do
     out=$(run nft_template "$t"); echo "$out" | grep -q 'table ' && ok || bad "nft_template $t missing table"

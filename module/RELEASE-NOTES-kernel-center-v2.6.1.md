@@ -113,9 +113,19 @@
 
 # v2.6.12（页面按功能归位）
 
-- 网络页：BBR+FQ、CAKE、低延迟优先、优先应用、弱网优化、容器 NAT、IP 转发、端口转发、veth 网桥、网络诊断（`networkCard` / `netToolsCard` / `bridgePanel` / `netPanel`）。
+- 网络页：BBR/CAKE、低延迟优先、优先应用、弱网优化、容器 NAT、IP 转发、端口转发、网络诊断（`networkCard` / `netToolsCard` / `netPanel`）；`bridgePanel` 是内核计数，归监控页（veth 只有 `scripts/veth-bridge.sh`）。
 - 性能页：NTSYNC 设备节点、DAMON 主动回收、DAMON 冷热排序（`switchesCard`）。
 - 内核能力页：新增 `kernelToolsCard`（binfmt_misc QEMU/Box64），后接功能指南、内核配置、接入说明。
-- 监控页：内核控制台、进程占用、归因（`terminalCard` / `usagePanel` / `attributionPanel`）。
+- 监控页：内核控制台、内核计数、进程占用、归因（`terminalCard` / `bridgePanel` / `usagePanel` / `attributionPanel`）。
 - 端口转发卡片改为“端口转发（DNAT，IPv4）”，与 binfmt 拆开；所有功能保留，只调整归属；测试覆盖页面切换可见性。
 - 版本 v2.6.12 / versionCode 26012；test-console / test-control 124 / validate 通过。
+
+
+
+# v2.6.13（整体审计后的归位、稳健性与文案清理）
+
+- 页面归位：网络页含 BBR/CAKE、低延迟/优先应用/弱网、容器 NAT/IP转发、端口转发、网络诊断；性能页含 NTSYNC/DAMON（标题“性能与同步开关”）；内核能力页含 binfmt_misc+指南+配置+接入；监控页含控制台、内核计数（`bridgePanel`，不是 veth）、进程占用、归因。veth 只有 `scripts/veth-bridge.sh`。
+- 后端稳健性：`ipfwd_acquire` 先校验 owner 目录并先写 owner 再改 `ip_forward`，失败回滚只删本轮 owner；NAT/端口转发重放失败只释放本轮新增 owner，配置先写后应用表、失败保留旧表；`nft_forward clear` 校验 nft 并检查 `FWD_ON off` 写入，`nft_nat off` 同样不再吞配置失败；`restore-all` 在 nft 不可用时记 `nft_unavailable`、owner 清理失败记 `ipfwd`；`uninstall.sh` 只在 restore-all 成功时删配置/状态（含 `.state.tx`），失败保留重试；`veth-bridge.sh` 不再绕过 owner 直接写 `ip_forward`；`_atomic_set` 用 awk 区分读错，避免把多键配置写成单键；状态补 `FWD_SETTING`、`IP_FWD_NOW=unknown`。
+- 交互/文案：去掉端口转发/binfmt 重复“恢复此项”（清除/移除均确认）；“应用”前确认覆盖单条规则；报错从 `STATUS=...` 压成 `MESSAGE=`/错误码；BBR 标题与说明改“BBR 拥塞控制”，明确 CAKE 管队列；IP 转发说明含容器 NAT/端口转发三 owner；NTSYNC/DAMON/binfmt/端口转发补适用场景/副作用/撤销；详情中文化（开关/回读/实际效果/接管前/当前）；总览修正页面指引；页面切换清空操作提示；监控提示/诊断标题/长 pre 滚动/恢复按钮热区/子项样式/如何接入补 Termux 前置。
+- 文档/校验：清理 README 过期段；`validate.py` 新增 version↔versionCode、HTML 唯一 ID、标签平衡；修复 index 多余 `</section>`；console/control/validate 全过（control 137 项）。
+- 版本 v2.6.13 / versionCode 26013。

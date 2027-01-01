@@ -72,7 +72,7 @@
     </details>
     <details class="card" id="usagePanel">
       <summary>运行证据 · 展开采样一次</summary>
-      <p class="hint">当前挂载空间与累计计数。输入 pid 加进程号查看句柄。持有句柄不保证操作成功。</p>
+      <p class="hint">当前挂载空间与累计计数。要查某进程句柄，请在上方内核控制台输入 `pid 1234`（数字换成 PID）。持有句柄不保证操作成功。</p>
       <pre id="useReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
     <details class="card" id="attributionPanel">
@@ -84,14 +84,14 @@
       <h2>网络开关</h2>
       <div class="toggle-row">
         <div class="toggle-head">
-          <div class="toggle-title"><strong>BBR + FQ</strong> <span class="control-progress" id="bbrProgress" role="status"></span><button class="link-button control-recover" id="bbrRecover" type="button">恢复此项</button></div>
+          <div class="toggle-title"><strong>BBR 拥塞控制</strong> <span class="control-progress" id="bbrProgress" role="status"></span><button class="link-button control-recover" id="bbrRecover" type="button">恢复此项</button></div>
           <label class="switch" aria-label="BBR 和 FQ 开关">
           <input id="bbrToggle" type="checkbox">
           <span class="slider"></span>
         </label>
         </div>
         <div class="toggle-copy">
-          <p>开启后按所选版本写 bbr3 或 bbr；CAKE 关闭时同时写 fq，关闭 BBR 按保存的原始 CC/qdisc 恢复（不写死 cubic/pfifo_fast）。CAKE 开启时默认队列由 CAKE 接管，切换 BBR 不会覆盖 cake。</p>
+          <p>只切换拥塞控制算法（bbr3 或 bbr）；CAKE 关闭时会同时把默认队列设为 fq，关闭 BBR 按接管前 CC/队列恢复（不写死 cubic/pfifo_fast）。CAKE 开启时默认队列由 CAKE 接管，切换 BBR 不覆盖 cake。</p>
           <p class="hint" id="bbrDetail">状态读取中…</p>
           <label class="select-row" for="bbrVersion">BBR 版本
             <select id="bbrVersion" aria-label="BBR 版本">
@@ -126,10 +126,10 @@
           <p>用 nft 给 DNS 与 UDP 游戏/语音标 DSCP（EF/AF41），排除 QUIC（UDP 443/80）；不替换 wlan0/rmnet 厂商队列。开启 CAKE 后本机队列可识别优先级；不能控制其他设备或运营商。</p>
         </div>
       </div>
-      <div class="toggle-row">
+      <div class="toggle-row sub-row">
         <div class="toggle-copy">
-          <strong>优先应用（按 UID）</strong>
-          <p>填包名，逗号分隔；这些应用的流量直接标 EF（优先于下面的 UDP 规则）。读取 /data/system/packages.list 解析 UID；包名不存在则跳过。保存后若低延迟优先已开启会立刻重建 nft 规则。</p>
+          <strong>优先应用（低延迟子项）</strong>
+          <p>低延迟优先开启时生效：填包名，逗号分隔；这些应用的流量直接标 EF（优先于下面的 UDP 规则）。读取 /data/system/packages.list 解析 UID；包名不存在则跳过。保存后若低延迟优先已开启会立刻重建 nft 规则。</p>
           <label class="select-row" for="netprioApps">包名列表
             <input id="netprioApps" type="text" autocomplete="off" spellcheck="false" placeholder="com.tencent.tmgp.sgame,com.tencent.mm">
           </label>
@@ -171,7 +171,7 @@
         </label>
         </div>
         <div class="toggle-copy">
-          <p>独立开启 /proc/sys/net/ipv4/ip_forward，按 owner 与容器 NAT 共享；本开关只加入/释放自己的 owner，不动 NAT 的占用；关闭时只在本模块和 NAT 都释放、且接管前为 0 时恢复 0。</p>
+          <p>独立开启 /proc/sys/net/ipv4/ip_forward，按 owner 与容器 NAT、端口转发共享；本开关只加入/释放自己的 owner，不动其它功能的占用；关闭时只在本模块、NAT、端口转发都释放、且接管前为 0 时恢复 0。</p>
           <p class="hint" id="ipfwdDetail">状态读取中…</p>
         </div>
       </div>
@@ -182,22 +182,22 @@
       <p class="hint">只写本模块自有表（ace6_fwd），不碰厂商/netd 表；应用会重建 ace6_fwd 并加入 IP 转发 owner，清除会删表并释放 owner。</p>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>转发规则</strong> <span class="control-progress" id="fwdProgress" role="status"></span><button class="link-button control-recover" id="fwdRecover" type="button">恢复此项</button>
-          <p>把本机某端口的入站流量转发到内网 IPv4:端口（如 2222 → 192.168.66.2:22）；应用会重建 ace6_fwd 表，清除会删表。</p>
+          <strong>转发规则</strong> <span class="control-progress" id="fwdProgress" role="status"></span>
+          <p>把本机外部端口的入站流量 DNAT 到内网 IPv4:端口（如 2222 → 192.168.66.2:22）；应用会重建 ace6_fwd 表并加入 IP 转发 owner，清除会删表并释放 owner。只保留一条规则，应用会覆盖旧规则。</p>
+          <p class="hint" id="fwdNow">当前规则：—</p>
           <label class="select-row" for="fwdProto">协议
             <select id="fwdProto"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
           </label>
-          <label class="select-row" for="fwdPort">外部端口 <input id="fwdPort" type="text" inputmode="numeric" placeholder="2222"></label>
+          <label class="select-row" for="fwdPort">本机端口（对外） <input id="fwdPort" type="text" inputmode="numeric" placeholder="2222"></label>
           <label class="select-row" for="fwdIp">目标 IP <input id="fwdIp" type="text" placeholder="192.168.66.2"></label>
           <label class="select-row" for="fwdDport">目标端口 <input id="fwdDport" type="text" inputmode="numeric" placeholder="22"></label>
           <button id="applyFwd" type="button">应用</button>
           <button id="clearFwd" type="button">清除</button>
-          <p class="hint" id="fwdNow"></p>
         </div>
       </div>
     </section>
     <details class="card" id="netPanel">
-      <summary>网络诊断 · 队列 / 路由 / nft / 节点</summary>
+      <summary>网络与系统诊断 · 队列 / 路由 / nft / 设备 / 文件系统</summary>
       <p class="hint">只读 tc/ip/ss/nft 与 /proc；展开时读取一次。</p>
       <pre id="netReport" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
     </details>
@@ -230,15 +230,15 @@
         <div class="status-grid">
           <div title="系统自带的厂商模块，由 vendor_dlkm 加载，不归本模块管理"><span>Wi-Fi 驱动</span><strong id="wifiNow">—</strong></div>
           <div><span>Droidspaces 模块</span><strong id="droidspacesNow">—</strong></div>
-          <div title="性能页有独立开关；与容器 NAT 按 owner 共享，当前值也可能来自系统/其它应用"><span>IP 转发</span><strong id="ipfwdNow">—</strong></div>
+          <div title="网络页有独立开关；与容器 NAT/端口转发按 owner 共享，当前值也可能来自系统/其它应用"><span>IP 转发</span><strong id="ipfwdNow">—</strong></div>
           <div><span>BBR 回读验证</span><strong id="bbrVerifiedNow">—</strong></div>
         </div>
       </div>
-      <p class="hint">核心运行值实时读取自 /proc；“接管前 CC/队列”仅在 BBR/CAKE 详情。Wi-Fi 驱动是系统自带的厂商模块（由 vendor_dlkm 加载），只读展示、不归本模块控制；IP 转发有独立开关（性能页），并与容器 NAT 按 owner 共享，当前值也可能来自系统/其它应用；低延迟、弱网、DAMON、CAKE、容器 NAT、IP 转发的开关与单项恢复在「性能」页，BBR 回读结果也见 BBR 详情。</p>
+      <p class="hint">核心运行值实时读取自 /proc；“接管前 CC/队列”仅在 BBR/CAKE 详情。Wi-Fi 驱动是系统自带的厂商模块（由 vendor_dlkm 加载），只读展示、不归本模块控制；IP 转发有独立开关（网络页），并与容器 NAT/端口转发按 owner 共享，当前值也可能来自系统/其它应用；网络开关与端口转发的操作在「网络」页，DAMON/NTSYNC 在「性能」页，BBR/CAKE 回读结果见详情。</p>
     </section>
 
     <section class="card" id="switchesCard">
-      <h2>可切换选项</h2>
+      <h2>性能与同步开关</h2>
       <div class="toggle-row">
         <div class="toggle-head">
           <div class="toggle-title"><strong>NTSYNC 设备节点 <em>实验性</em></strong> <span class="control-progress" id="ntsyncProgress" role="status"></span><button class="link-button control-recover" id="ntsyncRecover" type="button">恢复此项</button></div>
@@ -248,7 +248,7 @@
         </label>
         </div>
         <div class="toggle-copy">
-          <p>只在 /proc/misc 已注册 ntsync 时创建 /dev/ntsync 并设 0666；应用能否打开仍受 SELinux 控制。默认关闭。</p>
+          <p>给 Wine/Proton 等需要 NT 同步原语的应用使用：仅在 /proc/misc 已注册 ntsync 时创建 /dev/ntsync 并设 0666；普通应用不需要。默认关闭。</p>
         </div>
       </div>
       <div class="toggle-row">
@@ -260,7 +260,7 @@
         </label>
         </div>
         <div class="toggle-copy">
-          <p>按内存压力水位和 CPU 预算回收冷页。默认关闭；仅内核实际编入且参数可写时启用，成功后保存开机设置。</p>
+          <p>后台按内存压力和 CPU 预算回收冷页，适合内存紧张时；默认关闭。仅内核实际编入且参数可写时启用，成功后保存开机设置。</p>
         </div>
       </div>
       <div class="toggle-row">
@@ -272,18 +272,18 @@
         </label>
         </div>
         <div class="toggle-copy">
-          <p>按页面冷热访问给 LRU 排序。默认关闭；开启前建议与现有 MGLRU 做对照，成功后保存开机设置。</p>
+          <p>按页面冷热访问顺序给 LRU 排序，属于内存管理调优；默认关闭，建议与现有 MGLRU 对照后开启，成功后保存开机设置。</p>
         </div>
       </div>
-    </section>    </section>
+    </section>
 
     <section class="card" id="kernelToolsCard">
       <h2>binfmt_misc 注册（QEMU x86_64 / Box64）</h2>
       <p class="hint">按固定 x86_64 ELF 魔数把程序交给解释器；不涉及网络。重启后由 service.sh 重新注册；错误路径会阻止 x86_64 ELF 运行，重启可清除。</p>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>QEMU x86_64 / Box64</strong> <span class="control-progress" id="binfmtProgress" role="status"></span><button class="link-button control-recover" id="binfmtRecover" type="button">恢复此项</button>
-          <p>按固定 x86_64 ELF 魔数把程序交给解释器；解释器路径需可执行（如 Termux 的 qemu-x86_64 / box64）。重启后由 service.sh 重新注册；错误路径会阻止 x86_64 ELF 运行，重启可清除。</p>
+          <strong>QEMU x86_64 / Box64</strong> <span class="control-progress" id="binfmtProgress" role="status"></span>
+          <p>让内核把 x86_64 ELF 程序交给已安装的解释器执行（如 Termux 的 qemu-x86_64 / box64）；解释器路径必须可执行。重启后由 service.sh 重新注册；错误路径会阻止 x86_64 程序运行，清除/重启可恢复。</p>
           <label class="select-row" for="binfmtType">类型
             <select id="binfmtType"><option value="qemu-x86_64">QEMU x86_64</option><option value="box64">Box64</option></select>
           </label>
@@ -325,7 +325,7 @@
         <li>FinaSU 管理器负责 Root、模块、SUSFS、内置 FolkZygisk 和 Sui；不要重复加载外置 kernelsu/nomount。</li>
         <li>模块与内核同一个 Release 页面发布、版本互相对应；请成对更新，不要混用旧版本。</li>
         <li>刷内核只安装 Ace6 AnyKernel3 包；Kernel Center 与 ChargeKit 是同页分开发布的模块 ZIP，刷完内核重启后在 FinaSU 管理器 → 模块里分别安装。内核包不内嵌模块，避免 FinaSU 的 AnyKernel3 校验把包判成模块 ZIP。</li>
-        <li>NTFS3、SquashFS、Netfilter 规则、容器等需要 Root shell 或对应软件；内核支持不会自动出现按钮。</li>
+        <li>NTFS3、SquashFS、Netfilter 规则、容器等需要 Root shell 或对应软件；内核支持不会自动出现按钮。binfmt_misc 需要先在 Termux 等环境装好 qemu-x86_64 / box64 可执行文件，再在内核能力页注册路径。</li>
         <li>FinaSU/SUSFS、NTFS3、SquashFS、USER_NS、HMBIRD、KVM 等编译期能力不能由模块关闭。</li>
         <li>设置保存在 /data/adb/ace6_kernel_center.conf，开机由 service.sh 恢复；卸载时清理。</li>
       </ul>

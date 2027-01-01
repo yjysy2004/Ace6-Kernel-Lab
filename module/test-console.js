@@ -62,10 +62,10 @@ require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
 assert(dom.guideCount.textContent.includes('69 项'));
 assert(dom.networkCard && dom.pageNetwork && dom.pagePerformance);
-dom.pageNetwork.click(); assert.equal(dom.networkCard.hidden, false); assert.equal(dom.switchesCard.hidden, true); assert.equal(dom.netToolsCard.hidden, false); assert.equal(dom.bridgePanel.hidden, false); assert.equal(dom.pagePerformance.hidden, undefined);
+dom.pageNetwork.click(); assert.equal(dom.networkCard.hidden, false); assert.equal(dom.switchesCard.hidden, true); assert.equal(dom.netToolsCard.hidden, false); assert.equal(dom.bridgePanel.hidden, true); assert.equal(dom.pagePerformance.hidden, undefined);
 dom.pagePerformance.click(); assert.equal(dom.networkCard.hidden, true); assert.equal(dom.switchesCard.hidden, false); assert.equal(dom.netToolsCard.hidden, true); assert.equal(dom.bridgePanel.hidden, true);
 dom.pageKernel.click(); assert.equal(dom.kernelToolsCard.hidden, false); assert.equal(dom.switchesCard.hidden, true); assert.equal(dom.usagePanel.hidden, true);
-dom.pageMonitor.click(); assert.equal(dom.usagePanel.hidden, false); assert.equal(dom.attributionPanel.hidden, false); assert.equal(dom.bridgePanel.hidden, true); assert.equal(dom.networkCard.hidden, true);
+dom.pageMonitor.click(); assert.equal(dom.usagePanel.hidden, false); assert.equal(dom.attributionPanel.hidden, false); assert.equal(dom.bridgePanel.hidden, false); assert.equal(dom.networkCard.hidden, true);
 dom.pageOverview.click();
 assert(dom.ipfwdToggle && dom.applyFwd && dom.clearFwd && dom.applyBinfmt && dom.removeBinfmt && dom.saveNetprioApps);
 assert.equal(dom.bbrVersion.value,'bbr3');
@@ -115,13 +115,14 @@ assert(dom.bbrToggle.checked);
 assert(!dom.cakeToggle.disabled);
 // IP forwarding standalone switch: shares owner with NAT; off does not clear a system original 1.
 assert(dom.ipfwdToggle && dom.ipfwdRecover && dom.ipfwdDetail);
+assert(!dom.fwdRecover && !dom.binfmtRecover, '端口转发/binfmt 不应再有重复的恢复按钮');
 dom.ipfwdToggle.disabled=false; dom.ipfwdToggle.checked=true; dom.ipfwdToggle.change({target:{checked:true}});
 assert(dom.ipfwdToggle.checked); assert(dom.history.textContent.includes('ip_forward on 已回读确认'));
-assert(dom.ipfwdDetail.textContent.includes('ENABLED=on') && dom.ipfwdDetail.textContent.includes('当前=开'));
+assert(dom.ipfwdDetail.textContent.includes('开关=on') && dom.ipfwdDetail.textContent.includes('当前=开'));
 ipOrigForward='1';
 dom.ipfwdToggle.checked=false; dom.ipfwdToggle.disabled=false; dom.ipfwdToggle.change({target:{checked:false}});
 assert(!dom.ipfwdToggle.checked, 'IP forward switch must reflect IP_FWD setting');
-assert(dom.ipfwdDetail.textContent.includes('ENABLED=off') && dom.ipfwdDetail.textContent.includes('当前=开'), 'original 1 must remain on after owner release');
+assert(dom.ipfwdDetail.textContent.includes('开关=off') && dom.ipfwdDetail.textContent.includes('当前=开'), 'original 1 must remain on after owner release');
 ipOrigForward='0';
 // BBR + CAKE mixed: BBR on keeps cake and readback should accept DEFAULT_QDISC=cake
 dom.bbrToggle.checked=false; dom.bbrToggle.disabled=false;
@@ -165,7 +166,7 @@ allow=true; success=true; dom.netprioApps.value='com.tencent.mg'; dom.saveNetpri
 allow=true; success=true;
 const recovers=[
   ['bbr','BBR=off'],['cake','CAKE=off'],['netprio','NETPRIO=off'],['weaknet','WEAKNET=off'],['nftnat','NFT_NAT=off'],['ntsync','NTSYNC=off'],
-  ['reclaim','DAMON_RECLAIM=off'],['lruSort','DAMON_LRU_SORT=off'],['fwd','FWD=cleared'],['binfmt','BINFMT=off'],['ipfwd','IP_FWD=off']
+  ['reclaim','DAMON_RECLAIM=off'],['lruSort','DAMON_LRU_SORT=off'],['ipfwd','IP_FWD=off']
 ];
 for (const [kind,expect] of recovers) {
   assert(dom[kind+'Recover'], 'missing recover button '+kind);
@@ -179,9 +180,18 @@ assert(cmds.every(c => c.endsWith(FRAME_SUFFIX)), 'all shell commands must be si
 assert(rawCmds.some(c=>/ bbr off$/.test(c)));
 assert(rawCmds.some(c=>/ cake off$/.test(c)));
 assert(rawCmds.some(c=>/ ntsync off$/.test(c)));
-assert(rawCmds.some(c=>/ nft_forward clear$/.test(c)));
-assert(rawCmds.some(c=>/ binfmt remove qemu-x86_64 x$/.test(c)));
-assert(rawCmds.some(c=>/ binfmt remove box64 x$/.test(c)));
+// Port forwarding / binfmt: use their own Apply/Clear (or Register/Remove) buttons, no duplicate recover button.
+dom.fwdProto.value='tcp'; dom.fwdPort.value='2222'; dom.fwdIp.value='192.168.66.2'; dom.fwdDport.value='22';
+dom.applyFwd.click(); assert(dom.history.textContent.includes('端口转发已应用')); assert(dom.fwdProgress.textContent.includes('已应用'));
+dom.clearFwd.click(); assert(dom.history.textContent.includes('端口转发已清除')); assert(dom.fwdProgress.textContent.includes('已清除'));
+dom.binfmtType.value='qemu-x86_64'; dom.binfmtPath.value='/data/data/com.termux/files/usr/bin/qemu-x86_64';
+dom.applyBinfmt.click(); assert(dom.history.textContent.includes('binfmt_misc 已注册')); assert(dom.binfmtProgress.textContent.includes('已注册'));
+dom.removeBinfmt.click(); assert(dom.history.textContent.includes('binfmt_misc 已移除')); assert(dom.binfmtProgress.textContent.includes('已移除'));
+const rawAfter = cmds.map(c => c.replace(FRAME_SUFFIX, ''));
+assert(rawAfter.some(c=>/ nft_forward set tcp 2222 192\.168\.66\.2 22$/.test(c)));
+assert(rawAfter.some(c=>/ nft_forward clear$/.test(c)));
+assert(rawAfter.some(c=>/ binfmt register qemu-x86_64 \/data\/data\/com\.termux\/files\/usr\/bin\/qemu-x86_64$/.test(c)));
+assert(rawAfter.some(c=>/ binfmt remove qemu-x86_64 x$/.test(c)));
 assert(rawCmds.some(c=>/ damon_reclaim off$/.test(c)));
 assert(rawCmds.some(c=>/ damon_lru_sort off$/.test(c)));
 
@@ -189,7 +199,7 @@ assert(rawCmds.some(c=>/ damon_lru_sort off$/.test(c)));
 forceSettingOff = true; success = false;
 dom.refreshButton.click();
 assert.equal(dom.bbrToggle.checked, false, 'BBR switch must be off when BBR_SETTING=off even if current CC is bbr3');
-assert(dom.bbrDetail.textContent.includes('ENABLED=off'));
+assert(dom.bbrDetail.textContent.includes('开关=off'));
 assert(dom.bbrDetail.textContent.includes('接管前CC=bbr3'));
 assert(dom.bbrDetail.textContent.includes('接管前队列=fq'));
 assert(!dom.bbrDetail.textContent.includes('原始CC='));

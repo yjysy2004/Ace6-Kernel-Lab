@@ -79,9 +79,7 @@ cmd_nat() {
     need iptables
     case "$mode" in
         on)
-            if ! sh "$(dirname "$0")/control.sh" ipfwd acquire veth >/dev/null 2>&1; then
-                sysctl -w net.ipv4.ip_forward=1 >/dev/null 2>&1 || echo 1 > /proc/sys/net/ipv4/ip_forward 2>/dev/null || true
-            fi
+            sh "$(dirname "$0")/control.sh" ipfwd acquire veth >/dev/null 2>&1 || die "IP 转发 owner 获取失败（未设置 ip_forward，也未添加 NAT）"
             $IPT -t nat -C POSTROUTING -s "$net" ! -o "$br" -j MASQUERADE 2>/dev/null || $IPT -t nat -A POSTROUTING -s "$net" ! -o "$br" -j MASQUERADE || die "添加 NAT 规则失败"
             $IPT -C FORWARD -i "$br" -j ACCEPT 2>/dev/null || $IPT -A FORWARD -i "$br" -j ACCEPT || die "添加 FORWARD 规则失败"
             $IPT -C FORWARD -o "$br" -j ACCEPT 2>/dev/null || $IPT -A FORWARD -o "$br" -j ACCEPT || die "添加 FORWARD 规则失败"

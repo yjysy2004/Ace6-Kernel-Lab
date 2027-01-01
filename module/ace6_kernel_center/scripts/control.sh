@@ -23,7 +23,9 @@ _atomic_set() {
     file=$1; key=$2; val=$3
     dir=${file%/*}; [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || return 1
     tmp=$file.tmp.$$
-    if [ -f "$file" ]; then grep -v "^$key=" "$file" > "$tmp" 2>/dev/null || :; fi
+    if [ -f "$file" ]; then
+        awk -v k="$key=" 'index($0, k) != 1' "$file" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    fi
     printf '%s=%s\n' "$key" "$val" >> "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
     mv -f "$tmp" "$file" 2>/dev/null || { rm -f "$tmp"; return 1; }
     chmod 0644 "$file" 2>/dev/null || true
@@ -412,6 +414,7 @@ status() {
     printf 'NFT_NAT_NOW=%s\n' "$(nft_nat_now)"
     printf 'NFT_NAT_SETTING=%s\n' "$(get_conf NFT_NAT)"
     printf 'FWD_NOW=%s\n' "$(nft_forward_now)"
+    printf 'FWD_SETTING=%s\n' "$(get_conf FWD_ON)"
     printf 'FWD_PROTO=%s\n' "$(get_conf FWD_PROTO)"
     printf 'FWD_PORT=%s\n' "$(get_conf FWD_PORT)"
     printf 'FWD_TO_IP=%s\n' "$(get_conf FWD_TO_IP)"
@@ -425,7 +428,7 @@ status() {
     printf 'ORIG_IP_FORWARD=%s\n' "$(state_get ORIG_IP_FORWARD)"
     printf 'IP_FORWARD=%s\n' "$(ipfwd_now)"
     printf 'IP_FWD_SETTING=%s\n' "$(get_conf IP_FWD)"
-    printf 'IP_FWD_NOW=%s\n' "$([ "$(ipfwd_now)" = "1" ] && echo on || echo off)"
+    printf 'IP_FWD_NOW=%s\n' "$(case "$(ipfwd_now)" in 1) echo on ;; 0) echo off ;; *) echo unknown ;; esac)"
     printf 'IPFWD_OWNERS=%s\n' "$(tr '\n' ',' < "$IPFWD_OWNERS" 2>/dev/null | sed 's/,$//')"
     printf 'BBR_SUPPORTED=%s\n' "$(case " $(cat "$P/sys/net/ipv4/tcp_available_congestion_control" 2>/dev/null) " in *' bbr '*|*' bbr3 '*) echo yes ;; *) echo no ;; esac)"
     printf 'BBR_VERIFIED=%s\n' "$(case "$(read_cc)" in bbr|bbr3) echo yes ;; *) echo no ;; esac)"
@@ -605,32 +608,56 @@ valid_ipv4() {
     return 0
 }
 ipfwd_now() { cat "$P/sys/net/ipv4/ip_forward" 2>/dev/null | tr -d ' \r\n'; }
+ipfwd_has_owner() { [ -f "$IPFWD_OWNERS" ] && grep -qx "$1" "$IPFWD_OWNERS" 2>/dev/null; }
+ipfwd_remove_owner() {
+    owner=$1
+    [ -f "$IPFWD_OWNERS" ] || return 0
+    tmp="$IPFWD_OWNERS.tmp.$$"
+    grep -v "^$owner\$" "$IPFWD_OWNERS" > "$tmp" 2>/dev/null
+    rc=$?
+    if [ "$rc" -gt 1 ]; then rm -f "$tmp"; return 1; fi
+    mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    return 0
+}
 ipfwd_acquire() {
     owner=$1; f="$P/sys/net/ipv4/ip_forward"
     [ -w "$f" ] || return 1
     if [ -z "$(state_get ORIG_IP_FORWARD)" ]; then
         state_set ORIG_IP_FORWARD "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" || return 1
     fi
-    if [ "$(ipfwd_now)" != "1" ]; then
-        before=$(ipfwd_now)
-        write_verify "$f" 1 || { echo "$before" > "$f" 2>/dev/null; return 1; }
+    # Persist the owner before touching the shared sysctl; on failure remove only this owner.
+    case "$IPFWD_OWNERS" in */*) [ -d "${IPFWD_OWNERS%/*}" ] || return 1 ;; esac
+    tmp="$IPFWD_OWNERS.tmp.$$"
+    : 2>/dev/null > "$tmp" || return 1
+    if [ -f "$IPFWD_OWNERS" ]; then
+        grep -v "^$owner\$" "$IPFWD_OWNERS" > "$tmp" 2>/dev/null
+        rc=$?
+        if [ "$rc" -gt 1 ]; then rm -f "$tmp"; return 1; fi
     fi
-    tmp="$IPFWD_OWNERS.tmp.$$"; { [ -f "$IPFWD_OWNERS" ] && grep -v "^$owner\$" "$IPFWD_OWNERS" 2>/dev/null; echo "$owner"; } > "$tmp" || { rm -f "$tmp"; return 1; }
+    printf '%s\n' "$owner" 2>/dev/null >> "$tmp" || { rm -f "$tmp"; return 1; }
     mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    if [ "$(ipfwd_now)" != "1" ]; then
+        if ! write_verify "$f" 1; then
+            ipfwd_remove_owner "$owner" || true
+            if [ ! -s "$IPFWD_OWNERS" ]; then rm -f "$IPFWD_OWNERS" 2>/dev/null || true; fi
+            return 1
+        fi
+    fi
     return 0
 }
 ipfwd_release() {
     owner=$1
     if [ -f "$IPFWD_OWNERS" ]; then
-        tmp="$IPFWD_OWNERS.tmp.$$"; grep -v "^$owner\$" "$IPFWD_OWNERS" 2>/dev/null > "$tmp" || :; mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || rm -f "$tmp"
+        ipfwd_remove_owner "$owner" || return 1
     fi
     if [ ! -s "$IPFWD_OWNERS" ]; then
         orig=$(state_get ORIG_IP_FORWARD)
         if [ "$orig" = "0" ]; then write_verify "$P/sys/net/ipv4/ip_forward" 0 || return 1; fi
-        rm -f "$IPFWD_OWNERS" 2>/dev/null || true
+        rm -f "$IPFWD_OWNERS" 2>/dev/null || return 1
     fi
     return 0
 }
+
 ip_forward() {
     case "$1" in on|off) ;; *) emit_result failed yes no no unknown INVALID_IP_FWD_VALUE "参数非法"; echo 'INVALID_IP_FWD_VALUE'; exit 2 ;; esac
     if [ "$1" = on ]; then
@@ -676,7 +703,7 @@ nft_nat() {
     if [ "$1" = "off" ]; then
         nft_delete_own inet ace6_nat || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_nat 失败"; echo 'NFT_NAT_DELETE_FAILED'; exit 1; }
         ipfwd_release nft_nat || { emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'IPFWD_RESTORE_FAILED'; exit 1; }
-        set_conf NFT_NAT off || true
+        set_conf NFT_NAT off || { emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; echo 'NFT_NAT_FAILED'; exit 1; }
         echo 'NFT_NAT=off'; emit_result success yes no yes unknown none "已删除本模块 ace6_nat 并释放 IP 转发依赖"
         return 0
     fi
@@ -694,16 +721,18 @@ nft_nat() {
         echo '    }'
         echo '}'
     } > "$rules" 2>/dev/null || { emit_result failed yes no no unknown STATE_WRITE_FAILED "规则临时文件失败"; echo 'NFT_NAT_TMP_FAILED'; exit 1; }
+    had_owner=0; ipfwd_has_owner nft_nat && had_owner=1
     if ! ipfwd_acquire nft_nat; then rm -f "$rules"; emit_result failed yes no no unknown IPFWD_FAILED "IP 转发开启/保存失败"; echo 'NFT_NAT_IPFWD_FAILED'; exit 1; fi
+    if ! set_conf NFT_NAT on; then
+        rm -f "$rules"; [ "$had_owner" = 1 ] || ipfwd_release nft_nat >/dev/null 2>&1 || true
+        emit_result failed yes yes no unknown CONFIG_WRITE_FAILED "配置写入失败，未改规则"; echo 'NFT_NAT_FAILED'; exit 1
+    fi
     if ! nft_replace_own inet ace6_nat "$rules"; then
-        rm -f "$rules"; ipfwd_release nft_nat || true
-        emit_result failed yes no no unknown NFT_APPLY_FAILED "ace6_nat 应用失败，已回滚旧表/IP 转发"; echo 'NFT_NAT_FAILED'; exit 1
+        rm -f "$rules"; set_conf NFT_NAT off >/dev/null 2>&1 || true
+        [ "$had_owner" = 1 ] || ipfwd_release nft_nat >/dev/null 2>&1 || true
+        emit_result failed yes no no unknown NFT_APPLY_FAILED "ace6_nat 应用失败，旧表已保留/回滚"; echo 'NFT_NAT_FAILED'; exit 1
     fi
     rm -f "$rules" 2>/dev/null || true
-    if ! set_conf NFT_NAT on; then
-        nft_delete_own inet ace6_nat >/dev/null 2>&1 || true; ipfwd_release nft_nat >/dev/null 2>&1 || true
-        emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败，规则/IP 转发已回滚"; echo 'NFT_NAT_FAILED'; exit 1
-    fi
     echo 'NFT_NAT=on'; emit_result success yes yes yes unknown none "已原子替换 ace6_nat 并回读；不触碰 netd 表"
 }
 nft_forward_now() {
@@ -716,9 +745,10 @@ nft_forward() {
     case "$op" in
         clear)
             if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
-            if [ -x "$NFT" ]; then nft_delete_own inet ace6_fwd || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_fwd 失败"; echo 'FWD_DELETE_FAILED'; exit 1; }; fi
+            [ -x "$NFT" ] || { emit_result failed yes no no unknown NFT_UNAVAILABLE "nft 工具不可用，无法删除 ace6_fwd"; echo 'FWD_FAILED'; exit 1; }
+            nft_delete_own inet ace6_fwd || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_fwd 失败"; echo 'FWD_DELETE_FAILED'; exit 1; }
             ipfwd_release nft_forward || { emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'FWD_FAILED'; exit 1; }
-            set_conf FWD_ON off || true
+            set_conf FWD_ON off || { emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; echo 'FWD_FAILED'; exit 1; }
             echo 'FWD=cleared'; emit_result success yes no yes unknown none "已删除本模块 ace6_fwd 并释放 IP 转发 owner，不触碰其他表"
             return 0
             ;;
@@ -741,10 +771,13 @@ nft_forward() {
                 echo '    }'
                 echo '}'
             } > "$rules" 2>/dev/null || { emit_result failed yes no no unknown STATE_WRITE_FAILED "规则临时文件失败"; echo 'FWD_TMP_FAILED'; exit 1; }
+            had_owner=0; ipfwd_has_owner nft_forward && had_owner=1
+            old_on=$(get_conf FWD_ON); old_proto=$(get_conf FWD_PROTO); old_port=$(get_conf FWD_PORT); old_ip=$(get_conf FWD_TO_IP); old_dport=$(get_conf FWD_TO_PORT)
+            restore_fwd_conf() { set_conf FWD_ON "${old_on:-off}" >/dev/null 2>&1 || true; [ -n "$old_proto" ] && set_conf FWD_PROTO "$old_proto" >/dev/null 2>&1 || true; [ -n "$old_port" ] && set_conf FWD_PORT "$old_port" >/dev/null 2>&1 || true; [ -n "$old_ip" ] && set_conf FWD_TO_IP "$old_ip" >/dev/null 2>&1 || true; [ -n "$old_dport" ] && set_conf FWD_TO_PORT "$old_dport" >/dev/null 2>&1 || true; }
             if ! ipfwd_acquire nft_forward; then rm -f "$rules"; emit_result failed yes no no unknown IPFWD_FAILED "IP 转发开启/保存失败"; echo 'FWD_FAILED'; exit 1; fi
-            if ! nft_replace_own inet ace6_fwd "$rules"; then rm -f "$rules"; ipfwd_release nft_forward || true; emit_result failed yes no no unknown NFT_APPLY_FAILED "端口转发应用失败，旧规则已保留/回滚"; echo 'FWD_FAILED'; exit 1; fi
+            if ! { set_conf FWD_ON on && set_conf FWD_PROTO "$proto" && set_conf FWD_PORT "$port" && set_conf FWD_TO_IP "$ip" && set_conf FWD_TO_PORT "$dport"; }; then restore_fwd_conf; rm -f "$rules"; [ "$had_owner" = 1 ] || ipfwd_release nft_forward >/dev/null 2>&1 || true; emit_result failed yes yes no unknown CONFIG_WRITE_FAILED "配置写入失败，未改规则"; echo 'FWD_FAILED'; exit 1; fi
+            if ! nft_replace_own inet ace6_fwd "$rules"; then restore_fwd_conf; rm -f "$rules"; [ "$had_owner" = 1 ] || ipfwd_release nft_forward >/dev/null 2>&1 || true; emit_result failed yes no no unknown NFT_APPLY_FAILED "端口转发应用失败，旧规则已保留/回滚"; echo 'FWD_FAILED'; exit 1; fi
             rm -f "$rules" 2>/dev/null || true
-            if ! { set_conf FWD_ON on && set_conf FWD_PROTO "$proto" && set_conf FWD_PORT "$port" && set_conf FWD_TO_IP "$ip" && set_conf FWD_TO_PORT "$dport"; }; then nft_delete_own inet ace6_fwd >/dev/null 2>&1 || true; ipfwd_release nft_forward || true; emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败，规则/IP 转发已回滚"; echo 'FWD_FAILED'; exit 1; fi
             echo 'FWD=set'; emit_result success yes yes yes unknown none "已原子替换 ace6_fwd 并加入 IP 转发 owner；不触碰其他表"
             ;;
         *) emit_result failed yes no no unknown INVALID_FWD_OP "参数非法"; echo 'INVALID_FWD_OP'; exit 2 ;;
@@ -1066,10 +1099,17 @@ restore_all() {
         nft_delete_own inet ace6_nat >/dev/null 2>&1 || rfail="$rfail nft_nat"
         nft_delete_own inet ace6_fwd >/dev/null 2>&1 || rfail="$rfail nft_fwd"
         nft_delete_own inet ace6_prio >/dev/null 2>&1 || rfail="$rfail nft_prio"
+    else
+        case "$(get_conf NFT_NAT)$(get_conf FWD_ON)" in *on*) rfail="$rfail nft_unavailable" ;; esac
     fi
     if [ -f "$IPFWD_OWNERS" ]; then
-        tmp="$IPFWD_OWNERS.tmp.$$"; : > "$tmp"; mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || true
-        ipfwd_release restore >/dev/null 2>&1 || rfail="$rfail ipfwd"
+        tmp="$IPFWD_OWNERS.tmp.$$"; : > "$tmp" 2>/dev/null || rfail="$rfail ipfwd_owner"
+        if [ -z "$(printf '%s' "$rfail" | grep ipfwd_owner)" ]; then
+            mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || rfail="$rfail ipfwd_owner"
+            ipfwd_release restore >/dev/null 2>&1 || rfail="$rfail ipfwd"
+        else
+            rm -f "$tmp" 2>/dev/null || true
+        fi
     fi
     if [ -f "$MARK" ] && [ -c /dev/ntsync ]; then rm -f /dev/ntsync 2>/dev/null || true; fi
     for n in ace6-box64 ace6-qemu-x86_64; do

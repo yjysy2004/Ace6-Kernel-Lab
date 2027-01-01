@@ -19,12 +19,9 @@
 
 ## 功能说明与开关
 
-WebUI 显示真实 `/proc/version`、`/proc/sys/kernel/osrelease`，以及 TCP 拥塞控制、qdisc、NTSYNC（驱动+节点）、ZRAM 压缩、MGLRU，以及按三组展示的 16 项状态（含 WiFi/厂商模块说明）；IP 转发既有性能页独立开关，也与容器 NAT 按 owner 共享；模块开关状态在性能页对应项下，Wi-Fi 等厂商模块不归本模块管理。它把内核功能分为“已内建 / 可切换 / 系统自动 / 未编入”几类，并写明需要哪些软件。
+WebUI 显示真实 `/proc/version`、`/proc/sys/kernel/osrelease`，以及按三组展示的 16 项状态（含 Wi-Fi 厂商模块说明）。网络页提供 BBR/CAKE、低延迟/优先应用、弱网、容器 NAT、IP 转发、端口转发与网络诊断；性能页提供 NTSYNC/DAMON；内核能力页提供 binfmt_misc、功能指南与配置；监控页提供控制台、内核计数、进程证据与归因。它把内核功能分为“已内建 / 可切换 / 系统自动 / 未编入”几类，并写明需要哪些软件。
 
-可切换项只有两个：
-
-- **BBR + FQ**：开启写 `net.ipv4.tcp_congestion_control=bbr`、`net.core.default_qdisc=fq`；关闭恢复 `cubic` 和 `pfifo_fast`。立即生效，但不保证已有连接立刻换算法，也不是游戏加速开关。
-- **NTSYNC 节点（实验性）**：从 `/proc/misc` 读取 ntsync 主次设备号，创建 `/dev/ntsync` 并设置 `0666`。默认关闭；只创建节点，不能卸载内核驱动，应用是否可访问仍受 SELinux 和 ueventd 限制。
+当前开关（均在对应页面，带回读与恢复）：BBR 拥塞控制、CAKE 默认队列、低延迟优先/优先应用、弱网优化、容器 NAT、IP 转发、端口转发、NTSYNC、DAMON 回收/排序、binfmt_misc。IP 转发由独立开关、容器 NAT、端口转发按 owner 共享，关闭只释放自己的 owner；接管前为 1 时保持原值。详见模块 README 的开关表。
 
 FinaSU/SUSFS、NTFS3、SquashFS、USER_NS、Netfilter、HMBIRD、KVM、binfmt_misc、USB gadget 等是内核编译或系统层能力，模块内只读展示，不提供假开关。SUSFS 的具体开关继续在 FinaSU 管理器里管理，避免两套配置冲突。
 
@@ -32,7 +29,7 @@ FinaSU/SUSFS、NTFS3、SquashFS、USER_NS、Netfilter、HMBIRD、KVM、binfmt_mi
 
 工作流在 `mode=build` 时增加独立 `module` job。它不参与内核编译，但会：
 
-1. 运行 `python3 -B module/validate.py`：检查 `module.prop`、9 个固定文件、Shell 语法、WebUI 本地资源和 `ksu.exec` 接口、固定动作关键字；有 Node 时执行 `node --check`。
+1. 运行 `python3 -B module/validate.py`：检查 `module.prop`、22 个固定文件、Shell 语法、WebUI 本地资源和 `ksu.exec` 接口、固定动作关键字；有 Node 时执行 `node --check`。
 2. 运行 `python3 -B module/build.py --out "$RUNNER_TEMP/module"`：生成确定性 ZIP，保留脚本执行位，并回读验证。
 3. 执行 `sha256sum -c module.sha256`。
 4. 上传 `ace6-kernel-center-module-<attempt>` 产物，包含 `Ace6-Kernel-Center-vX.Y.Z.zip` 和 `module.sha256`，保留 7 天。

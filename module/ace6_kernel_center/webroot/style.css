@@ -554,3 +554,7 @@ pre{max-width:100%;overflow-x:auto}
 #applyFwd,#clearFwd,#applyBinfmt,#removeBinfmt,#saveNetprioApps{border:0;border-radius:12px;padding:10px 16px;font:600 13px/1 var(--sans);background:var(--green);color:#fff;min-height:40px;margin:10px 8px 0 0;cursor:pointer;max-width:100%}
 #clearFwd,#removeBinfmt{background:var(--surface-2);color:var(--text);border:1px solid var(--line)}
 #applyFwd:active,#clearFwd:active,#applyBinfmt:active,#removeBinfmt:active,#saveNetprioApps:active{opacity:.78}
+
+.toggle-row.sub-row{padding-left:14px;border-left:2px solid var(--accent-soft);margin-left:2px}
+.control-recover{min-height:32px;padding:6px 10px}
+#bridgeReport,#useReport,#attributionReport{max-height:48vh;overflow:auto}

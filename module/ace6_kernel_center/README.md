@@ -1,4 +1,4 @@
-> v2.6.12：页面按功能重新归位——网络页含 BBR/CAKE、低延迟/优先应用/弱网、容器 NAT、IP 转发、端口转发、veth 网桥、网络诊断；性能页保留 NTSYNC、DAMON；内核能力页新增 binfmt_misc；监控页保留控制台/进程/归因；全部功能保留未删。
+> v2.6.13：按功能归位收口——网络页含 BBR/CAKE、低延迟/优先应用/弱网、容器 NAT/IP转发、端口转发、网络诊断；性能页 NTSYNC/DAMON；内核能力页 binfmt_misc+指南+配置+接入；监控页控制台/内核计数/进程/归因（`bridgePanel` 是内核计数，不是 veth 网桥；veth 只有 `scripts/veth-bridge.sh`）。去掉端口转发/binfmt 重复“恢复此项”；修正总览过期页面指引；后端 owner/回滚/clear/uninstall 稳健性修复；补文档与校验（版本↔versionCode、唯一ID、标签平衡）。
 > v2.6.11：网络功能归位——低延迟优先/优先应用/容器 NAT/IP 转发/弱网优化移到「网络」页「网络开关」；性能页保留 BBR+CAKE/NTSYNC/DAMON；操作提示改为全页面可见；网络页“应用/清除/注册/移除/保存”按钮统一 COUI 样式；端口转发 `nft_forward` 也加入 `nft_forward` IP 转发 owner，清除时释放，与 IP 转发开关/容器 NAT 共享。
 > v2.6.10：整体 UI 自适应——流式页面/卡片/标题/状态网格间距与字号（`clamp`）、状态网格自动列数、选择框/输入框可伸缩、按钮/终端/预格式化文本不横向溢出、窄屏 320–380 卡片与标签收紧、`viewport-fit=cover`；宽屏仍居中。
 > v2.6.9：修正可切换选项的开关布局——标题/状态/恢复按钮与开关在卡片顶部同一行，说明/详情/选择框占满整行，不再把开关垂直居中挤在长段落旁边；开关尺寸调为 46×28、滑块 22，轨道/滑块更标准。
@@ -43,7 +43,7 @@
 v1.3.1 打开页面时仅读一次基础状态。展开运行证据、内核计数、内核能力时分别读取一次；折叠重开会刷新。首次 config 查询也可加载能力，后续搜索使用页面缓存。只有 watch 主动开启后才定时采样，切后台即停，不自动恢复。之前明确开启的开机设置不受影响。可搜索所有返回的配置项，包括未启用项和参数。缺项、权限不足或数据不完整不推断为关闭。运行证据仅代表接口可见，不保证应用获授权。
 
 - **真实内核身份**：读 `/proc/sys/kernel/osrelease` 和 `/proc/version`，不是可能被 SUSFS 伪装的 `uname`。
-- **当前状态（总览，全部 16 项，分三组）**：网络与队列（当前 CC/队列、CAKE、低延迟、弱网、容器 NAT）、内核与内存（NTSYNC 驱动/节点、ZRAM、MGLRU、DAMON 回收/排序）、系统与验证（Wi-Fi 驱动、Droidspaces、IP 转发、BBR 回读验证）。模块开关状态（DAMON/CAKE/低延迟/弱网/容器 NAT/NTSYNC）显示在性能页对应开关下；Wi-Fi 是系统自带的厂商模块（vendor_dlkm），只读展示；IP 转发没有独立开关，只随容器 NAT 按 owner 共享，当前值可能来自系统/其它应用；低延迟、弱网、DAMON、CAKE、容器 NAT 的开关与恢复在「性能」页，BBR/CAKE 回读在详情。
+- **当前状态（总览，全部 16 项，分三组）**：网络与队列（当前 CC/队列、CAKE、低延迟、弱网、容器 NAT）、内核与内存（NTSYNC 驱动/节点、ZRAM、MGLRU、DAMON 回收/排序）、系统与验证（Wi-Fi 驱动、Droidspaces、IP 转发、BBR 回读验证）。网络开关（BBR/CAKE、低延迟/优先应用/弱网、容器 NAT、IP 转发）和端口转发在「网络」页；NTSYNC/DAMON 在「性能」页；binfmt 在「内核能力」页。Wi-Fi 是系统自带的厂商模块（vendor_dlkm），只读展示；IP 转发有独立开关，并与容器 NAT/端口转发按 owner 共享；低延迟、弱网、DAMON、CAKE、容器 NAT、IP 转发的开关与恢复在对应页面，BBR/CAKE 回读在详情。
 - **功能清单**：FinaSU、SUSFS、Droidspaces、NTSYNC、NTFS3、SquashFS、USER_NS、Netfilter、BBR/FQ、ZRAM/MGLRU、KVM、USB gadget 等，并写明用什么软件接入。
 - **功能模块说明**：v1.4.0 新增按功能分组的折叠说明，逐项写明用途、默认状态和限制。默认折叠，展开只显示本地说明，不读取内核、不触发健康接口核验，也不会启用任何功能。
 
@@ -81,16 +81,20 @@ v1.5.5：BBR+FQ 开关改为**跟随当前实际内核状态**（内核默认 `b
 
 ## 可以切换的选项
 
-以下四个是当前提供的运行时开关；其余功能是编译进内核的，模块只能显示，不能关闭。
+以下开关都按 owner/回读/失败回滚管理，设置写入 `/data/adb/ace6_kernel_center.conf`，由 `service.sh` 开机恢复；WebUI 只执行固定动作。完整说明见页面内每项下方：
 
-| 选项 | 开启 | 关闭 | 说明 |
-|---|---|---|---|
-| BBR + FQ（V3/V1 互斥） | 写所选 `bbr3` 或 `bbr`，再写 `net.core.default_qdisc=fq` | 恢复 `cubic` 和 `pfifo_fast` | 默认 **BBRv3**；可选 BBRv1；同一时间只启用一个；立即生效；已建立的连接不保证马上换算法。不是游戏加速开关。 |
-| NTSYNC 设备节点 | 从 `/proc/misc` 读 `ntsync` 的主次设备号，创建 `/dev/ntsync` 并设 `0666` | 删除本模块创建的节点 | 默认关闭；只创建节点，不能卸载内核驱动。SELinux/ueventd 仍可能阻止应用访问。 |
-| DAMON 主动回收 | 写 `/sys/module/damon_reclaim/parameters/enabled=Y` | 写 `N`，停止主动回收 | 默认关闭；需该参数存在且可写。按压力水位和 CPU 预算工作，开启后保存开机设置。 |
-| DAMON 冷热排序 | 写 `/sys/module/damon_lru_sort/parameters/enabled=Y` | 写 `N`，停止排序 | 默认关闭；与现有 MGLRU 分开对照，不改变 Scene 调度或 ZRAM。 |
-
-设置保存在 `/data/adb/ace6_kernel_center.conf`，由 `service.sh` 开机恢复。WebUI 只执行固定动作，不接收任意命令输入。
+| 选项 | 在哪一页 | 作用 / 注意 |
+|---|---|---|
+| BBR 拥塞控制 | 网络 | 只切 `bbr3`/`bbr`；CAKE 关闭时同时写 `fq`；关闭按接管前 CC/队列恢复，不写死 cubic/pfifo_fast。 |
+| CAKE 默认队列 | 网络 | 把 `default_qdisc` 设为 `cake`；可与 BBR 叠加；关闭按 BBR 依赖/接管前队列恢复；无记录不猜。 |
+| 低延迟优先 / 优先应用 | 网络 | nft DSCP 标记（DNS/游戏/语音 UDP），可只给指定 UID 标 EF；实验性，不替代 CAKE/BBR。 |
+| 弱网优化 | 网络 | 批量写 TCP 恢复参数（MTU 探测/重传/PLB 等）；逐参数回读，失败整理回滚，不改善信号。 |
+| 容器 NAT（nft） | 网络 | 给 `br-ace6` 做 MASQUERADE/FORWARD，获取 `nft_nat` IP 转发 owner；只动自有 `ace6_nat` 表。 |
+| IP 转发 | 网络 | 独立开关，与容器 NAT/端口转发按 owner 共享；关闭只释放本模块 owner，接管前为 1 时保持 1。 |
+| 端口转发（DNAT） | 网络 | 外部端口 → 内网 IPv4:端口；获取 `nft_forward` IP 转发 owner；清除删表并释放 owner；`恢复此项` 已去掉，用“清除”。 |
+| NTSYNC 设备节点 | 性能 | 给 Wine/Proton 等使用；只建 `/dev/ntsync`（0666），不加载驱动；默认关闭。 |
+| DAMON 主动回收 / 冷热排序 | 性能 | 写对应 sysfs 参数；默认关闭；只在内核编入且可写时开放。 |
+| binfmt_misc（QEMU/Box64） | 内核能力 | 注册 x86_64 ELF 解释器；错误路径会阻止 x86_64 程序运行，用“移除”或重启恢复；不涉及网络。 |
 
 ## 为什么有些功能不能关
 
@@ -145,11 +149,11 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 - 大量构建、ABI/布局检查、回归和打包交给 GitHub Actions，本地结果不替代仓库门禁。
 
 
-## 发布方式（2026-12-30 起）
+## 发布方式
 
-- Kernel Center 不再单独发布 ZIP；随内核 AK3 一起打包，刷内核时自动安装到 `/data/adb/modules_update`（开机状态）或 `/data/adb/modules`（恢复环境），重启后由 FinaSU/KernelSU 加载。
-- 独立发布工作流已移除；历史 Release 保留作回退记录。
-
+- 内核与模块仍可在 `ace6-<version>` 预发布同页获取、分开安装；Kernel Center 也单独发布 `kernel-center-v2.6.x-test` 预发布（ZIP、source ZIP、SHA256SUMS、RELEASE-NOTES）。
+- 安装顺序：刷内核 AK3 → 重启 → FinaSU 管理器 → 模块安装 Kernel Center ZIP（ChargeKit 同页/独立发）→ 重启。
+- 本版 Kernel Center 独立预发布为 `kernel-center-v2.6.13-test`；`module.sha256` 对模块 ZIP，`SHA256SUMS` 同时含模块与 source ZIP。历史 Release 保留作回退记录。
 
 ## 开关与功能说明（v2.2.0）
 
