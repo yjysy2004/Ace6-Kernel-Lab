@@ -292,7 +292,7 @@ grep -q '^nft_nat$' "$ACE6_IPFWD_OWNERS" && ok || bad "reapply NAT failure lost 
 run nft_nat off >/dev/null
 # forward clear without nft must fail, not pretend cleared
 run nft_forward set tcp 2222 192.168.66.2 22 >/dev/null
-export ACE6_NFT="$T/no-such-nft"; out=$(run nft_forward clear); unset ACE6_NFT
+export ACE6_NFT="$T/no-such-nft"; out=$(run nft_forward clear); export ACE6_NFT="$T/bin/nft"
 echo "$out" | grep -q 'FWD_FAILED' && ok || bad "clear without nft reported success: $out"
 grep -q '^nft_forward$' "$ACE6_IPFWD_OWNERS" && ok || bad "clear without nft released owner"
 [ -f "$T/tables/inet.ace6_fwd" ] && ok || bad "clear without nft removed table"
@@ -304,6 +304,37 @@ echo "$out" | grep -q 'FWD_FAILED' && ok || bad "fwd config write failure not re
 [ ! -f "$T/tables/inet.ace6_fwd" ] && ok || bad "fwd config write failure created table"
 ! grep -q '^nft_forward$' "$ACE6_IPFWD_OWNERS" 2>/dev/null && ok || bad "fwd config write failure left owner"
 assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 0 "fwd config write failure restored ip_forward"
+
+# P2: config preserves other keys, DAMON switches, diagnose consistency, uninstall retry
+run restore-all >/dev/null 2>&1 || true
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_STATE.tx" "$ACE6_IPFWD_OWNERS" "$T/tables/inet.ace6_nat" "$T/tables/inet.ace6_fwd"
+printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"
+printf 'BBR_VERSION=bbr3\nBBR=off\nCAKE=on\n' > "$ACE6_CONF"
+run nft_forward set tcp 2222 192.168.66.2 22 >/dev/null
+assert_eq "$(sed -n 's/^BBR_VERSION=//p' "$ACE6_CONF")" bbr3 "fwd config write must preserve unrelated keys"
+run nft_forward clear >/dev/null
+mkdir -p "$T/sys/module/damon_reclaim/parameters" "$T/sys/module/damon_lru_sort/parameters"
+printf 'N\n' > "$T/sys/module/damon_reclaim/parameters/enabled"; printf 'N\n' > "$T/sys/module/damon_lru_sort/parameters/enabled"
+out=$(run damon_reclaim on); echo "$out" | grep -q 'DAMON_RECLAIM=on' && ok || bad "damon on: $out"; assert_eq "$(cat "$T/sys/module/damon_reclaim/parameters/enabled")" Y "damon file on"
+run damon_reclaim off >/dev/null; assert_eq "$(cat "$T/sys/module/damon_reclaim/parameters/enabled")" N "damon off"
+rm -f "$T/sys/module/damon_reclaim/parameters/enabled"; out=$(run damon_reclaim on); echo "$out" | grep -q 'DAMON_RECLAIM_UNAVAILABLE' && ok || bad "damon missing not reported"
+rm -f "$ACE6_CONF" "$ACE6_STATE" "$ACE6_IPFWD_OWNERS"
+printf 'FWD_ON=on\n' > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'FWD_STATE|abnormal' && ok || bad "diagnose missed FWD config/table mismatch"
+rm -f "$ACE6_CONF"; run nft_forward set tcp 2222 192.168.66.2 22 >/dev/null; printf 'FWD_ON=off\n' > "$ACE6_CONF"
+out=$(run diagnose); echo "$out" | grep -q 'FWD_STATE|warning' && ok || bad "diagnose missed table/config mismatch"
+run nft_forward clear >/dev/null 2>&1 || true
+printf '0\n' > "$T/proc/sys/net/ipv4/ip_forward"; printf 'nft_nat\n' > "$ACE6_IPFWD_OWNERS"
+out=$(run diagnose); echo "$out" | grep -q 'IP_FWD_OWNERS|abnormal' && ok || bad "diagnose missed owner/ip_forward mismatch"
+rm -f "$ACE6_IPFWD_OWNERS" "$ACE6_CONF"
+# uninstall: failure keeps config/state, success cleans (uses ACE6_DATA temp)
+printf 'FWD_ON=on\n' > "$ACE6_CONF"; printf 'table inet ace6_fwd\n' > "$T/tables/inet.ace6_fwd"
+export NFT_DELETE_FAIL=1
+if ACE6_DATA="$T/data" sh "$ROOT/ace6_kernel_center/uninstall.sh" >/dev/null 2>&1; then bad "uninstall failure returned success"; else ok; fi
+unset NFT_DELETE_FAIL
+[ -f "$ACE6_CONF" ] && ok || bad "uninstall failure removed conf"
+out=$(ACE6_DATA="$T/data" sh "$ROOT/ace6_kernel_center/uninstall.sh" 2>&1)
+[ ! -f "$ACE6_CONF" ] && [ ! -f "$ACE6_STATE" ] && [ ! -f "$ACE6_IPFWD_OWNERS" ] && ok || bad "uninstall success left state: $out"
 
 # P1 read-only templates (no rules applied)
 for t in flowtable synproxy bridge; do

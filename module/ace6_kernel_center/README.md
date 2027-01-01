@@ -1,3 +1,4 @@
+> v2.6.14：P2 收口——`set_conf_many` 多键原子写（端口转发 5 键一次替换、失败恢复旧值）；`diagnose` 增加 `NFT_NAT_STATE/FWD_STATE/IP_FWD_OWNERS` 一致性检查；`uninstall.sh` 支持 `ACE6_DATA` 测试并在 restore 失败时保留重试状态；DAMON 路径用 `$S` 便于测试；开关输入改可聚焦（键盘/读屏可达）；操作提示滚动时置顶；端口转发显示“配置未保存/规则缺失”状态；测试补 DAMON、诊断、卸载与配置保留（control 148 项）。
 > v2.6.13：按功能归位收口——网络页含 BBR/CAKE、低延迟/优先应用/弱网、容器 NAT/IP转发、端口转发、网络诊断；性能页 NTSYNC/DAMON；内核能力页 binfmt_misc+指南+配置+接入；监控页控制台/内核计数/进程/归因（`bridgePanel` 是内核计数，不是 veth 网桥；veth 只有 `scripts/veth-bridge.sh`）。去掉端口转发/binfmt 重复“恢复此项”；修正总览过期页面指引；后端 owner/回滚/clear/uninstall 稳健性修复；补文档与校验（版本↔versionCode、唯一ID、标签平衡）。
 > v2.6.11：网络功能归位——低延迟优先/优先应用/容器 NAT/IP 转发/弱网优化移到「网络」页「网络开关」；性能页保留 BBR+CAKE/NTSYNC/DAMON；操作提示改为全页面可见；网络页“应用/清除/注册/移除/保存”按钮统一 COUI 样式；端口转发 `nft_forward` 也加入 `nft_forward` IP 转发 owner，清除时释放，与 IP 转发开关/容器 NAT 共享。
 > v2.6.10：整体 UI 自适应——流式页面/卡片/标题/状态网格间距与字号（`clamp`）、状态网格自动列数、选择框/输入框可伸缩、按钮/终端/预格式化文本不横向溢出、窄屏 320–380 卡片与标签收紧、`viewport-fit=cover`；宽屏仍居中。
@@ -153,7 +154,7 @@ GitHub Actions 的 `build` 模式会额外运行 `module` job，产出 `Ace6-Ker
 
 - 内核与模块仍可在 `ace6-<version>` 预发布同页获取、分开安装；Kernel Center 也单独发布 `kernel-center-v2.6.x-test` 预发布（ZIP、source ZIP、SHA256SUMS、RELEASE-NOTES）。
 - 安装顺序：刷内核 AK3 → 重启 → FinaSU 管理器 → 模块安装 Kernel Center ZIP（ChargeKit 同页/独立发）→ 重启。
-- 本版 Kernel Center 独立预发布为 `kernel-center-v2.6.13-test`；`module.sha256` 对模块 ZIP，`SHA256SUMS` 同时含模块与 source ZIP。历史 Release 保留作回退记录。
+- 本版 Kernel Center 独立预发布为 `kernel-center-v2.6.14-test`；`module.sha256` 对模块 ZIP，`SHA256SUMS` 同时含模块与 source ZIP。历史 Release 保留作回退记录。
 
 ## 开关与功能说明（v2.2.0）
 

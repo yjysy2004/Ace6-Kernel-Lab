@@ -129,3 +129,14 @@
 - 交互/文案：去掉端口转发/binfmt 重复“恢复此项”（清除/移除均确认）；“应用”前确认覆盖单条规则；报错从 `STATUS=...` 压成 `MESSAGE=`/错误码；BBR 标题与说明改“BBR 拥塞控制”，明确 CAKE 管队列；IP 转发说明含容器 NAT/端口转发三 owner；NTSYNC/DAMON/binfmt/端口转发补适用场景/副作用/撤销；详情中文化（开关/回读/实际效果/接管前/当前）；总览修正页面指引；页面切换清空操作提示；监控提示/诊断标题/长 pre 滚动/恢复按钮热区/子项样式/如何接入补 Termux 前置。
 - 文档/校验：清理 README 过期段；`validate.py` 新增 version↔versionCode、HTML 唯一 ID、标签平衡；修复 index 多余 `</section>`；console/control/validate 全过（control 137 项）。
 - 版本 v2.6.13 / versionCode 26013。
+
+
+# v2.6.14（P2 收口：配置原子性/诊断/卸载/可达性）
+
+- 配置：新增 `set_conf_many`，端口转发 5 个配置键一次原子替换；失败恢复旧值；`_atomic_set` 保持单键原子；测试验证写 FWD 时保留 `BBR_VERSION` 等无关键。
+- 诊断：新增 `NFT_NAT_STATE`、`FWD_STATE`、`IP_FWD_OWNERS` 一致性检查（配置 on 但表缺=abnormal、表存在配置未存=warning、owner 与 ip_forward 不一致=abnormal/ warning）。
+- 卸载：`uninstall.sh` 尊重 `ACE6_DATA`（便于测试/自定义数据目录）；`restore-all` 失败时保留 conf/state/ipfwd/state.tx 并返回非 0；成功才清理（含 `.state.tx`）。
+- DAMON：参数路径改用 `$S/module/...`，可用 `ACE6_SYS` 做宿主模拟，设备行为不变。
+- UI/可达性：开关输入从 `display:none` 改为覆盖式透明可聚焦控件（键盘 focus 可见、读屏可达）；`actionMessage` 非空时滚动置顶；端口转发显示“配置未保存（重启丢失）/规则缺失（重启会尝试恢复）”；补前轮提到的提示/标题/确认与中文详情。
+- 模拟：DAMON on/off/missing、FWD/NAT 配置-表不一致、owner 不一致、uninstall 失败保留/成功清理、FWD 配置保留无关键；control 148 项、console、validate 全过。
+- 版本 v2.6.14 / versionCode 26014。

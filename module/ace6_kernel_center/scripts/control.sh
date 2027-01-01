@@ -32,6 +32,19 @@ _atomic_set() {
     return 0
 }
 set_conf() { _atomic_set "$CONF" "$1" "$2"; }
+set_conf_many() {
+    dir=${CONF%/*}; [ -d "$dir" ] || mkdir -p "$dir" 2>/dev/null || return 1
+    tmp=$CONF.tmp.$$
+    : 2>/dev/null > "$tmp" || return 1
+    if [ -f "$CONF" ]; then
+        keys=""; for pair in "$@"; do keys="$keys ${pair%%=*}"; done
+        awk -v keys="$keys" 'BEGIN{n=split(keys,a," "); for(i=1;i<=n;i++) k[a[i]]=1} {for(key in k) if(index($0, key"=")==1) next; print}' "$CONF" > "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    fi
+    for pair in "$@"; do printf '%s\n' "$pair" >> "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }; done
+    mv -f "$tmp" "$CONF" 2>/dev/null || { rm -f "$tmp"; return 1; }
+    chmod 0644 "$CONF" 2>/dev/null || true
+    return 0
+}
 state_set() { _atomic_set "$STATE" "$1" "$2"; }
 TX="$STATE.tx"
 tx_recover() {
@@ -117,11 +130,11 @@ feature_bool() {
 }
 
 damon_reclaim() {
-    feature_bool DAMON_RECLAIM /sys/module/damon_reclaim/parameters/enabled "$1"
+    feature_bool DAMON_RECLAIM "$S/module/damon_reclaim/parameters/enabled" "$1"
 }
 
 damon_lru_sort() {
-    feature_bool DAMON_LRU_SORT /sys/module/damon_lru_sort/parameters/enabled "$1"
+    feature_bool DAMON_LRU_SORT "$S/module/damon_lru_sort/parameters/enabled" "$1"
 }
 
 metrics() {
@@ -773,9 +786,9 @@ nft_forward() {
             } > "$rules" 2>/dev/null || { emit_result failed yes no no unknown STATE_WRITE_FAILED "规则临时文件失败"; echo 'FWD_TMP_FAILED'; exit 1; }
             had_owner=0; ipfwd_has_owner nft_forward && had_owner=1
             old_on=$(get_conf FWD_ON); old_proto=$(get_conf FWD_PROTO); old_port=$(get_conf FWD_PORT); old_ip=$(get_conf FWD_TO_IP); old_dport=$(get_conf FWD_TO_PORT)
-            restore_fwd_conf() { set_conf FWD_ON "${old_on:-off}" >/dev/null 2>&1 || true; [ -n "$old_proto" ] && set_conf FWD_PROTO "$old_proto" >/dev/null 2>&1 || true; [ -n "$old_port" ] && set_conf FWD_PORT "$old_port" >/dev/null 2>&1 || true; [ -n "$old_ip" ] && set_conf FWD_TO_IP "$old_ip" >/dev/null 2>&1 || true; [ -n "$old_dport" ] && set_conf FWD_TO_PORT "$old_dport" >/dev/null 2>&1 || true; }
+            restore_fwd_conf() { set_conf_many FWD_ON="${old_on:-off}" FWD_PROTO="${old_proto:-}" FWD_PORT="${old_port:-}" FWD_TO_IP="${old_ip:-}" FWD_TO_PORT="${old_dport:-}" >/dev/null 2>&1 || true; }
             if ! ipfwd_acquire nft_forward; then rm -f "$rules"; emit_result failed yes no no unknown IPFWD_FAILED "IP 转发开启/保存失败"; echo 'FWD_FAILED'; exit 1; fi
-            if ! { set_conf FWD_ON on && set_conf FWD_PROTO "$proto" && set_conf FWD_PORT "$port" && set_conf FWD_TO_IP "$ip" && set_conf FWD_TO_PORT "$dport"; }; then restore_fwd_conf; rm -f "$rules"; [ "$had_owner" = 1 ] || ipfwd_release nft_forward >/dev/null 2>&1 || true; emit_result failed yes yes no unknown CONFIG_WRITE_FAILED "配置写入失败，未改规则"; echo 'FWD_FAILED'; exit 1; fi
+            if ! set_conf_many FWD_ON=on FWD_PROTO="$proto" FWD_PORT="$port" FWD_TO_IP="$ip" FWD_TO_PORT="$dport"; then restore_fwd_conf; rm -f "$rules"; [ "$had_owner" = 1 ] || ipfwd_release nft_forward >/dev/null 2>&1 || true; emit_result failed yes yes no unknown CONFIG_WRITE_FAILED "配置写入失败，未改规则"; echo 'FWD_FAILED'; exit 1; fi
             if ! nft_replace_own inet ace6_fwd "$rules"; then restore_fwd_conf; rm -f "$rules"; [ "$had_owner" = 1 ] || ipfwd_release nft_forward >/dev/null 2>&1 || true; emit_result failed yes no no unknown NFT_APPLY_FAILED "端口转发应用失败，旧规则已保留/回滚"; echo 'FWD_FAILED'; exit 1; fi
             rm -f "$rules" 2>/dev/null || true
             echo 'FWD=set'; emit_result success yes yes yes unknown none "已原子替换 ace6_fwd 并加入 IP 转发 owner；不触碰其他表"
@@ -1145,6 +1158,32 @@ diagnose() {
     nat=$(nft_nat_now); printf 'NFT_NAT|%s|%s|on/off/missing|nft table|检查 nft/规则\n' "$([ "$nat" = missing ] && echo unsupported || echo normal)" "$nat"
     printf 'IP_FORWARD|normal|%s|0/1|%s|由 NAT/独立 IP_FWD 开关按 owner 开启时保存/恢复\n' "$(ipfwd_now)" "$P/sys/net/ipv4/ip_forward"
     if [ "$(get_conf IP_FWD)" = on ] && [ "$(ipfwd_now)" != 1 ]; then printf 'IP_FWD|abnormal|%s|期望 1|config+sysfs|重新开启 IP 转发开关\n' "$(ipfwd_now)"; elif [ "$(get_conf IP_FWD)" = on ]; then printf 'IP_FWD|normal|%s|on/回读匹配|config+sysfs|无\n' "$(ipfwd_now)"; else printf 'IP_FWD|normal|%s|off/未设置|config+sysfs|无\n' "$(get_conf IP_FWD)"; fi
+    # NAT/FWD config-vs-table consistency and IP_FORWARD owner consistency (read-only).
+    natnow=$(nft_nat_now); natset=$(get_conf NFT_NAT)
+    case "$natnow:$natset" in
+        on:on) printf 'NFT_NAT_STATE|normal|on|on|nft+config|无\n' ;;
+        off:off|off:'') printf 'NFT_NAT_STATE|normal|off|off/未设置|nft+config|无\n' ;;
+        on:off|on:'') printf 'NFT_NAT_STATE|warning|on|配置未保存|nft+config|重新开启 NAT 或清除\n' ;;
+        off:on) printf 'NFT_NAT_STATE|abnormal|off|期望 on|nft+config|重启会恢复；重新开启或检查 nft\n' ;;
+        missing:on) printf 'NFT_NAT_STATE|unsupported|missing|nft 不可用|nft+config|检查模块 nft 工具\n' ;;
+        missing:off|missing:'') printf 'NFT_NAT_STATE|normal|missing|off/未设置|nft+config|无\n' ;;
+        *) printf 'NFT_NAT_STATE|warning|%s|on/off|nft+config|检查配置\n' "$natnow" ;;
+    esac
+    fnow=$(nft_forward_now); fset=$(get_conf FWD_ON)
+    case "$fnow:$fset" in
+        on:on) printf 'FWD_STATE|normal|on|on|nft+config|无\n' ;;
+        off:off|off:'') printf 'FWD_STATE|normal|off|off/未设置|nft+config|无\n' ;;
+        on:off|on:'') printf 'FWD_STATE|warning|on|配置未保存|nft+config|重新应用端口转发或清除\n' ;;
+        off:on) printf 'FWD_STATE|abnormal|off|期望 on|nft+config|重启会恢复；重新应用或清除\n' ;;
+        missing:on) printf 'FWD_STATE|unsupported|missing|nft 不可用|nft+config|检查模块 nft 工具\n' ;;
+        missing:off|missing:'') printf 'FWD_STATE|normal|missing|off/未设置|nft+config|无\n' ;;
+        *) printf 'FWD_STATE|warning|%s|on/off|nft+config|检查配置\n' "$fnow" ;;
+    esac
+    owners=$(tr '\n' ',' < "$IPFWD_OWNERS" 2>/dev/null | sed 's/,$//')
+    if [ -n "$owners" ] && [ "$(ipfwd_now)" != 1 ]; then printf 'IP_FWD_OWNERS|abnormal|%s|1/owner 存在但未开启|owner+sysfs|重新应用 owner 或恢复\n' "$owners"
+    elif [ -n "$owners" ]; then printf 'IP_FWD_OWNERS|normal|%s|owner 存在且 ip_forward=1|owner+sysfs|无\n' "$owners"
+    elif [ "$(ipfwd_now)" = 1 ] && [ "$(state_get ORIG_IP_FORWARD)" = 0 ]; then printf 'IP_FWD_OWNERS|warning|%s|ip_forward=1 但无 owner|sysfs+state|可能被系统/其它应用开启；本模块不拥有\n' "$(ipfwd_now)"
+    else printf 'IP_FWD_OWNERS|normal|%s|无 owner|owner+sysfs|无\n' "${owners:-none}"; fi
     for pair in "NFT_FLOW_TABLE:NF_FLOW_TABLE" "NFT_FLOW_OFFLOAD:NFT_FLOW_OFFLOAD" "NFT_SYNPROXY:NFT_SYNPROXY" "NFT_BRIDGE:NF_TABLES_BRIDGE"; do
         label=${pair%%:*}; sym=${pair#*:}; val=$(cfg_symbol "$sym")
         case "$val" in
