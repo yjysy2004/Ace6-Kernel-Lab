@@ -23,9 +23,13 @@ on:
         required: true
         default: 'v1.1.6'
       publish:
-        description: 'create/update unified GitHub pre-release (tag ace6-<version>)'
+        description: 'create/update unified GitHub release (tag ace6-<version>)'
         type: boolean
         default: false
+      prerelease:
+        description: 'mark as pre-release (uncheck for formal release)'
+        type: boolean
+        default: true
 permissions:
   contents: write
   actions: read
@@ -149,6 +153,7 @@ jobs:
           R2_PROFILE: ${{ inputs.r2_profile }}
           UWU_RUN: ${{ inputs.uwu_run_id }}
           VER: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           KC_VERSION=$(sed -n 's/^version=//p' module/ace6_kernel_center/module.prop | head -1)
@@ -168,10 +173,17 @@ jobs:
           unzip -p "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-*.zip module.prop | grep -qx "version=$CK_VERSION"
           KC_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-Kernel-Center-*.zip)
           CK_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-*.zip)
+          if [ "$PRERELEASE" = "true" ]; then
+            REL_KIND="发布"
+            REL_INTRO="**测试包，刷前先备份 boot，刷后重启验收。** 本页同时放两种内核与配套模块，版本对应；内核 AK3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。"
+          else
+            REL_KIND="正式版"
+            REL_INTRO="**正式版发布，刷前先备份 boot，刷后重启验收；HMBIRD 等尚未真机验收项见下。** 本页同时放两种内核与配套模块，版本对应；内核 AK3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。"
+          fi
           {
-            echo "# Ace 6 · 内核发布 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 + Kernel Center / ChargeKit）"
+            echo "# Ace 6 · 内核${REL_KIND} ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 + Kernel Center / ChargeKit）"
             echo
-            echo "**测试包，刷前先备份 boot，刷后重启验收。** 本页同时放两种内核与配套模块，版本对应；内核 AK3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。"
+            echo "$REL_INTRO"
             echo
             echo "- Stock 6.6.118 内核（R2 ${R2_PROFILE}）：从构建 run #${R2_RUN} 打包（FinaSU ${FINASU_LINE}）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU ${FINASU_LINE}）；源码已切到含 HMBIRD 的 cb5ec4f，真 HMBIRD 调度类已编入（默认不接管），vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided，HMBIRD 真机未验收。"
@@ -203,20 +215,28 @@ jobs:
           name: ace6-release-${{ inputs.version }}
           path: ${{ runner.temp }}/rel/final/*
           retention-days: 30
-      - name: Publish unified pre-release
+      - name: Publish unified release
         if: ${{ inputs.publish }}
         env:
           GH_TOKEN: ${{ github.token }}
           VER: ${{ inputs.version }}
+          PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
           OUT="$RUNNER_TEMP/rel/final"
           cd "$OUT"
           TAG="ace6-${VER}"
+          if [ "$PRERELEASE" = "true" ]; then
+            PRE_ARGS=(--prerelease)
+            TITLE="Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 HMBIRD + Kernel Center / ChargeKit）"
+          else
+            PRE_ARGS=(--prerelease=false)
+            TITLE="Ace 6 · 内核正式版 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 HMBIRD + Kernel Center / ChargeKit）"
+          fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" *.zip SHA256SUMS RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease --title "Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 HMBIRD + Kernel Center / ChargeKit）" --notes-file RELEASE-NOTES.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" "${PRE_ARGS[@]}" --title "$TITLE" --notes-file RELEASE-NOTES.md
           else
-            gh release create "$TAG" *.zip SHA256SUMS RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY" --prerelease \
-              --title "Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 HMBIRD + Kernel Center / ChargeKit）" --notes-file RELEASE-NOTES.md
+            gh release create "$TAG" *.zip SHA256SUMS RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY" "${PRE_ARGS[@]}" \
+              --title "$TITLE" --notes-file RELEASE-NOTES.md
           fi
