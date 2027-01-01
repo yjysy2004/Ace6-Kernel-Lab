@@ -140,3 +140,14 @@
 - UI/可达性：开关输入从 `display:none` 改为覆盖式透明可聚焦控件（键盘 focus 可见、读屏可达）；`actionMessage` 非空时滚动置顶；端口转发显示“配置未保存（重启丢失）/规则缺失（重启会尝试恢复）”；补前轮提到的提示/标题/确认与中文详情。
 - 模拟：DAMON on/off/missing、FWD/NAT 配置-表不一致、owner 不一致、uninstall 失败保留/成功清理、FWD 配置保留无关键；control 148 项、console、validate 全过。
 - 版本 v2.6.14 / versionCode 26014。
+
+
+# v2.6.15（深层失败路径）
+
+- NAT 重放：保存旧 `NFT_NAT`，表应用失败时恢复旧值（不再把旧 on 改成 off）；测试覆盖。
+- `netprio`：先校验 nft，关闭时用 `nft_delete_own` 并检查删除/配置结果；开启时删除旧表失败/配置写入失败都返回失败；临时文件用 `$D` 而不是写死 `/data/adb`；`netprio_apps` 配置写入检查。
+- NTSYNC：`on` 配置失败回滚本轮创建的节点/MARK；`off` 不再吞配置失败。
+- binfmt：`binfmt_now` 只把 `enabled` 条目算注册；注册后检查 enabled；移除后复查并检查配置写入，不再吞错。
+- NAT/FWD 关闭顺序：先写配置 off，再删表/释放 owner；配置写失败不改表/owner；删表失败返回失败并提示“配置已 off，表仍在”，不再出现“假成功/重启复活”。
+- 测试：NAT 重放旧配置、netprio on/off、netprio 删除失败保留配置/表；control 157 项、console、validate 全过。
+- 版本 v2.6.15 / versionCode 26015。

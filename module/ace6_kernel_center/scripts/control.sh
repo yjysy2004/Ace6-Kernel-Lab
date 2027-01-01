@@ -566,18 +566,16 @@ netprio_uids() {
 
 netprio() {
     case "$1" in on|off) ;; *) echo 'INVALID_NETPRIO_VALUE'; exit 2 ;; esac
+    if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
+    [ -x "$NFT" ] || { echo 'NETPRIO_NFT_MISSING'; exit 1; }
     if [ "$1" = "off" ]; then
-        [ -x "$NFT" ] && "$NFT" delete table inet ace6_prio >/dev/null 2>&1 || true
-        set_conf NETPRIO off
-        echo 'NETPRIO=off'
+        nft_delete_own inet ace6_prio || { echo 'NETPRIO_DELETE_FAILED'; exit 1; }
+        set_conf NETPRIO off || { echo 'NETPRIO_FAILED'; exit 1; }
+        echo 'NETPRIO=off'; emit_result success yes no yes unknown none "已移除 ace6_prio 并关闭低延迟"
         return 0
     fi
-    if [ ! -x "$NFT" ]; then
-        chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true
-    fi
-    [ -x "$NFT" ] || { echo 'NETPRIO_NFT_MISSING'; exit 1; }
     uids=$(netprio_uids)
-    tmp=/data/adb/ace6_kernel_center.nft.tmp
+    tmp="$D/ace6_kernel_center.nft.tmp"
     {
         echo 'table inet ace6_prio {'
         echo '    chain output {'
@@ -595,18 +593,18 @@ netprio() {
         echo '    }'
         echo '}'
     } > "$tmp" 2>/dev/null || { echo 'NETPRIO_TMP_FAILED'; exit 1; }
-    "$NFT" list table inet ace6_prio >/dev/null 2>&1 && "$NFT" delete table inet ace6_prio >/dev/null 2>&1
+    if ! nft_delete_own inet ace6_prio; then rm -f "$tmp"; echo 'NETPRIO_DELETE_FAILED'; exit 1; fi
     "$NFT" -f "$tmp" >/dev/null 2>&1 || { rm -f "$tmp"; echo 'NETPRIO_FAILED'; exit 1; }
     rm -f "$tmp" 2>/dev/null || true
     "$NFT" list table inet ace6_prio >/dev/null 2>&1 || { echo 'NETPRIO_VERIFY_FAILED'; exit 1; }
-    set_conf NETPRIO on
-    echo 'NETPRIO=on'
+    set_conf NETPRIO on || { echo 'NETPRIO_FAILED'; exit 1; }
+    echo 'NETPRIO=on'; emit_result success yes yes yes unknown none "已应用 ace6_prio 并回读"
 }
 
 netprio_apps() {
     apps="$1"
     case "$apps" in *[!A-Za-z0-9._,]*) echo 'INVALID_NETPRIO_APPS'; exit 2 ;; esac
-    set_conf NETPRIO_APPS "$apps"
+    set_conf NETPRIO_APPS "$apps" || { echo 'NETPRIO_APPS_FAILED'; exit 1; }
     if [ "$(get_conf NETPRIO)" = "on" ]; then
         netprio on >/dev/null 2>&1 || { echo 'NETPRIO_APPS_REAPPLY_FAILED'; exit 1; }
     fi
@@ -714,9 +712,9 @@ nft_nat() {
     if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
     [ -x "$NFT" ] || { emit_result failed no no no unknown NFT_UNAVAILABLE "nft 工具不可用"; echo 'NFT_NAT_NFT_MISSING'; exit 1; }
     if [ "$1" = "off" ]; then
-        nft_delete_own inet ace6_nat || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_nat 失败"; echo 'NFT_NAT_DELETE_FAILED'; exit 1; }
-        ipfwd_release nft_nat || { emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'IPFWD_RESTORE_FAILED'; exit 1; }
         set_conf NFT_NAT off || { emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; echo 'NFT_NAT_FAILED'; exit 1; }
+        nft_delete_own inet ace6_nat || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_nat 失败（配置已 off，表仍在）"; echo 'NFT_NAT_DELETE_FAILED'; exit 1; }
+        ipfwd_release nft_nat || { emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'IPFWD_RESTORE_FAILED'; exit 1; }
         echo 'NFT_NAT=off'; emit_result success yes no yes unknown none "已删除本模块 ace6_nat 并释放 IP 转发依赖"
         return 0
     fi
@@ -735,13 +733,14 @@ nft_nat() {
         echo '}'
     } > "$rules" 2>/dev/null || { emit_result failed yes no no unknown STATE_WRITE_FAILED "规则临时文件失败"; echo 'NFT_NAT_TMP_FAILED'; exit 1; }
     had_owner=0; ipfwd_has_owner nft_nat && had_owner=1
+    old_nat=$(get_conf NFT_NAT)
     if ! ipfwd_acquire nft_nat; then rm -f "$rules"; emit_result failed yes no no unknown IPFWD_FAILED "IP 转发开启/保存失败"; echo 'NFT_NAT_IPFWD_FAILED'; exit 1; fi
     if ! set_conf NFT_NAT on; then
         rm -f "$rules"; [ "$had_owner" = 1 ] || ipfwd_release nft_nat >/dev/null 2>&1 || true
         emit_result failed yes yes no unknown CONFIG_WRITE_FAILED "配置写入失败，未改规则"; echo 'NFT_NAT_FAILED'; exit 1
     fi
     if ! nft_replace_own inet ace6_nat "$rules"; then
-        rm -f "$rules"; set_conf NFT_NAT off >/dev/null 2>&1 || true
+        rm -f "$rules"; set_conf NFT_NAT "${old_nat:-off}" >/dev/null 2>&1 || true
         [ "$had_owner" = 1 ] || ipfwd_release nft_nat >/dev/null 2>&1 || true
         emit_result failed yes no no unknown NFT_APPLY_FAILED "ace6_nat 应用失败，旧表已保留/回滚"; echo 'NFT_NAT_FAILED'; exit 1
     fi
@@ -759,9 +758,9 @@ nft_forward() {
         clear)
             if [ ! -x "$NFT" ]; then chmod 755 "$NFT" "$MODDIR/bin/nft.bin" "$MODDIR/lib/ld-musl-aarch64.so.1" 2>/dev/null || true; fi
             [ -x "$NFT" ] || { emit_result failed yes no no unknown NFT_UNAVAILABLE "nft 工具不可用，无法删除 ace6_fwd"; echo 'FWD_FAILED'; exit 1; }
-            nft_delete_own inet ace6_fwd || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_fwd 失败"; echo 'FWD_DELETE_FAILED'; exit 1; }
-            ipfwd_release nft_forward || { emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'FWD_FAILED'; exit 1; }
             set_conf FWD_ON off || { emit_result failed yes no no unknown CONFIG_WRITE_FAILED "配置写入失败"; echo 'FWD_FAILED'; exit 1; }
+            nft_delete_own inet ace6_fwd || { emit_result failed yes no no unknown NFT_DELETE_FAILED "删除 ace6_fwd 失败（配置已 off，表仍在）"; echo 'FWD_DELETE_FAILED'; exit 1; }
+            ipfwd_release nft_forward || { emit_result failed yes no no unknown IPFWD_RESTORE_FAILED "IP 转发恢复失败"; echo 'FWD_FAILED'; exit 1; }
             echo 'FWD=cleared'; emit_result success yes no yes unknown none "已删除本模块 ace6_fwd 并释放 IP 转发 owner，不触碰其他表"
             return 0
             ;;
@@ -802,8 +801,10 @@ binfmt_key() {
 binfmt_now() {
     [ -e /proc/sys/fs/binfmt_misc/register ] || { echo missing; return 0; }
     found=0
-    [ -e /proc/sys/fs/binfmt_misc/ace6-box64 ] && found=1
-    [ -e /proc/sys/fs/binfmt_misc/ace6-qemu-x86_64 ] && found=1
+    for n in ace6-box64 ace6-qemu-x86_64; do
+        [ -e "/proc/sys/fs/binfmt_misc/$n" ] || continue
+        grep -q '^enabled' "/proc/sys/fs/binfmt_misc/$n" 2>/dev/null && found=1
+    done
     [ "$found" = 1 ] && echo on || echo off
 }
 binfmt() {
@@ -822,16 +823,17 @@ binfmt() {
             printf '%s\n' '-1' > "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || true
         fi
         printf '%s\n' ":${name}:M:0:${magic}:${mask}:${path}:F" > /proc/sys/fs/binfmt_misc/register 2>/dev/null || { echo 'BINFMT_REGISTER_FAILED'; exit 1; }
-        [ -e "/proc/sys/fs/binfmt_misc/$name" ] || { echo 'BINFMT_VERIFY_FAILED'; exit 1; }
+        grep -q '^enabled' "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || { echo 'BINFMT_VERIFY_FAILED'; exit 1; }
         set_conf "$key" "$path" || { emit_result failed yes no no unknown BINFMT_FAILED "配置写入失败"; echo 'BINFMT_FAILED'; exit 1; }
         echo "BINFMT=$kind"; emit_result success yes yes yes unknown none "binfmt 注册并回读"
         return 0
     fi
     if [ "$op" = "remove" ]; then
         if [ -e "/proc/sys/fs/binfmt_misc/$name" ]; then
-            printf '%s\n' '-1' > "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || true
+            printf '%s\n' '-1' > "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null || { echo 'BINFMT_REMOVE_FAILED'; exit 1; }
+            grep -q '^enabled' "/proc/sys/fs/binfmt_misc/$name" 2>/dev/null && { echo 'BINFMT_REMOVE_FAILED'; exit 1; }
         fi
-        set_conf "$key" "" || true
+        set_conf "$key" "" || { emit_result failed yes no no unknown BINFMT_FAILED "配置写入失败"; echo 'BINFMT_FAILED'; exit 1; }
         echo 'BINFMT=off'; emit_result success yes no yes unknown none "已移除本模块 binfmt 条目"
         return 0
     fi
@@ -918,12 +920,17 @@ ntsync() {
         on)
             minor=$(awk '$2 == "ntsync" {print $1; exit}' /proc/misc 2>/dev/null)
             [ -n "$minor" ] || { echo 'NTSYNC_DRIVER_MISSING'; exit 1; }
+            created=0
             if [ ! -c /dev/ntsync ]; then
                 mknod /dev/ntsync c 10 "$minor" || { echo 'NTSYNC_NODE_FAILED'; exit 1; }
-                : > "$MARK"
+                created=1
+                : > "$MARK" 2>/dev/null || { rm -f /dev/ntsync; echo 'NTSYNC_NODE_FAILED'; exit 1; }
             fi
             chmod 0666 /dev/ntsync 2>/dev/null || true
-            if ! set_conf NTSYNC on; then emit_result failed yes no no unknown NTSYNC_FAILED "配置写入失败"; echo 'NTSYNC_FAILED'; exit 1; fi
+            if ! set_conf NTSYNC on; then
+                if [ "$created" = 1 ]; then rm -f /dev/ntsync "$MARK" 2>/dev/null || true; fi
+                emit_result failed yes no no unknown NTSYNC_FAILED "配置写入失败"; echo 'NTSYNC_FAILED'; exit 1
+            fi
             echo 'NTSYNC=on'; emit_result success yes yes yes unknown none "NTsync 节点创建/权限已回读"
             ;;
         off)
@@ -931,7 +938,7 @@ ntsync() {
                 rm -f /dev/ntsync
             fi
             rm -f "$MARK"
-            set_conf NTSYNC off || true
+            if ! set_conf NTSYNC off; then emit_result failed yes no no unknown NTSYNC_FAILED "配置写入失败"; echo 'NTSYNC_FAILED'; exit 1; fi
             echo 'NTSYNC=off'; emit_result success yes no yes unknown none "仅移除本模块创建/标记的节点"
             ;;
         *) echo 'INVALID_NTSYNC_VALUE'; exit 2 ;;

@@ -323,7 +323,7 @@
       <h2>怎么接入</h2>
       <ul class="notes">
         <li>FinaSU 管理器负责 Root、模块、SUSFS、内置 FolkZygisk 和 Sui；不要重复加载外置 kernelsu/nomount。</li>
-        <li>模块与内核同一个 Release 页面发布、版本互相对应；请成对更新，不要混用旧版本。</li>
+        <li>内核与模块可同页发布（ace6-&lt;version&gt;），Kernel Center 也可单独用预发布（kernel-center-v2.6.x-test）；请按版本对应，不要混用旧版本。</li>
         <li>刷内核只安装 Ace6 AnyKernel3 包；Kernel Center 与 ChargeKit 是同页分开发布的模块 ZIP，刷完内核重启后在 FinaSU 管理器 → 模块里分别安装。内核包不内嵌模块，避免 FinaSU 的 AnyKernel3 校验把包判成模块 ZIP。</li>
         <li>NTFS3、SquashFS、Netfilter 规则、容器等需要 Root shell 或对应软件；内核支持不会自动出现按钮。binfmt_misc 需要先在 Termux 等环境装好 qemu-x86_64 / box64 可执行文件，再在内核能力页注册路径。</li>
         <li>FinaSU/SUSFS、NTFS3、SquashFS、USER_NS、HMBIRD、KVM 等编译期能力不能由模块关闭。</li>
