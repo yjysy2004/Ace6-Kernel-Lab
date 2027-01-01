@@ -84,6 +84,38 @@
       <h2>网络开关</h2>
       <div class="toggle-row">
         <div class="toggle-head">
+          <div class="toggle-title"><strong>BBR + FQ</strong> <span class="control-progress" id="bbrProgress" role="status"></span><button class="link-button control-recover" id="bbrRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="BBR 和 FQ 开关">
+          <input id="bbrToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+        </div>
+        <div class="toggle-copy">
+          <p>开启后按所选版本写 bbr3 或 bbr；CAKE 关闭时同时写 fq，关闭 BBR 按保存的原始 CC/qdisc 恢复（不写死 cubic/pfifo_fast）。CAKE 开启时默认队列由 CAKE 接管，切换 BBR 不会覆盖 cake。</p>
+          <p class="hint" id="bbrDetail">状态读取中…</p>
+          <label class="select-row" for="bbrVersion">BBR 版本
+            <select id="bbrVersion" aria-label="BBR 版本">
+              <option value="bbr3" selected>BBRv3（默认）</option>
+              <option value="bbr">BBRv1</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>CAKE 默认队列</strong> <span class="control-progress" id="cakeProgress" role="status"></span><button class="link-button control-recover" id="cakeRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="CAKE 默认队列开关">
+          <input id="cakeToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+        </div>
+        <div class="toggle-copy">
+          <p>开启后把默认队列设为 cake：可单独开启或与 BBR 叠加；关闭按 BBR 依赖恢复 fq，否则恢复记录的原队列；无原始记录时不猜测 fq/pfifo_fast。</p>
+          <p class="hint" id="cakeDetail">状态读取中…</p>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-head">
           <div class="toggle-title"><strong>低延迟优先 <em>实验性</em></strong> <span class="control-progress" id="netprioProgress" role="status"></span><button class="link-button control-recover" id="netprioRecover" type="button">恢复此项</button></div>
           <label class="switch" aria-label="低延迟优先开关">
           <input id="netprioToggle" type="checkbox">
@@ -102,6 +134,19 @@
             <input id="netprioApps" type="text" autocomplete="off" spellcheck="false" placeholder="com.tencent.tmgp.sgame,com.tencent.mm">
           </label>
           <button id="saveNetprioApps" type="button">保存并应用</button>
+        </div>
+      </div>
+      <div class="toggle-row">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>弱网优化 <em>实验性</em></strong> <span class="control-progress" id="weaknetProgress" role="status"></span><button class="link-button control-recover" id="weaknetRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="弱网优化开关">
+          <input id="weaknetToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+        </div>
+        <div class="toggle-copy">
+          <p>逐参数写入/回读；部分内核缺失参数会标 partial，写入失败整批回滚；关闭按快照恢复。不改善射频信号。</p>
+          <p class="hint" id="weaknetDetail">状态读取中…</p>
         </div>
       </div>
       <div class="toggle-row">
@@ -130,27 +175,14 @@
           <p class="hint" id="ipfwdDetail">状态读取中…</p>
         </div>
       </div>
-      <div class="toggle-row">
-        <div class="toggle-head">
-          <div class="toggle-title"><strong>弱网优化 <em>实验性</em></strong> <span class="control-progress" id="weaknetProgress" role="status"></span><button class="link-button control-recover" id="weaknetRecover" type="button">恢复此项</button></div>
-          <label class="switch" aria-label="弱网优化开关">
-          <input id="weaknetToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
-        </div>
-        <div class="toggle-copy">
-          <p>逐参数写入/回读；部分内核缺失参数会标 partial，写入失败整批回滚；关闭按快照恢复。不改善射频信号。</p>
-          <p class="hint" id="weaknetDetail">状态读取中…</p>
-        </div>
-      </div>
     </section>
 
     <section class="card" id="netToolsCard">
-      <h2>nft 端口转发 / binfmt_misc</h2>
-      <p class="hint">只写本模块自有表（ace6_fwd）和 ace6-* binfmt 条目，不碰厂商/netd 表；改动可一键清除/移除。</p>
+      <h2>端口转发（DNAT，IPv4）</h2>
+      <p class="hint">只写本模块自有表（ace6_fwd），不碰厂商/netd 表；应用会重建 ace6_fwd 并加入 IP 转发 owner，清除会删表并释放 owner。</p>
       <div class="toggle-row">
         <div class="toggle-copy">
-          <strong>端口转发（DNAT，IPv4）</strong> <span class="control-progress" id="fwdProgress" role="status"></span><button class="link-button control-recover" id="fwdRecover" type="button">恢复此项</button>
+          <strong>转发规则</strong> <span class="control-progress" id="fwdProgress" role="status"></span><button class="link-button control-recover" id="fwdRecover" type="button">恢复此项</button>
           <p>把本机某端口的入站流量转发到内网 IPv4:端口（如 2222 → 192.168.66.2:22）；应用会重建 ace6_fwd 表，清除会删表。</p>
           <label class="select-row" for="fwdProto">协议
             <select id="fwdProto"><option value="tcp">TCP</option><option value="udp">UDP</option></select>
@@ -161,19 +193,6 @@
           <button id="applyFwd" type="button">应用</button>
           <button id="clearFwd" type="button">清除</button>
           <p class="hint" id="fwdNow"></p>
-        </div>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>binfmt_misc 注册（QEMU x86_64 / Box64）</strong> <span class="control-progress" id="binfmtProgress" role="status"></span><button class="link-button control-recover" id="binfmtRecover" type="button">恢复此项</button>
-          <p>按固定 x86_64 ELF 魔数把程序交给解释器；解释器路径需可执行（如 Termux 的 qemu-x86_64 / box64）。重启后由 service.sh 重新注册；错误路径会阻止 x86_64 ELF 运行，重启可清除。</p>
-          <label class="select-row" for="binfmtType">类型
-            <select id="binfmtType"><option value="qemu-x86_64">QEMU x86_64</option><option value="box64">Box64</option></select>
-          </label>
-          <label class="select-row" for="binfmtPath">解释器路径 <input id="binfmtPath" type="text" placeholder="/data/data/com.termux/files/usr/bin/qemu-x86_64"></label>
-          <button id="applyBinfmt" type="button">注册</button>
-          <button id="removeBinfmt" type="button">移除</button>
-          <p class="hint" id="binfmtNow"></p>
         </div>
       </div>
     </section>
@@ -222,38 +241,6 @@
       <h2>可切换选项</h2>
       <div class="toggle-row">
         <div class="toggle-head">
-          <div class="toggle-title"><strong>BBR + FQ</strong> <span class="control-progress" id="bbrProgress" role="status"></span><button class="link-button control-recover" id="bbrRecover" type="button">恢复此项</button></div>
-          <label class="switch" aria-label="BBR 和 FQ 开关">
-          <input id="bbrToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
-        </div>
-        <div class="toggle-copy">
-          <p>开启后按所选版本写 bbr3 或 bbr；CAKE 关闭时同时写 fq，关闭 BBR 按保存的原始 CC/qdisc 恢复（不写死 cubic/pfifo_fast）。CAKE 开启时默认队列由 CAKE 接管，切换 BBR 不会覆盖 cake。</p>
-          <p class="hint" id="bbrDetail">状态读取中…</p>
-          <label class="select-row" for="bbrVersion">BBR 版本
-            <select id="bbrVersion" aria-label="BBR 版本">
-              <option value="bbr3" selected>BBRv3（默认）</option>
-              <option value="bbr">BBRv1</option>
-            </select>
-          </label>
-        </div>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-head">
-          <div class="toggle-title"><strong>CAKE 默认队列</strong> <span class="control-progress" id="cakeProgress" role="status"></span><button class="link-button control-recover" id="cakeRecover" type="button">恢复此项</button></div>
-          <label class="switch" aria-label="CAKE 默认队列开关">
-          <input id="cakeToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
-        </div>
-        <div class="toggle-copy">
-          <p>开启后把默认队列设为 cake：可单独开启或与 BBR 叠加；关闭按 BBR 依赖恢复 fq，否则恢复记录的原队列；无原始记录时不猜测 fq/pfifo_fast。</p>
-          <p class="hint" id="cakeDetail">状态读取中…</p>
-        </div>
-      </div>
-      <div class="toggle-row">
-        <div class="toggle-head">
           <div class="toggle-title"><strong>NTSYNC 设备节点 <em>实验性</em></strong> <span class="control-progress" id="ntsyncProgress" role="status"></span><button class="link-button control-recover" id="ntsyncRecover" type="button">恢复此项</button></div>
           <label class="switch" aria-label="NTSYNC 设备节点开关">
           <input id="ntsyncToggle" type="checkbox">
@@ -289,6 +276,24 @@
         </div>
       </div>
     </section>    </section>
+
+    <section class="card" id="kernelToolsCard">
+      <h2>binfmt_misc 注册（QEMU x86_64 / Box64）</h2>
+      <p class="hint">按固定 x86_64 ELF 魔数把程序交给解释器；不涉及网络。重启后由 service.sh 重新注册；错误路径会阻止 x86_64 ELF 运行，重启可清除。</p>
+      <div class="toggle-row">
+        <div class="toggle-copy">
+          <strong>QEMU x86_64 / Box64</strong> <span class="control-progress" id="binfmtProgress" role="status"></span><button class="link-button control-recover" id="binfmtRecover" type="button">恢复此项</button>
+          <p>按固定 x86_64 ELF 魔数把程序交给解释器；解释器路径需可执行（如 Termux 的 qemu-x86_64 / box64）。重启后由 service.sh 重新注册；错误路径会阻止 x86_64 ELF 运行，重启可清除。</p>
+          <label class="select-row" for="binfmtType">类型
+            <select id="binfmtType"><option value="qemu-x86_64">QEMU x86_64</option><option value="box64">Box64</option></select>
+          </label>
+          <label class="select-row" for="binfmtPath">解释器路径 <input id="binfmtPath" type="text" placeholder="/data/data/com.termux/files/usr/bin/qemu-x86_64"></label>
+          <button id="applyBinfmt" type="button">注册</button>
+          <button id="removeBinfmt" type="button">移除</button>
+          <p class="hint" id="binfmtNow"></p>
+        </div>
+      </div>
+    </section>
 
     <details class="card" id="moduleGuide">
       <summary>功能模块 · 展开查看每项用途</summary>

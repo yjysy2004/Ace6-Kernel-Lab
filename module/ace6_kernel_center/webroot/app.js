@@ -795,9 +795,9 @@
   var PAGE_GROUPS = {
     overview: ['kernelCard', 'overviewCard', 'diagCard', 'statusCard'],
     performance: ['switchesCard'],
-    network: ['networkCard', 'netToolsCard', 'netPanel'],
-    monitor: ['terminalCard', 'bridgePanel', 'usagePanel', 'attributionPanel'],
-    kernel: ['moduleGuide', 'configPanel', 'howtoCard']
+    network: ['networkCard', 'netToolsCard', 'bridgePanel', 'netPanel'],
+    monitor: ['terminalCard', 'usagePanel', 'attributionPanel'],
+    kernel: ['kernelToolsCard', 'moduleGuide', 'configPanel', 'howtoCard']
   };
   var currentPage = 'overview';
   function showPage(name) {

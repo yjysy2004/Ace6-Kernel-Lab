@@ -62,8 +62,10 @@ require(base+'webroot/app.js');
 function send(x){dom.command.value=x; dom.consoleForm.submit({preventDefault(){}});}
 assert(dom.guideCount.textContent.includes('69 项'));
 assert(dom.networkCard && dom.pageNetwork && dom.pagePerformance);
-dom.pageNetwork.click(); assert.equal(dom.networkCard.hidden, false); assert.equal(dom.switchesCard.hidden, true); assert.equal(dom.netToolsCard.hidden, false);
-dom.pagePerformance.click(); assert.equal(dom.networkCard.hidden, true); assert.equal(dom.switchesCard.hidden, false);
+dom.pageNetwork.click(); assert.equal(dom.networkCard.hidden, false); assert.equal(dom.switchesCard.hidden, true); assert.equal(dom.netToolsCard.hidden, false); assert.equal(dom.bridgePanel.hidden, false); assert.equal(dom.pagePerformance.hidden, undefined);
+dom.pagePerformance.click(); assert.equal(dom.networkCard.hidden, true); assert.equal(dom.switchesCard.hidden, false); assert.equal(dom.netToolsCard.hidden, true); assert.equal(dom.bridgePanel.hidden, true);
+dom.pageKernel.click(); assert.equal(dom.kernelToolsCard.hidden, false); assert.equal(dom.switchesCard.hidden, true); assert.equal(dom.usagePanel.hidden, true);
+dom.pageMonitor.click(); assert.equal(dom.usagePanel.hidden, false); assert.equal(dom.attributionPanel.hidden, false); assert.equal(dom.bridgePanel.hidden, true); assert.equal(dom.networkCard.hidden, true);
 dom.pageOverview.click();
 assert(dom.ipfwdToggle && dom.applyFwd && dom.clearFwd && dom.applyBinfmt && dom.removeBinfmt && dom.saveNetprioApps);
 assert.equal(dom.bbrVersion.value,'bbr3');

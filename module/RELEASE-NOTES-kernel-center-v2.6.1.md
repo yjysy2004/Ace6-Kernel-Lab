@@ -109,3 +109,13 @@
 - 网络页按钮统一 COUI 样式：应用/清除/注册/移除/保存并应用（绿色主按钮/灰色次按钮，40px 高，圆角 12px）。
 - 端口转发 `nft_forward set/clear` 接入 IP 转发 owner：`set` 获取 `nft_forward` owner，失败/配置写入失败回滚释放；`clear` 释放；与独立 IP 转发开关、容器 NAT 共享；`service.sh` 恢复的端口转发同样获取 owner。
 - 版本 v2.6.11 / versionCode 26011；test-console / test-control / validate 通过。
+
+
+# v2.6.12（页面按功能归位）
+
+- 网络页：BBR+FQ、CAKE、低延迟优先、优先应用、弱网优化、容器 NAT、IP 转发、端口转发、veth 网桥、网络诊断（`networkCard` / `netToolsCard` / `bridgePanel` / `netPanel`）。
+- 性能页：NTSYNC 设备节点、DAMON 主动回收、DAMON 冷热排序（`switchesCard`）。
+- 内核能力页：新增 `kernelToolsCard`（binfmt_misc QEMU/Box64），后接功能指南、内核配置、接入说明。
+- 监控页：内核控制台、进程占用、归因（`terminalCard` / `usagePanel` / `attributionPanel`）。
+- 端口转发卡片改为“端口转发（DNAT，IPv4）”，与 binfmt 拆开；所有功能保留，只调整归属；测试覆盖页面切换可见性。
+- 版本 v2.6.12 / versionCode 26012；test-console / test-control 124 / validate 通过。
