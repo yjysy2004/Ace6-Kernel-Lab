@@ -155,8 +155,14 @@
     <section class="card" id="switchesCard">
       <h2>可切换选项</h2>
       <div class="toggle-row">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>BBR + FQ</strong> <span class="control-progress" id="bbrProgress" role="status"></span><button class="link-button control-recover" id="bbrRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="BBR 和 FQ 开关">
+          <input id="bbrToggle" type="checkbox">
+          <span class="slider"></span>
+        </label>
+        </div>
         <div class="toggle-copy">
-          <strong>BBR + FQ</strong> <span class="control-progress" id="bbrProgress" role="status"></span><button class="link-button control-recover" id="bbrRecover" type="button">恢复此项</button>
           <p>开启后按所选版本写 bbr3 或 bbr；CAKE 关闭时同时写 fq，关闭 BBR 按保存的原始 CC/qdisc 恢复（不写死 cubic/pfifo_fast）。CAKE 开启时默认队列由 CAKE 接管，切换 BBR 不会覆盖 cake。</p>
           <p class="hint" id="bbrDetail">状态读取中…</p>
           <label class="select-row" for="bbrVersion">BBR 版本
@@ -166,31 +172,31 @@
             </select>
           </label>
         </div>
-        <label class="switch" aria-label="BBR 和 FQ 开关">
-          <input id="bbrToggle" type="checkbox">
-          <span class="slider"></span>
-        </label>
       </div>
       <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>CAKE 默认队列</strong> <span class="control-progress" id="cakeProgress" role="status"></span><button class="link-button control-recover" id="cakeRecover" type="button">恢复此项</button>
-          <p>开启后把默认队列设为 cake：可单独开启或与 BBR 叠加；关闭按 BBR 依赖恢复 fq，否则恢复记录的原队列；无原始记录时不猜测 fq/pfifo_fast。</p>
-          <p class="hint" id="cakeDetail">状态读取中…</p>
-        </div>
-        <label class="switch" aria-label="CAKE 默认队列开关">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>CAKE 默认队列</strong> <span class="control-progress" id="cakeProgress" role="status"></span><button class="link-button control-recover" id="cakeRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="CAKE 默认队列开关">
           <input id="cakeToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+        </div>
+        <div class="toggle-copy">
+          <p>开启后把默认队列设为 cake：可单独开启或与 BBR 叠加；关闭按 BBR 依赖恢复 fq，否则恢复记录的原队列；无原始记录时不猜测 fq/pfifo_fast。</p>
+          <p class="hint" id="cakeDetail">状态读取中…</p>
+        </div>
       </div>
       <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>低延迟优先 <em>实验性</em></strong> <span class="control-progress" id="netprioProgress" role="status"></span><button class="link-button control-recover" id="netprioRecover" type="button">恢复此项</button>
-          <p>用 nft 给 DNS 与 UDP 游戏/语音标 DSCP（EF/AF41），排除 QUIC（UDP 443/80）；不替换 wlan0/rmnet 厂商队列。开启 CAKE 后本机队列可识别优先级；不能控制其他设备或运营商。</p>
-        </div>
-        <label class="switch" aria-label="低延迟优先开关">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>低延迟优先 <em>实验性</em></strong> <span class="control-progress" id="netprioProgress" role="status"></span><button class="link-button control-recover" id="netprioRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="低延迟优先开关">
           <input id="netprioToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+        </div>
+        <div class="toggle-copy">
+          <p>用 nft 给 DNS 与 UDP 游戏/语音标 DSCP（EF/AF41），排除 QUIC（UDP 443/80）；不替换 wlan0/rmnet 厂商队列。开启 CAKE 后本机队列可识别优先级；不能控制其他设备或运营商。</p>
+        </div>
       </div>
       <div class="toggle-row">
         <div class="toggle-copy">
@@ -203,67 +209,79 @@
         </div>
       </div>
       <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>容器 NAT（nft）<em>实验性</em></strong> <span class="control-progress" id="nftnatProgress" role="status"></span><button class="link-button control-recover" id="nftnatRecover" type="button">恢复此项</button>
-          <p>用 nft 为 br-ace6 网段做 MASQUERADE 与 FORWARD；IP 转发按 owner 共享并记录原始值；只替换/删除自有 ace6_nat 表，不触碰 netd 表。</p>
-          <p class="hint" id="nftnatDetail">状态读取中…</p>
-        </div>
-        <label class="switch" aria-label="容器 NAT 开关">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>容器 NAT（nft）<em>实验性</em></strong> <span class="control-progress" id="nftnatProgress" role="status"></span><button class="link-button control-recover" id="nftnatRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="容器 NAT 开关">
           <input id="nftNatToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+        </div>
+        <div class="toggle-copy">
+          <p>用 nft 为 br-ace6 网段做 MASQUERADE 与 FORWARD；IP 转发按 owner 共享并记录原始值；只替换/删除自有 ace6_nat 表，不触碰 netd 表。</p>
+          <p class="hint" id="nftnatDetail">状态读取中…</p>
+        </div>
       </div>
       <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>IP 转发</strong> <span class="control-progress" id="ipfwdProgress" role="status"></span><button class="link-button control-recover" id="ipfwdRecover" type="button">恢复此项</button>
-          <p>独立开启 /proc/sys/net/ipv4/ip_forward，按 owner 与容器 NAT 共享；本开关只加入/释放自己的 owner，不动 NAT 的占用；关闭时只在本模块和 NAT 都释放、且接管前为 0 时恢复 0。</p>
-          <p class="hint" id="ipfwdDetail">状态读取中…</p>
-        </div>
-        <label class="switch" aria-label="IP 转发开关">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>IP 转发</strong> <span class="control-progress" id="ipfwdProgress" role="status"></span><button class="link-button control-recover" id="ipfwdRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="IP 转发开关">
           <input id="ipfwdToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+        </div>
+        <div class="toggle-copy">
+          <p>独立开启 /proc/sys/net/ipv4/ip_forward，按 owner 与容器 NAT 共享；本开关只加入/释放自己的 owner，不动 NAT 的占用；关闭时只在本模块和 NAT 都释放、且接管前为 0 时恢复 0。</p>
+          <p class="hint" id="ipfwdDetail">状态读取中…</p>
+        </div>
       </div>
       <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>弱网优化 <em>实验性</em></strong> <span class="control-progress" id="weaknetProgress" role="status"></span><button class="link-button control-recover" id="weaknetRecover" type="button">恢复此项</button>
-          <p>逐参数写入/回读；部分内核缺失参数会标 partial，写入失败整批回滚；关闭按快照恢复。不改善射频信号。</p>
-          <p class="hint" id="weaknetDetail">状态读取中…</p>
-        </div>
-        <label class="switch" aria-label="弱网优化开关">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>弱网优化 <em>实验性</em></strong> <span class="control-progress" id="weaknetProgress" role="status"></span><button class="link-button control-recover" id="weaknetRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="弱网优化开关">
           <input id="weaknetToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+        </div>
+        <div class="toggle-copy">
+          <p>逐参数写入/回读；部分内核缺失参数会标 partial，写入失败整批回滚；关闭按快照恢复。不改善射频信号。</p>
+          <p class="hint" id="weaknetDetail">状态读取中…</p>
+        </div>
       </div>
       <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>NTSYNC 设备节点 <em>实验性</em></strong> <span class="control-progress" id="ntsyncProgress" role="status"></span><button class="link-button control-recover" id="ntsyncRecover" type="button">恢复此项</button>
-          <p>只在 /proc/misc 已注册 ntsync 时创建 /dev/ntsync 并设 0666；应用能否打开仍受 SELinux 控制。默认关闭。</p>
-        </div>
-        <label class="switch" aria-label="NTSYNC 设备节点开关">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>NTSYNC 设备节点 <em>实验性</em></strong> <span class="control-progress" id="ntsyncProgress" role="status"></span><button class="link-button control-recover" id="ntsyncRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="NTSYNC 设备节点开关">
           <input id="ntsyncToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+        </div>
+        <div class="toggle-copy">
+          <p>只在 /proc/misc 已注册 ntsync 时创建 /dev/ntsync 并设 0666；应用能否打开仍受 SELinux 控制。默认关闭。</p>
+        </div>
       </div>
       <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>DAMON 主动回收</strong> <span class="control-progress" id="reclaimProgress" role="status"></span><button class="link-button control-recover" id="reclaimRecover" type="button">恢复此项</button>
-          <p>按内存压力水位和 CPU 预算回收冷页。默认关闭；仅内核实际编入且参数可写时启用，成功后保存开机设置。</p>
-        </div>
-        <label class="switch" aria-label="DAMON 主动回收开关">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>DAMON 主动回收</strong> <span class="control-progress" id="reclaimProgress" role="status"></span><button class="link-button control-recover" id="reclaimRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="DAMON 主动回收开关">
           <input id="reclaimToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+        </div>
+        <div class="toggle-copy">
+          <p>按内存压力水位和 CPU 预算回收冷页。默认关闭；仅内核实际编入且参数可写时启用，成功后保存开机设置。</p>
+        </div>
       </div>
       <div class="toggle-row">
-        <div class="toggle-copy">
-          <strong>DAMON 冷热排序</strong> <span class="control-progress" id="lruSortProgress" role="status"></span><button class="link-button control-recover" id="lruSortRecover" type="button">恢复此项</button>
-          <p>按页面冷热访问给 LRU 排序。默认关闭；开启前建议与现有 MGLRU 做对照，成功后保存开机设置。</p>
-        </div>
-        <label class="switch" aria-label="DAMON 冷热排序开关">
+        <div class="toggle-head">
+          <div class="toggle-title"><strong>DAMON 冷热排序</strong> <span class="control-progress" id="lruSortProgress" role="status"></span><button class="link-button control-recover" id="lruSortRecover" type="button">恢复此项</button></div>
+          <label class="switch" aria-label="DAMON 冷热排序开关">
           <input id="lruSortToggle" type="checkbox">
           <span class="slider"></span>
         </label>
+        </div>
+        <div class="toggle-copy">
+          <p>按页面冷热访问给 LRU 排序。默认关闭；开启前建议与现有 MGLRU 做对照，成功后保存开机设置。</p>
+        </div>
       </div>
       <p id="actionMessage" class="hint" role="status"></p>
     </section>

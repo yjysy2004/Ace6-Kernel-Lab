@@ -84,3 +84,11 @@
 - 修复 `_atomic_set` 在配置只剩单个键时删除该键被 grep 返回 1 误判为写入失败的问题（否则关闭 IP_FWD 时配置写失败）。
 - 模拟：`test-control` 120 项（新增 owner 共享、原值 0/1、restore-all、非法参数）；`test-console` 验证开关/详情/恢复与 FinaSU 2.3.0 单行输出。
 - 版本 v2.6.8 / versionCode 26008。
+
+
+# v2.6.9（开关行 UI 修正）
+
+- 可切换选项：`.toggle-row` 由旧的 `flex + align-items:center` 改为顶部标题行（`toggle-head`：标题/进度/恢复按钮 + 开关）+ 全宽正文；长说明不再被右侧开关列挤窄，开关不再垂直居中漂到段落中间或 BBR 版本选择旁。
+- 开关样式：46×28 轨道、22px 白色滑块、18px 行程、轨道内描边；触摸点击无黑框规则保留。
+- 覆盖 9 个开关行（BBR/CAKE/低延迟/容器 NAT/IP 转发/弱网/NTSYNC/DAMON 回收/DAMON 排序）；端口转发、binfmt、优先应用等无开关行不受影响。
+- 版本 v2.6.9 / versionCode 26009；test-console / test-control 120 / validate 通过。
