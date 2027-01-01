@@ -1,6 +1,6 @@
 {
- "source": "uwu_ktm-signed-ota 991 .ko __ksymtab_*",
- "count": 5376,
+ "source": "uwuaosp-ktm-1798767580 991 .ko __ksymtab_* (gpl/strings filtered)",
+ "count": 5374,
  "symbols": [
   "CTP_SPI_READ",
   "CTP_SPI_WRITE",
@@ -1469,7 +1469,6 @@
   "gpi_dump_for_geni",
   "gpi_q2spi_terminate_all",
   "gpi_update_multi_desc_flag",
-  "gpl",
   "gpr_driver_unregister",
   "gpr_get_modem_state",
   "gpr_get_q6_state",
@@ -4286,7 +4285,6 @@
   "stream_agg_add_channel",
   "stream_agg_prepare_channel",
   "stream_agg_remove_channel",
-  "strings",
   "subsystem_sleep_debug_enable",
   "swr_bulk_write",
   "swr_connect_port",

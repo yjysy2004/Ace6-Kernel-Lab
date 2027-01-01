@@ -5,6 +5,8 @@
 R2 daily-root、内核源码和 Release 不因本文档改变。
 
 > **更新（2027-01-01）**：uwu 线已切换作者新提交 `cb5ec4f`（6.6.142 源码 + KTM 移植 HMBIRD，`CONFIG_HMBIRD_SCHED=y` + 内置 FinaSU v2.3.0 + 我们的 R2 功能补丁），构建 run `53091508759` 通过：P0 23/23、ABI 4871/0/707、System.map 158 个 HMBIRD 符号；旧占位兼容导出不再生成。HMBIRD 默认不接管，真机未验收。下文中的“未见 HMBIRD / ReSukiSU 快照 / FinaSU 2.2.3”等均保留为 2026-12-29 当时状态，不再代表当前构建。
+>
+> **2027-01-01 OTA 复核**：对 `uwuaosp-ktm-1798767580`（17.0.203）全量校验通过（Actions run `53123057516`）：45 分区、991 模块、5578 imports；ours vs OTA：4871 匹配 / 0 不匹配 / 707 vendor-provided / 0 未知缺失；官方 boot 与我们的导出 CRC 0 差异、HMBIRD 符号 98/98、DTBO 12/12 `HMBIRD_OGKI`、config 预期外差异 0。ABI 数据已更新到新 OTA（内容与旧 12-27 基线一致）。报告见 `uwu/OTA-VERIFY-20270101.md`。真机 HMBIRD 行为仍未验证；排查顺序与工具链（官方 Android clang 22.0.2 vs 我们的 Ubuntu 22.1.8）对照建议见 `uwu/ABI-REPORT.md` 末节。
 
 参考仓库：
 [s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu](https://github.com/s81830531-design/resukisu_gki_kernel_oneplus_ktm_uwu)
