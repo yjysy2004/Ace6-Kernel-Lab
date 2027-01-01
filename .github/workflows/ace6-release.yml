@@ -75,17 +75,22 @@ jobs:
           echo "$KC_VER" > "$RUNNER_TEMP/kc_version"
           echo "Kernel Center module verified: $KC_VER"
           ls -l "$RUNNER_TEMP/kc"
-      - name: Build ChargeKit module
+      - name: Build ChargeKit modules (full + Lite)
         run: |
           set -euo pipefail
           bash chargekit/build.sh
+          bash chargekit/build-lite.sh
           CK_VER=$(sed -n 's/^version=//p' chargekit/src/module/module.prop | head -1)
-          test -n "$CK_VER"
-          CK_ZIP=$(find chargekit/dist -name 'Ace6-ChargeKit-*.zip' ! -name '*-source.zip' -type f | head -1)
-          test -n "$CK_ZIP"
+          CK_LITE_VER=$(sed -n 's/^version=//p' chargekit/src/lite/module.prop | head -1)
+          test -n "$CK_VER"; test -n "$CK_LITE_VER"
+          CK_ZIP=$(find chargekit/dist -name 'Ace6-ChargeKit-v*.zip' ! -name '*-source.zip' -type f | head -1)
+          CK_LITE_ZIP=$(find chargekit/dist -name 'Ace6-ChargeKit-Lite-*.zip' ! -name '*-source.zip' -type f | head -1)
+          test -n "$CK_ZIP"; test -n "$CK_LITE_ZIP"
           unzip -p "$CK_ZIP" module.prop | grep -qx "version=$CK_VER"
+          unzip -p "$CK_LITE_ZIP" module.prop | grep -qx "version=$CK_LITE_VER"
           echo "$CK_VER" > "$RUNNER_TEMP/ck_version"
-          echo "ChargeKit module verified: $CK_VER"
+          echo "$CK_LITE_VER" > "$RUNNER_TEMP/ck_lite_version"
+          echo "ChargeKit modules verified: full=$CK_VER lite=$CK_LITE_VER"
           ls -l chargekit/dist
       - name: Download R2 + uwu kernel artifacts and AK3 template
         env:
@@ -159,7 +164,8 @@ jobs:
           KC_VERSION=$(sed -n 's/^version=//p' module/ace6_kernel_center/module.prop | head -1)
           test -n "$KC_VERSION"
           CK_VERSION=$(sed -n 's/^version=//p' chargekit/src/module/module.prop | head -1)
-          test -n "$CK_VERSION"
+          CK_LITE_VERSION=$(sed -n 's/^version=//p' chargekit/src/lite/module.prop | head -1)
+          test -n "$CK_VERSION"; test -n "$CK_LITE_VERSION"
           MODULE_COMMIT=$(git rev-parse --short HEAD)
           FINASU_LINE=$(python3 -c "import json; f=json.load(open('baseline/upstream.lock.json'))['finasu']; print(f['tag'], '/', f['version_code'], '/ UAPI', f['uapi'])")
           R2_COMMIT=$(sed -n 's/^Commit: //p' "$RUNNER_TEMP/rel/r2kernel/DO-NOT-FLASH.txt")
@@ -168,11 +174,15 @@ jobs:
           cp "$RUNNER_TEMP/rel/r2out/"Ace6-Stock-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/uwuout/"Ace6-uwuAOSP-*-AnyKernel3.zip "$RUNNER_TEMP/rel/final/"
           cp "$RUNNER_TEMP/rel/r2out/"Ace6-Kernel-Center-*.zip "$RUNNER_TEMP/rel/final/"
-          cp "$RUNNER_TEMP/rel/r2out/"Ace6-ChargeKit-*.zip "$RUNNER_TEMP/rel/final/"
+          cp "$RUNNER_TEMP/rel/r2out/"Ace6-ChargeKit-v*.zip "$RUNNER_TEMP/rel/final/"
+          cp "$RUNNER_TEMP/rel/r2out/"Ace6-ChargeKit-Lite-*.zip "$RUNNER_TEMP/rel/final/" 2>/dev/null || true
+          cp chargekit/dist/Ace6-ChargeKit-Lite-*.zip "$RUNNER_TEMP/rel/final/"
           unzip -p "$RUNNER_TEMP/rel/final/"Ace6-Kernel-Center-*.zip module.prop | grep -qx "version=$KC_VERSION"
-          unzip -p "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-*.zip module.prop | grep -qx "version=$CK_VERSION"
+          unzip -p "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-v*.zip module.prop | grep -qx "version=$CK_VERSION"
+          unzip -p "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-Lite-*.zip module.prop | grep -qx "version=$CK_LITE_VERSION"
           KC_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-Kernel-Center-*.zip)
-          CK_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-*.zip)
+          CK_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-v*.zip)
+          CK_LITE_NAME=$(basename "$RUNNER_TEMP/rel/final/"Ace6-ChargeKit-Lite-*.zip)
           if [ "$PRERELEASE" = "true" ]; then
             REL_KIND="发布"
             REL_INTRO="**测试包，刷前先备份 boot，刷后重启验收。** 本页同时放两种内核与配套模块，版本对应；内核 AK3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何含 module.prop 的 ZIP）。"
@@ -188,6 +198,7 @@ jobs:
             echo "- Stock 6.6.118 内核（R2 ${R2_PROFILE}）：从构建 run #${R2_RUN} 打包（FinaSU ${FINASU_LINE}）。"
             echo "- uwu 内核：从构建 run #${UWU_RUN} 打包（同 FinaSU ${FINASU_LINE}）；源码已切到含 HMBIRD 的 cb5ec4f，真 HMBIRD 调度类已编入（默认不接管），vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided，HMBIRD 真机未验收。"
             echo "- 模块：Kernel Center ${KC_VERSION}（\`${KC_NAME}\`）与 ChargeKit ${CK_VERSION}（\`${CK_NAME}\`），由 main 提交 ${MODULE_COMMIT} 构建；内核产物来自 run #${R2_RUN}（commit ${R2_COMMIT}）；模块 ZIP 内 module.prop 版本已校验。刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装这两个 ZIP，再重启一次。"
+            echo "- 同页 ChargeKit Lite ${CK_LITE_VERSION}（\`${CK_LITE_NAME}\`）：仅 dtbo，保留 BL 解锁与越狱/临时 root 检测，不绑定内核版本/环境，不含 cvchg/内核引擎；与全功能版同 ID 二选一；适合已解锁 BL + 永久 root、但不刷本项目内核的机器。"
             echo "- ChargeKit ${CK_VERSION}：双引擎环境门禁（BL/越狱/cvchg 自动选择；越狱临时 root、BL 锁定或未知时禁止写 dtbo/启动 unthrottle，并让位外部内核引擎 cvchg；BL 明确解锁且无 cvchg 时走原 dtbo 引擎）。BL 判定以 /proc/cmdline 为准，oh_my_keymint 等 resetprop 伪装不会误伤；WebUI 的应用、还原、功能/运行时开关、恒压保存与 unthrottle 写入口全部同门禁。Ace6 当前参数保持不变（PD/QC 27W、UFCS 120W、PPS 10.95A）；当前运行期仅支持 PLQ110，其他机型不写规则、维持原厂；将来扩展只允许 QC/PD 与 PPS 55W，其余原厂。v1.4.0 审计修复（cvchg 禁用/移除标记识别、旧默认迁移一次性、运行中引擎重检并释放、启动等待 300 秒上限、恒压读取失败保护、恢复原厂 dtbo 指引、11 键显示）保留；v1.4.1–v1.4.3 WebUI 性能/可视化修复：首屏 2 次 root exec、每轮 tick 1 次 exec、轮询 4 秒、dmesg 每 5 轮一次、首屏不再后台跑 dmesg/prof list；门禁禁用开关灰阶+「门禁禁用」标签、功能页顶部常显原因、应用条/恒压提示明确。Host 测试 check/engine 372/service 66/unthrottle 107/dtbo 19/pps 2 通过；真机未测试。"
             echo "- ChargeKit 来源与许可：代码基础来自 SkyBlue997/oplus-battery-kit v1.0.2 与 benbaobaoshigemi/oplus-charge-unthrottle v2.1（两上游均无 LICENSE 文件）；外部引擎/参考数据参考 aapplle/op13-cvchg（GPL-2.0-only，未并入代码；59 SKU 表在 ChargeKit docs，GPL 全文随仓库）；battery-kit 8 机型参数参考表不参与运行期。详见 ChargeKit NOTICE.md。"
             echo "- 内核引擎说明：cvchg 是外部 GPL-2.0-only 模块，不随本发布包附带；需要越狱临时 root/BL 锁定场景使用内核引擎时，请从 https://github.com/aapplle/op13-cvchg/releases 单独安装。ChargeKit 只负责检测与让位，不与 cvchg 同时写 voter。"
