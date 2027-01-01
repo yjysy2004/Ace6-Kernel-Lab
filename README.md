@@ -9,8 +9,9 @@ PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOS
 - **统一 Release [`ace6-v1.2.0`](https://github.com/yjysy2004/Ace6-Kernel-Lab/releases/tag/ace6-v1.2.0)**（正式版，Latest）同一页放两种内核与配套模块：
   - `Ace6-Stock-6.6.118-FinaSU-v1.2.0-AnyKernel3.zip`（原厂 6.6.118 基线，R2 full-root；FinaSU v2.3.0；原厂导出 9116/9116、驱动依赖 3272/3272）
   - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.2.0-AnyKernel3.zip`（uwuAOSP 6.6.142；FinaSU v2.3.0；源码 `cb5ec4f`；**真 HMBIRD 调度类已编入**，`CONFIG_HMBIRD_SCHED=y`，默认不接管；vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided）
-  - `Ace6-Kernel-Center-v2.6.19.zip`、`Ace6-ChargeKit-v1.4.3-ace6.48.zip`、`SHA256SUMS`、`RELEASE-NOTES.md`
+  - `Ace6-Kernel-Center-v2.6.19.zip`、`Ace6-ChargeKit-v1.4.3-ace6.48.zip`（全功能）、`Ace6-ChargeKit-Lite-v1.4.3-lite-ace6.48.zip`（Lite）、`SHA256SUMS`、`RELEASE-NOTES.md`
 - **ChargeKit v1.4.3-ace6.48**：Ace 6 当前参数保持不变（**PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A/120W 标签**）；双引擎环境门禁；v1.4.0 审计修复 + v1.4.1–v1.4.3 WebUI 性能/可视化修复（轮询 4 秒、首屏降载；门禁禁用开关灰阶+「门禁禁用」标签、功能页顶部常显原因、应用条/恒压提示明确）。Host 测试 check/engine 372/service 66/unthrottle 107/dtbo 19/pps 2 全过；真机未验收。
+- **ChargeKit Lite v1.4.3-lite-ace6.48**：同页另发，仅 dtbo、保留 BL 解锁与越狱/临时 root 检测，不绑定内核版本/环境，不包含 cvchg/内核引擎；适合已解锁 BL + 永久 root、但不刷本项目内核的机器；与全功能版同一模块 ID，二选一安装。Lite 行为测试 17/17 通过；真机未验收。
 - **多机型策略**：当前运行期只支持 PLQ110；其他机型不写规则、维持原厂。将来扩展只允许 **QC/PD 与 PPS 55W** 两项通用调整，其余保持原厂。参考数据（不参与运行期）：ChargeKit `docs/device-matrix-cvchg-v2.4.2-reference.md`（59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 无机型表。
 - **ChargeKit 来源与许可**：代码基础来自 SkyBlue997/oplus-battery-kit v1.0.2 与 benbaobaoshigemi/oplus-charge-unthrottle v2.1（两者当前均无 LICENSE 文件，版权归原作者）；外部引擎/参考数据参考 aapplle/op13-cvchg（GPL-2.0-only，未并入其代码；GPL 全文在 ChargeKit `docs/licenses/GPL-2.0.txt`）。详见 ChargeKit NOTICE.md。
 - **Kernel Center 页面归位**：v2.6.19 起网络页只放网络项（BBR/CAKE、低延迟、优先应用、弱网、容器 NAT/IP 转发、端口转发、网络诊断），性能页放 NTSYNC/DAMON，内核能力页放 binfmt_misc；设备上的旧 v2.6.8 截图分类问题安装同页 v2.6.19 即可解决。
