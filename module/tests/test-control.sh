@@ -288,6 +288,7 @@ export NFT_FAIL=1; out=$(run nft_nat on); unset NFT_FAIL
 echo "$out" | grep -q 'NFT_NAT_FAILED' && ok || bad "reapply NAT failure not reported: $out"
 assert_eq "$(cat "$T/proc/sys/net/ipv4/ip_forward")" 1 "reapply NAT failure keeps ip_forward"
 grep -q '^nft_nat$' "$ACE6_IPFWD_OWNERS" && ok || bad "reapply NAT failure lost existing owner"
+assert_eq "$(sed -n 's/^NFT_NAT=//p' "$ACE6_CONF")" on "reapply NAT failure restores old NFT_NAT=on"
 [ -f "$T/tables/inet.ace6_nat" ] && ok || bad "reapply NAT failure lost old table"
 run nft_nat off >/dev/null
 # forward clear without nft must fail, not pretend cleared
@@ -335,6 +336,20 @@ unset NFT_DELETE_FAIL
 [ -f "$ACE6_CONF" ] && ok || bad "uninstall failure removed conf"
 out=$(ACE6_DATA="$T/data" sh "$ROOT/ace6_kernel_center/uninstall.sh" 2>&1)
 [ ! -f "$ACE6_CONF" ] && [ ! -f "$ACE6_STATE" ] && [ ! -f "$ACE6_IPFWD_OWNERS" ] && ok || bad "uninstall success left state: $out"
+
+# netprio on/off + delete failure keeps config/table
+rm -f "$T/tables/inet.ace6_prio" "$ACE6_CONF" "$ACE6_STATE"
+out=$(run netprio on); echo "$out" | grep -q 'NETPRIO=on' && ok || bad "netprio on: $out"
+[ -f "$T/tables/inet.ace6_prio" ] && ok || bad "netprio table missing"
+assert_eq "$(sed -n 's/^NETPRIO=//p' "$ACE6_CONF")" on "netprio config on"
+run netprio off >/dev/null; [ ! -f "$T/tables/inet.ace6_prio" ] && ok || bad "netprio off table left"
+assert_eq "$(sed -n 's/^NETPRIO=//p' "$ACE6_CONF")" off "netprio config off"
+run netprio on >/dev/null
+export NFT_DELETE_FAIL=1; out=$(run netprio off); export NFT_DELETE_FAIL=0
+echo "$out" | grep -q 'NETPRIO_DELETE_FAILED' && ok || bad "netprio delete failure not reported: $out"
+[ -f "$T/tables/inet.ace6_prio" ] && ok || bad "netprio delete failure lost table"
+assert_eq "$(sed -n 's/^NETPRIO=//p' "$ACE6_CONF")" on "netprio delete failure kept config on"
+run netprio off >/dev/null 2>&1 || true
 
 # P1 read-only templates (no rules applied)
 for t in flowtable synproxy bridge; do
