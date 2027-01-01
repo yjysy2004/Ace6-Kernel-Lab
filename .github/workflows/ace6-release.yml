@@ -228,14 +228,16 @@ jobs:
           TAG="ace6-${VER}"
           if [ "$PRERELEASE" = "true" ]; then
             PRE_ARGS=(--prerelease)
+            EDIT_PRE_ARGS=(--prerelease)
             TITLE="Ace 6 · 内核 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 HMBIRD + Kernel Center / ChargeKit）"
           else
-            PRE_ARGS=(--prerelease=false)
+            PRE_ARGS=()
+            EDIT_PRE_ARGS=(--prerelease=false)
             TITLE="Ace 6 · 内核正式版 ${VER}（Stock 6.6.118 + uwuAOSP 6.6.142 HMBIRD + Kernel Center / ChargeKit）"
           fi
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" *.zip SHA256SUMS RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" "${PRE_ARGS[@]}" --title "$TITLE" --notes-file RELEASE-NOTES.md
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" "${EDIT_PRE_ARGS[@]}" --title "$TITLE" --notes-file RELEASE-NOTES.md
           else
             gh release create "$TAG" *.zip SHA256SUMS RELEASE-NOTES.md --repo "$GITHUB_REPOSITORY" "${PRE_ARGS[@]}" \
               --title "$TITLE" --notes-file RELEASE-NOTES.md
