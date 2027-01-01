@@ -151,3 +151,15 @@
 - NAT/FWD 关闭顺序：先写配置 off，再删表/释放 owner；配置写失败不改表/owner；删表失败返回失败并提示“配置已 off，表仍在”，不再出现“假成功/重启复活”。
 - 测试：NAT 重放旧配置、netprio on/off、netprio 删除失败保留配置/表；control 157 项、console、validate 全过。
 - 版本 v2.6.15 / versionCode 26015。
+
+
+# v2.6.16（失败路径与可测性收口）
+
+- 环境路径：`BINFMT_DIR`（默认 `$P/sys/fs/binfmt_misc`）、`MISC`（默认 `$P/misc`）、`NTSYNC_DEV`（默认 `/dev/ntsync`）可用 `ACE6_BINFMT_DIR/ACE6_MISC/ACE6_NTSYNC_DEV` 覆盖；设备默认行为不变。
+- 全局变量串扰：`_lock_*`/`_atomic_set`/`set_conf_many`/`nft_replace_own`/`write_verify` 内部变量全部加前缀；修掉 `set_conf` 覆盖调用者 `tmp`/`file` 的隐患（曾使 netprio 规则文件被写错、`feature_bool` 配置写失败时把旧值写进配置文件）。
+- 配置写入加锁：`$CONF.lock`/`$STATE.lock` 目录锁（PID 文件、死锁 PID 自动回收、超时返回失败）；正常写入后不残留锁。
+- `netprio`：开启改为 `nft_replace_own` 原子替换并保留旧规则回滚；配置先写、失败恢复旧配置；删除失败不再吞错。
+- `restore-all`：校验 `binfmt` 条目不再 enabled、`ntsync` 节点已移除，失败计入 `RESTORE_ERRORS` 并保留配置/状态；binfmt 目录缺失但配置有注册时记失败。
+- `service.sh`：NTSYNC/DAMON_RECLAIM/DAMON_LRU_SORT/NETPRIO/WEAKNET 统一用 `restore_control`（失败写入日志）；binfmt 失败日志带输出摘要。
+- 测试：fake binfmt_misc、fake misc+mknod、`restore-all` binfmt 成功/失败、netprio 重放失败保留旧表与配置、配置锁 stale 回收、`service.sh` 全量恢复+二次启动幂等；control 204 项、console、validate 全过。
+- 版本 v2.6.16 / versionCode 26016。

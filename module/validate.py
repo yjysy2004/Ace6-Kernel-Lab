@@ -77,7 +77,7 @@ def validate_source():
     if re.search(r'\b(eval|innerHTML)\b', js):
         raise ValueError('WebUI contains an unsafe DOM/eval pattern')
     control = (SOURCE / 'scripts/control.sh').read_text(encoding='utf-8')
-    for token in ('bbr)', 'ntsync)', 'mknod /dev/ntsync', '/proc/sys/net/ipv4/tcp_congestion_control'):
+    for token in ('bbr)', 'ntsync)', 'mknod', 'NTSYNC_DEV', '/proc/sys/net/ipv4/tcp_congestion_control'):
         if token not in control:
             raise ValueError('control helper is missing: ' + token)
     if re.search(r'\b(rm\s+-rf|mkfs|dd\s+if=|/dev/block)', control + (SOURCE / 'service.sh').read_text()):
