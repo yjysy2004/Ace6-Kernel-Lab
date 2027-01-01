@@ -660,53 +660,83 @@ valid_ipv4() {
 }
 ipfwd_now() { cat "$P/sys/net/ipv4/ip_forward" 2>/dev/null | tr -d ' \r\n'; }
 ipfwd_has_owner() { [ -f "$IPFWD_OWNERS" ] && grep -qx "$1" "$IPFWD_OWNERS" 2>/dev/null; }
+_ipfwd_drop_owner() {
+    grep -v "^$1\$" "$IPFWD_OWNERS" > "$2" 2>/dev/null
+    _ido_rc=$?
+    if [ "$_ido_rc" -gt 1 ]; then rm -f "$2"; return 1; fi
+    return 0
+}
 ipfwd_remove_owner() {
     owner=$1
     [ -f "$IPFWD_OWNERS" ] || return 0
-    tmp="$IPFWD_OWNERS.tmp.$$"
-    grep -v "^$owner\$" "$IPFWD_OWNERS" > "$tmp" 2>/dev/null
-    rc=$?
-    if [ "$rc" -gt 1 ]; then rm -f "$tmp"; return 1; fi
-    mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || { rm -f "$tmp"; return 1; }
-    return 0
+    case "$IPFWD_OWNERS" in */*) [ -d "${IPFWD_OWNERS%/*}" ] || return 1 ;; esac
+    _lock_acquire "$IPFWD_OWNERS" || return 1
+    _ipw_rc=0
+    if ! _ipfwd_drop_owner "$owner" "$IPFWD_OWNERS.tmp.$$"; then _ipw_rc=1
+    elif ! mv -f "$IPFWD_OWNERS.tmp.$$" "$IPFWD_OWNERS" 2>/dev/null; then rm -f "$IPFWD_OWNERS.tmp.$$" 2>/dev/null; _ipw_rc=1; fi
+    _lock_release "$IPFWD_OWNERS.lock"
+    return "$_ipw_rc"
 }
 ipfwd_acquire() {
     owner=$1; f="$P/sys/net/ipv4/ip_forward"
     [ -w "$f" ] || return 1
-    if [ -z "$(state_get ORIG_IP_FORWARD)" ]; then
-        state_set ORIG_IP_FORWARD "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" || return 1
-    fi
-    # Persist the owner before touching the shared sysctl; on failure remove only this owner.
     case "$IPFWD_OWNERS" in */*) [ -d "${IPFWD_OWNERS%/*}" ] || return 1 ;; esac
-    tmp="$IPFWD_OWNERS.tmp.$$"
-    : 2>/dev/null > "$tmp" || return 1
-    if [ -f "$IPFWD_OWNERS" ]; then
-        grep -v "^$owner\$" "$IPFWD_OWNERS" > "$tmp" 2>/dev/null
-        rc=$?
-        if [ "$rc" -gt 1 ]; then rm -f "$tmp"; return 1; fi
+    _lock_acquire "$IPFWD_OWNERS" || return 1
+    _ipw_rc=0
+    if [ -z "$(state_get ORIG_IP_FORWARD)" ]; then
+        state_set ORIG_IP_FORWARD "$(cat "$f" 2>/dev/null | tr -d ' \r\n')" || _ipw_rc=1
     fi
-    printf '%s\n' "$owner" 2>/dev/null >> "$tmp" || { rm -f "$tmp"; return 1; }
-    mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || { rm -f "$tmp"; return 1; }
-    if [ "$(ipfwd_now)" != "1" ]; then
+    if [ "$_ipw_rc" = 0 ]; then
+        _ipw_tmp="$IPFWD_OWNERS.tmp.$$"
+        : 2>/dev/null > "$_ipw_tmp" || _ipw_rc=1
+        if [ "$_ipw_rc" = 0 ]; then
+            if [ -f "$IPFWD_OWNERS" ]; then
+                _ipfwd_drop_owner "$owner" "$_ipw_tmp" || _ipw_rc=1
+            fi
+        fi
+        if [ "$_ipw_rc" = 0 ]; then printf '%s\n' "$owner" >> "$_ipw_tmp" 2>/dev/null || _ipw_rc=1; fi
+        if [ "$_ipw_rc" = 0 ]; then mv -f "$_ipw_tmp" "$IPFWD_OWNERS" 2>/dev/null || _ipw_rc=1; fi
+        if [ "$_ipw_rc" != 0 ]; then rm -f "$_ipw_tmp" 2>/dev/null; fi
+    fi
+    if [ "$_ipw_rc" = 0 ] && [ "$(ipfwd_now)" != "1" ]; then
         if ! write_verify "$f" 1; then
-            ipfwd_remove_owner "$owner" || true
-            if [ ! -s "$IPFWD_OWNERS" ]; then rm -f "$IPFWD_OWNERS" 2>/dev/null || true; fi
-            return 1
+            _ipw_tmp="$IPFWD_OWNERS.tmp.$$"
+            if _ipfwd_drop_owner "$owner" "$_ipw_tmp"; then mv -f "$_ipw_tmp" "$IPFWD_OWNERS" 2>/dev/null || rm -f "$_ipw_tmp" 2>/dev/null; else rm -f "$_ipw_tmp" 2>/dev/null; fi
+            [ -s "$IPFWD_OWNERS" ] || rm -f "$IPFWD_OWNERS" 2>/dev/null
+            _ipw_rc=1
         fi
     fi
-    return 0
+    _lock_release "$IPFWD_OWNERS.lock"
+    return "$_ipw_rc"
 }
 ipfwd_release() {
     owner=$1
+    case "$IPFWD_OWNERS" in */*) [ -d "${IPFWD_OWNERS%/*}" ] || return 1 ;; esac
+    _lock_acquire "$IPFWD_OWNERS" || return 1
+    _ipw_rc=0
     if [ -f "$IPFWD_OWNERS" ]; then
-        ipfwd_remove_owner "$owner" || return 1
+        if _ipfwd_drop_owner "$owner" "$IPFWD_OWNERS.tmp.$$"; then mv -f "$IPFWD_OWNERS.tmp.$$" "$IPFWD_OWNERS" 2>/dev/null || _ipw_rc=1; else _ipw_rc=1; fi
     fi
-    if [ ! -s "$IPFWD_OWNERS" ]; then
+    if [ "$_ipw_rc" = 0 ] && [ ! -s "$IPFWD_OWNERS" ]; then
         orig=$(state_get ORIG_IP_FORWARD)
-        if [ "$orig" = "0" ]; then write_verify "$P/sys/net/ipv4/ip_forward" 0 || return 1; fi
-        rm -f "$IPFWD_OWNERS" 2>/dev/null || return 1
+        if [ "$orig" = "0" ]; then write_verify "$P/sys/net/ipv4/ip_forward" 0 || _ipw_rc=1; fi
+        rm -f "$IPFWD_OWNERS" 2>/dev/null || _ipw_rc=1
     fi
-    return 0
+    _lock_release "$IPFWD_OWNERS.lock"
+    return "$_ipw_rc"
+}
+ipfwd_release_all() {
+    case "$IPFWD_OWNERS" in */*) [ -d "${IPFWD_OWNERS%/*}" ] || return 1 ;; esac
+    _lock_acquire "$IPFWD_OWNERS" || return 1
+    _ipw_rc=0
+    : 2>/dev/null > "$IPFWD_OWNERS" || _ipw_rc=1
+    if [ "$_ipw_rc" = 0 ]; then
+        orig=$(state_get ORIG_IP_FORWARD)
+        if [ "$orig" = "0" ]; then write_verify "$P/sys/net/ipv4/ip_forward" 0 || _ipw_rc=1; fi
+        rm -f "$IPFWD_OWNERS" 2>/dev/null || _ipw_rc=1
+    fi
+    _lock_release "$IPFWD_OWNERS.lock"
+    return "$_ipw_rc"
 }
 
 ip_forward() {
@@ -1161,16 +1191,10 @@ restore_all() {
         nft_delete_own inet ace6_fwd >/dev/null 2>&1 || rfail="$rfail nft_fwd"
         nft_delete_own inet ace6_prio >/dev/null 2>&1 || rfail="$rfail nft_prio"
     else
-        case "$(get_conf NFT_NAT)$(get_conf FWD_ON)" in *on*) rfail="$rfail nft_unavailable" ;; esac
+        case "$(get_conf NFT_NAT)$(get_conf FWD_ON)$(get_conf NETPRIO)" in *on*) rfail="$rfail nft_unavailable" ;; esac
     fi
     if [ -f "$IPFWD_OWNERS" ]; then
-        tmp="$IPFWD_OWNERS.tmp.$$"; : > "$tmp" 2>/dev/null || rfail="$rfail ipfwd_owner"
-        if [ -z "$(printf '%s' "$rfail" | grep ipfwd_owner)" ]; then
-            mv -f "$tmp" "$IPFWD_OWNERS" 2>/dev/null || rfail="$rfail ipfwd_owner"
-            ipfwd_release restore >/dev/null 2>&1 || rfail="$rfail ipfwd"
-        else
-            rm -f "$tmp" 2>/dev/null || true
-        fi
+        ipfwd_release_all >/dev/null 2>&1 || rfail="$rfail ipfwd"
     fi
     if [ -f "$MARK" ] && [ -c "$NTSYNC_DEV" ]; then
         rm -f "$NTSYNC_DEV" 2>/dev/null || rfail="$rfail ntsync"
