@@ -64,3 +64,8 @@
 - 真机反馈：ChargeKit v1.4.0 WebUI 打开/轮询卡顿；设备 Kernel Center v2.6.8 分类旧。前者 v1.4.1 已优化（模拟 harness 126/126，真机待验）；后者 v2.6.19 已归位（需安装新模块）。
 - uwu OTA 复核：`uwuaosp-ktm-1798767580`（17.0.203）在 Actions 全量校验通过；我们的 uwu 内核与 OTA 的 ABI/配置/DTBO/HMBIRD 符号完全兼容（详见 `uwu/OTA-VERIFY-20270101.md` 与 [uwu 文档](06-uwu-aosp.md)）。
 - Ace 6 当前参数保持不变；其他机型不写规则、维持原厂；以后扩展只允许 QC/PD 与 PPS 55W。
+
+## 2027-01-02 追加
+
+- [cvchg 与 Ace6 ChargeKit 深度对比（v2.5.0 / v2.6.0-beta.1 对 v1.4.4 全功能/Lite）](2027-01-02-cvchg-vs-chargekit.md)（源文在 ChargeKit 仓库 `docs/cvchg-vs-chargekit.md`）
+- 当日发布：ChargeKit `v1.4.4-ace6.49`（全功能 + Lite）加入左右滑动切页与切页降载；Kernel Center `v2.6.20` 加入 WebUI 左右滑动切页；正式版 `ace6-v1.2.0` 同页更新为 KC v2.6.20 + CK v1.4.4 全功能/Lite。

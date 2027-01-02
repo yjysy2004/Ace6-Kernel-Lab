@@ -16,6 +16,7 @@ PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOS
 - **ChargeKit 来源与许可**：代码基础来自 SkyBlue997/oplus-battery-kit v1.0.2 与 benbaobaoshigemi/oplus-charge-unthrottle v2.1（两者当前均无 LICENSE 文件，版权归原作者）；外部引擎/参考数据参考 aapplle/op13-cvchg（GPL-2.0-only，未并入其代码；GPL 全文在 ChargeKit `docs/licenses/GPL-2.0.txt`）。详见 ChargeKit NOTICE.md。
 - **Kernel Center 页面归位**：v2.6.19 起网络页只放网络项（BBR/CAKE、低延迟、优先应用、弱网、容器 NAT/IP 转发、端口转发、网络诊断），性能页放 NTSYNC/DAMON，内核能力页放 binfmt_misc；设备上的旧 v2.6.8 截图分类问题安装同页 v2.6.20 即可解决；v2.6.20 另加 WebUI 左右滑动切页（总览/性能/网络/监控/内核能力）。
 - **cvchg（外部内核引擎）**：GPL-2.0-only，不随包附带；需要越狱临时 root/BL 锁定场景的内核引擎时，从其 [Releases](https://github.com/aapplle/op13-cvchg/releases) 单独安装；不要在 ChargeKit unthrottle 运行时同时使用。
+- **cvchg 与 ChargeKit 深度对比（2027-01-02 版）**：[docs/ace6-kernel-lab/2027-01-02-cvchg-vs-chargekit.md](docs/ace6-kernel-lab/2027-01-02-cvchg-vs-chargekit.md)（对照 cvchg `v2.5.0`/`v2.6.0-beta.1` 与 ChargeKit `v1.4.4` 全功能/Lite；含功能矩阵、Ace 6 参数、互斥切换、安全与验证状态；源文在 ChargeKit 仓库）。
 - **HMBIRD（uwu 线）**：作者 6.6.89 HMBIRD core 到 6.6.142 的 KTM 移植；默认不启用；启用前确认 `/proc/hmbird_sched/scx_enable` 存在（取决于 DT `oplus,hmbird/version_type=HMBIRD_OGKI`），写 `1`/`0` 启停。该核心不含完整游戏策略栈，实机未验收。
 - **内核 AK3 不内嵌模块**；刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
 - **R2 与 uwu 共用 Kernel Center v2.6.20**；本次发布 CI 用 root 跑完整 Kernel Center 测试（238 项通过；x86 runner 跳过仅 aarch64 的真实 nft 用例，本地 aarch64 239 项）。v2.6.20 的 console/validate/control 239 项与构建校验通过，真机手势待验收。
