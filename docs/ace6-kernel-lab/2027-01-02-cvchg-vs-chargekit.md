@@ -1,5 +1,5 @@
-> 本页是 Ace6 ChargeKit 仓库 `docs/cvchg-vs-chargekit.md` 在 2027-01-02 的同步镜像；源文与后续更新以 ChargeKit 仓库为准（<https://github.com/yjysy2004/Ace6-ChargeKit/blob/main/docs/cvchg-vs-chargekit.md>）。
-> 2027-01-02 更新：ChargeKit 仓库已整体 GPL-2.0-only，并收编 cvchg v2.6.0-beta.1 为 `engine/` GPL 引擎（Ace 6 额外接入 PD/QC 27W 内核钩子）；本镜像已同步。
+> 本页是 Ace6 ChargeKit 仓库 `docs/cvchg-vs-chargekit.md` 的同步镜像（2027-01-02）；源文以 ChargeKit 仓库为准。
+> 同日更新：ChargeKit 仓库整体 GPL-2.0-only，收编 cvchg v2.6.0-beta.1 为 `engine/` GPL 引擎（Ace 6 默认 PD/QC 27W 内核钩子，ko_abi=11；看守读 OPLUS battery_log，等待 ko/控制器锁并随生命周期清理）；Lite 已检测 cvchg 并拒绝同装。
 
 # cvchg 与 Ace6 ChargeKit 深度对比
 
@@ -8,11 +8,11 @@
 > - **aapplle/op13-cvchg**：最新正式版 `v2.5.0`（`versionCode=157`、`ko_abi=10`，2026-12-27），最新预发布 `v2.6.0-beta.1`（`versionCode=158`、`ko_abi=10`，2026-12-31），`main` 提交 `91b9ae4`（2026-12-31），许可 GPL-2.0-only。
 > - **Ace6 ChargeKit**：`v1.4.4-ace6.49`（全功能）与 `v1.4.4-lite-ace6.49`（Lite），`versionCode=53`，提交 `2c44367`；配套 Kernel Center `v2.6.20`（充电以外的内核功能模块，不在本文功能对比内）。
 >
-> 说明：cvchg 已按 **GPL-2.0-only** 收编为本仓库的独立 GPL 引擎（`engine/`，上游 `v2.6.0-beta.1` fork；见 [engine/ACE6-FORK.md](../engine/ACE6-FORK.md)），ChargeKit dtbo 模块本身仍不内嵌 cvchg；本文只做事实对照与场景建议。cvchg 的数据来自其 README、Release 说明与配置文档；ChargeKit 的数据来自本仓库当前代码与 README。两边都仍有真机未验收项，不能把 Host 测试通过当作真机通过。
+> 说明：cvchg 已按 **GPL-2.0-only** 收编为本仓库的独立 GPL 引擎（`engine/`，上游 `v2.6.0-beta.1` fork；见 [engine/ACE6-FORK.md](../engine/ACE6-FORK.md)），ChargeKit dtbo 模块本身仍不内嵌 cvchg；本文只做事实对照与场景建议。2027-01-02 晚更新：GPL 引擎 fork 新增 Ace 6 PD/QC 27W 内核钩子（默认仅 Ace 6）；Lite 增加 cvchg 检测（拒绝/停用）。cvchg 的数据来自其 README、Release 说明与配置文档；ChargeKit 的数据来自本仓库当前代码与 README。两边都仍有真机未验收项，不能把 Host 测试通过当作真机通过。
 
 ## 0. 先给结论
 
-1. **两条路线二选一，不能叠加**：cvchg 是「内核引擎」（Rust 静态主控 + 运行期 `cvchg.ko` kprobe）；ChargeKit 是「dtbo 引擎」（`obk` 改 DTBO 规则 + unthrottle 运行时剥离投票）。全功能 ChargeKit 检测到 cvchg 会让位；**Lite 不检测 cvchg，绝不能与 cvchg 同装**。
+1. **两条路线二选一，不能叠加**：cvchg 是「内核引擎」（Rust 静态主控 + 运行期 `cvchg.ko` kprobe）；ChargeKit 是「dtbo 引擎」（`obk` 改 DTBO 规则 + unthrottle 运行时剥离投票）。全功能 ChargeKit 检测到 cvchg 会让位；**Lite 也会检测 cvchg 并拒绝安装/停止服务，仍不能与 cvchg 同装**。
 2. **适用人群不同**：ChargeKit 要求 **BL 明确解锁**，Lite 还要求**永久 root**（越狱/临时 root 直接拒绝安装）；cvchg 不写分区，**原生支持伪回锁、越狱临时 root、Magisk/Kitsune**，但要求设备有 `oplus_chg_v2` + `/proc/oplus-votable`，且 KMI 匹配其内置 `.ko` 才有完整内核钩子能力。
 3. **我们的强项是参数**：Ace 6 上保持 **PD/QC 27W、UFCS 120W / 10.95A、PPS 10.95A（120W 协议标签）**，只支持 PLQ110，规则与设备实测风险都由本仓库承担。
 4. **cvchg 的强项是功能完整性与覆盖面**：连续恒压、30s 滑窗 PI 温控与壳温注入、夜间温控、系统旁路（PLC）让渡、关机截止电压解容（Mode A1）、55W PPS 解锁、4 协议握手详情、CSV 曲线、一键脱敏诊断包、零轮询 Netlink、在线更新、多机型自动标定。
@@ -39,7 +39,7 @@
 
 | 维度 | cvchg | ChargeKit 全功能 | ChargeKit Lite |
 |---|---|---|---|
-| 引擎 | 内核引擎：零依赖 Rust 静态主控 `bin/cvchg` + 运行期可逆 `cvchg.ko`（kprobe） | 双引擎门禁：当前 PLQ110 走 dtbo 引擎（`obk` 改 DTBO + unthrottle 投票）；检测到 cvchg/越狱/BL 异常时转 kernel 并让位 | 仅 dtbo 引擎；不检测 cvchg、不绑定内核 |
+| 引擎 | 内核引擎：零依赖 Rust 静态主控 `bin/cvchg` + 运行期可逆 `cvchg.ko`（kprobe）；本仓库已收编为 GPL 引擎 fork（`engine/`），新增 Ace 6 PD/QC 27W 内核钩子 | 双引擎门禁：当前 PLQ110 走 dtbo 引擎（`obk` 改 DTBO + unthrottle 投票）；检测到 cvchg/越狱/BL 异常时转 kernel 并让位 | 仅 dtbo 引擎；检测到 cvchg 拒绝安装/停用；不绑定内核 |
 | 分区写入 | **不写任何分区**、不改 dtbo、不替换 `oplus_chg_v2.ko`；`.ko` 仅内存挂钩 | 写 **dtbo 分区**（安装/应用时）；不写 boot/vendor_boot/vbmeta；有原厂快照/救砖备份 | 写 dtbo；其余同全功能 |
 | 运行期控制 | kprobe 拦截 voter、改写协议/温度表；`/proc/oplus-votable` 强控；`/sys` 读写 | unthrottle 读 `/proc/oplus-votable` 投票并剥离指定投票者；`cv_daemon` 是可选闭环恒压守护（默认关）；`obk` 控制配置 | 同全功能 |
 | 启动/保活 | KSU/APatch/Magisk 模块服务；`/proc/<pid>` 校验、锁、`.ko_insmod_pending` 防崩溃循环、`updateJson` 在线更新 | 模块 `service.sh` 等 `sys.boot_completed` 后启动；watchdog 守护 unthrottle；无在线更新 | 同全功能 |
@@ -51,7 +51,7 @@
 
 | 功能 | cvchg（v2.5.0 / v2.6.0-beta.1） | ChargeKit v1.4.4 | 评价 |
 |---|---|---|---|
-| PD / QC | 默认**交还原厂** | 默认 `pdqc_27w`：PD/QC 3A（约 27W），`input-power-mw=27000` | 我们要 PD/QC 27W，cvchg 不提供同类默认 |
+| PD / QC | 上游默认**交还原厂**；本仓库 GPL 引擎 fork 在 Ace 6 上默认加 `pdqc_27w`（`WIRED_ICL`/`SPEC_VOTER` 2000→3000mA，等价 27W），其他机型默认关 | 默认 `pdqc_27w`：PD/QC 3A（约 27W），`input-power-mw=27000` | 我们要 PD/QC 27W；上游 cvchg 不提供，本仓库 fork 已补 |
 | UFCS | 连续 CC/CV；`UFCS_CAP_MAX` 默认 9100mA（自动按机型标定）；200ms 步进，PR 模式 10mA 精度 | 默认 `ufcs120_pps65`：UFCS 120W 上限，规则值 10.95A（120W 标签）；受 APDO/CP/温控限制 | 我们更激进；cvchg 更偏向闭环安全 |
 | PPS | 连续 CC/CV；`PPS_CAP_MAX` 默认 5000mA；500ms 周期、50/25mA 细步进；可选 `PPS_55W_UNLOCK=1` 运行期解锁 55W | 默认 PPS 软件上限 10.95A、协议标签 120W；受 APDO/CP/温控限制 | 我们的软件上限更高；cvchg 有 55W 解锁与更细步进 |
 | SVOOC / VOOC | 默认纳入加速体系；AP 100mA 去阶梯恒压 / ADSP `VOOC_CURR` 温控协同；`SVOOC_CAP_MAX` 独立 | 保留原厂 VOOC；`lock_votes`/`rm_lcf`/温度伪装默认关 | cvchg 覆盖更完整 |
@@ -90,13 +90,13 @@
 | 设备状态 | ChargeKit 全功能 | ChargeKit Lite | cvchg |
 |---|---|---|---|
 | BL 已解锁 + 永久 root + 未装 cvchg | dtbo 引擎可用 | 可用（目标用户） | 可装（需要有 oplus_chg_v2/votable 与匹配 KMI 才有完整能力） |
-| BL 已解锁 + 永久 root + 已装 cvchg | 检测到 cvchg → kernel 模式，只让位不加速 | **仍会写 dtbo/投票，禁止同装** | 接管加速 |
+| BL 已解锁 + 永久 root + 已装 cvchg | 检测到 cvchg → kernel 模式，只让位不加速 | **检测到 cvchg → 拒绝安装/停止服务，禁止同装** | 接管加速 |
 | BL 锁定 / 伪回锁 / 越狱临时 root | kernel 模式，只让位 | **安装时直接拒绝** | 可用（不写分区） |
 | 未刷本项目内核 | 全功能按环境校验（stock/r2/uwu）；Lite 不校验内核白名单 | 不限内核（PLQ110 + dtbo 可读） | 不依赖本项目内核；看 KMI 与设备条件 |
 
 - 全功能 ChargeKit 的让位链路：`engine_select` 依次判断 `jailbreak → bl-locked → bl-unknown → cvchg-present`，任一命中即 `ENGINE=kernel`、`DTBO_WRITE_ALLOWED=0`，不写 dtbo、不启动 unthrottle/cv_daemon、不做环境刷新。
 - **隐形坑**：ChargeKit 之前写入 dtbo 的规则不会因为让位/卸载自动还原；改走 cvchg 前必须先把 dtbo 还原为原厂，否则原厂充电驱动仍会读旧 dtbo 规则，与 cvchg 的恒压/温控叠加。
-- **Lite + cvchg 同装**：Lite 不检测 cvchg，会继续写 dtbo 并启动 unthrottle 抢 voter；cvchg 同时用内核钩子 + 投票，必然互相覆盖。禁止同装。
+- **Lite + cvchg 同装**：Lite 现会检测 cvchg（安装拒绝、运行跳过），但代码仍禁止同装；cvchg 同时用内核钩子 + 投票时不要与 ChargeKit unthrottle 并行。
 - **cvchg 已安装但 `.ko` 没加载**：全功能 ChargeKit 的 `cvchg_detect` 只要发现模块目录有 `bin/cvchg` 或 `bin/ko`（且无 disable/remove）就会判 `installed` 并让位；如果 cvchg 的内核模块因 KMI/权限失败未加载，结果可能是「两套都不加速」。装完 cvchg 务必看 `/sys/module/cvchg`、`dmesg` 与诊断页；确认 `CVCHG_STATE=running`。
 
 ### 5.2 切换步骤（ChargeKit → cvchg）
