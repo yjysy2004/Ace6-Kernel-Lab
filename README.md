@@ -9,19 +9,20 @@ PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOS
 - **统一 Release [`ace6-v1.2.0`](https://github.com/yjysy2004/Ace6-Kernel-Lab/releases/tag/ace6-v1.2.0)**（正式版，Latest）同一页放两种内核与配套模块：
   - `Ace6-Stock-6.6.118-FinaSU-v1.2.0-AnyKernel3.zip`（原厂 6.6.118 基线，R2 full-root；FinaSU v2.3.0；原厂导出 9116/9116、驱动依赖 3272/3272）
   - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.2.0-AnyKernel3.zip`（uwuAOSP 6.6.142；FinaSU v2.3.0；源码 `cb5ec4f`；**真 HMBIRD 调度类已编入**，`CONFIG_HMBIRD_SCHED=y`，默认不接管；vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided）
-  - `Ace6-Kernel-Center-v2.6.20.zip`、`Ace6-ChargeKit-v1.4.4-ace6.49.zip`（全功能）、`Ace6-ChargeKit-Lite-v1.4.4-lite-ace6.49.zip`（Lite）、`SHA256SUMS`、`RELEASE-NOTES.md`
+  - `Ace6-Kernel-Center-v2.6.20.zip`、`Ace6-ChargeKit-v1.4.4-ace6.49.zip`（全功能）、`Ace6-ChargeKit-Lite-v1.4.4-lite-ace6.49.zip`（Lite）、`Ace6-ChargeKit-Engine-v2.6.0-beta.1-ace6.1.zip`（GPL 引擎，cvchg fork）、`SHA256SUMS`、`RELEASE-NOTES.md`
 - **ChargeKit v1.4.4-ace6.49**：Ace 6 当前参数保持不变（**PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A/120W 标签**）；双引擎环境门禁；v1.4.0 审计修复 + v1.4.1–v1.4.4 WebUI 性能/可视化修复（轮询 4 秒、首屏降载、切页先切 DOM 再延迟加载并缓存/合并 root shell、五页左右滑动切页；门禁禁用开关灰阶+「门禁禁用」标签、功能页顶部常显原因、应用条/恒压提示明确）。Host 测试 check/engine 372/service 66/unthrottle 107/dtbo 19/pps 2 全过；真机未验收。
 - **ChargeKit Lite v1.4.4-lite-ace6.49**：同页另发，仅 dtbo、保留 BL 解锁与越狱/临时 root 检测，不绑定内核版本/环境，不包含 cvchg/内核引擎；适合已解锁 BL + 永久 root、但不刷本项目内核的机器；与全功能版同一模块 ID，二选一安装。Lite 安装时对 BL 未解锁/越狱直接拒绝安装，界面已清理 full 版“假回锁/内核引擎/cvchg”残留；Lite 行为测试 17/17 通过；真机未验收。
-- **多机型策略**：当前运行期只支持 PLQ110；其他机型不写规则、维持原厂。将来扩展只允许 **QC/PD 与 PPS 55W** 两项通用调整，其余保持原厂。参考数据（不参与运行期）：ChargeKit `docs/device-matrix-cvchg-v2.4.2-reference.md`（59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 无机型表。
-- **ChargeKit 来源与许可**：代码基础来自 SkyBlue997/oplus-battery-kit v1.0.2 与 benbaobaoshigemi/oplus-charge-unthrottle v2.1（两者当前均无 LICENSE 文件，版权归原作者）；外部引擎/参考数据参考 aapplle/op13-cvchg（GPL-2.0-only，未并入其代码；GPL 全文在 ChargeKit `docs/licenses/GPL-2.0.txt`）。详见 ChargeKit NOTICE.md。
+- **GPL 引擎 v2.6.0-beta.1-ace6.1**：`aapplle/op13-cvchg v2.6.0-beta.1` 的 GPL-2.0-only 整合 fork（模块 ID 仍为 `cvchg`；Rust 主控 + 5 KMI `.ko` 由本仓库 `engine/` 源码构建）；多机型、运行时设备树/机型自动标定、最新连续 CC/CV 算法；Ace 6 额外接入我们的 **PD/QC 27W**（`WIRED_ICL`/`SPEC_VOTER` 钩子，默认仅 Ace 6 开启）；不写分区；与 ChargeKit dtbo 二选一。ChargeKit 全功能检测到它会让位，Lite 禁止同装。
+- **多机型策略**：ChargeKit dtbo 规则只支持 PLQ110；多机型/运行时自动标定由 GPL 引擎提供（cvchg fork），Ace 6 另加 PD/QC 27W 内核钩子。将来扩展只允许 **QC/PD 与 PPS 55W** 两项通用调整，其余保持原厂。参考数据（不参与运行期）：ChargeKit `docs/device-matrix-cvchg-v2.4.2-reference.md`（59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 无机型表。
+- **ChargeKit 来源与许可**：ChargeKit 仓库自 2027-01-02 起整体 GPL-2.0-only；`engine/` 收编 aapplle/op13-cvchg v2.6.0-beta.1 的 GPL-2.0-only 源码；代码基础来自 SkyBlue997/oplus-battery-kit v1.0.2 与 benbaobaoshigemi/oplus-charge-unthrottle v2.1（两者上游无 LICENSE，保留署名）。详见 ChargeKit NOTICE.md 与 engine/ACE6-FORK.md。
 - **Kernel Center 页面归位**：v2.6.19 起网络页只放网络项（BBR/CAKE、低延迟、优先应用、弱网、容器 NAT/IP 转发、端口转发、网络诊断），性能页放 NTSYNC/DAMON，内核能力页放 binfmt_misc；设备上的旧 v2.6.8 截图分类问题安装同页 v2.6.20 即可解决；v2.6.20 另加 WebUI 左右滑动切页（总览/性能/网络/监控/内核能力）。
-- **cvchg（外部内核引擎）**：GPL-2.0-only，不随包附带；需要越狱临时 root/BL 锁定场景的内核引擎时，从其 [Releases](https://github.com/aapplle/op13-cvchg/releases) 单独安装；不要在 ChargeKit unthrottle 运行时同时使用。
-- **cvchg 与 ChargeKit 深度对比（2027-01-02 版）**：[docs/ace6-kernel-lab/2027-01-02-cvchg-vs-chargekit.md](docs/ace6-kernel-lab/2027-01-02-cvchg-vs-chargekit.md)（对照 cvchg `v2.5.0`/`v2.6.0-beta.1` 与 ChargeKit `v1.4.4` 全功能/Lite；含功能矩阵、Ace 6 参数、互斥切换、安全与验证状态；源文在 ChargeKit 仓库）。
+- **cvchg / GPL 引擎**：已收编在 ChargeKit 仓库 `engine/` 并随本页发布为 GPL 引擎 ZIP；原上游 cvchg 仍可从其 [Releases](https://github.com/aapplle/op13-cvchg/releases) 获取；不要在 ChargeKit unthrottle 运行时同时使用。
+- **cvchg 与 ChargeKit 深度对比（2027-01-02 版）**：[docs/ace6-kernel-lab/2027-01-02-cvchg-vs-chargekit.md](docs/ace6-kernel-lab/2027-01-02-cvchg-vs-chargekit.md)（对照 cvchg `v2.5.0`/`v2.6.0-beta.1` 与 ChargeKit `v1.4.4` 全功能/Lite/GPL 引擎；含功能矩阵、Ace 6 参数、互斥切换、安全与验证状态；源文在 ChargeKit 仓库）。
 - **HMBIRD（uwu 线）**：作者 6.6.89 HMBIRD core 到 6.6.142 的 KTM 移植；默认不启用；启用前确认 `/proc/hmbird_sched/scx_enable` 存在（取决于 DT `oplus,hmbird/version_type=HMBIRD_OGKI`），写 `1`/`0` 启停。该核心不含完整游戏策略栈，实机未验收。
-- **内核 AK3 不内嵌模块**；刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
+- **内核 AK3 不内嵌模块**；刷完内核重启后，在 FinaSU 管理器 → 模块 安装 Kernel Center 与 ChargeKit（dtbo）或 GPL 引擎（cvchg fork），再重启一次。
 - **R2 与 uwu 共用 Kernel Center v2.6.20**；本次发布 CI 用 root 跑完整 Kernel Center 测试（238 项通过；x86 runner 跳过仅 aarch64 的真实 nft 用例，本地 aarch64 239 项）。v2.6.20 的 console/validate/control 239 项与构建校验通过，真机手势待验收。
 - 正式 Latest 为 `ace6-v1.2.0`；旧正式 Latest `r2-daily-root-v1.0.2` 与预发布 `ace6-v1.1.5..v1.1.9` 保留作回退。**HMBIRD 与 ChargeKit 真机未验收项仍在**，刷前备份 boot。
-- 正式版页面中的 ChargeKit 已从 v1.4.0 替换为 v1.4.4（历史预发布 `ace6-v1.1.9` 仍是 v1.4.0；`ace6-v1.1.8` 为 v1.3.2）。`v1.3.1-ace6.43` 为误改（PPS 压回 55W），该 ChargeKit Release 已删除；Ace6 参数已在 v1.3.2 恢复。
+- 正式版页面中的 ChargeKit 已从 v1.4.0 替换为 v1.4.4，并新增 GPL 引擎（cvchg fork）；GPL 引擎含 Ace 6 PD/QC 27W 内核钩子（历史预发布 `ace6-v1.1.9` 仍是 v1.4.0；`ace6-v1.1.8` 为 v1.3.2）。`v1.3.1-ace6.43` 为误改（PPS 压回 55W），该 ChargeKit Release 已删除；Ace6 参数已在 v1.3.2 恢复。
 
 ## PLQ110 模块信任与无线检查
 

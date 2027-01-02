@@ -1,4 +1,5 @@
 > 本页是 Ace6 ChargeKit 仓库 `docs/cvchg-vs-chargekit.md` 在 2027-01-02 的同步镜像；源文与后续更新以 ChargeKit 仓库为准（<https://github.com/yjysy2004/Ace6-ChargeKit/blob/main/docs/cvchg-vs-chargekit.md>）。
+> 2027-01-02 更新：ChargeKit 仓库已整体 GPL-2.0-only，并收编 cvchg v2.6.0-beta.1 为 `engine/` GPL 引擎（Ace 6 额外接入 PD/QC 27W 内核钩子）；本镜像已同步。
 
 # cvchg 与 Ace6 ChargeKit 深度对比
 
@@ -7,7 +8,7 @@
 > - **aapplle/op13-cvchg**：最新正式版 `v2.5.0`（`versionCode=157`、`ko_abi=10`，2026-12-27），最新预发布 `v2.6.0-beta.1`（`versionCode=158`、`ko_abi=10`，2026-12-31），`main` 提交 `91b9ae4`（2026-12-31），许可 GPL-2.0-only。
 > - **Ace6 ChargeKit**：`v1.4.4-ace6.49`（全功能）与 `v1.4.4-lite-ace6.49`（Lite），`versionCode=53`，提交 `2c44367`；配套 Kernel Center `v2.6.20`（充电以外的内核功能模块，不在本文功能对比内）。
 >
-> 说明：cvchg 是**外部可选内核引擎**，本仓库没有并入其代码、二进制或 `.ko`；本文只做事实对照与场景建议。cvchg 的数据来自其 README、Release 说明与配置文档；ChargeKit 的数据来自本仓库当前代码与 README。两边都仍有真机未验收项，不能把 Host 测试通过当作真机通过。
+> 说明：cvchg 已按 **GPL-2.0-only** 收编为本仓库的独立 GPL 引擎（`engine/`，上游 `v2.6.0-beta.1` fork；见 [engine/ACE6-FORK.md](../engine/ACE6-FORK.md)），ChargeKit dtbo 模块本身仍不内嵌 cvchg；本文只做事实对照与场景建议。cvchg 的数据来自其 README、Release 说明与配置文档；ChargeKit 的数据来自本仓库当前代码与 README。两边都仍有真机未验收项，不能把 Host 测试通过当作真机通过。
 
 ## 0. 先给结论
 
@@ -135,7 +136,7 @@
 | P1 | 只读安全护栏/异常交还 | 补 T_FG、电压余量、过压锁存等思路 | 按 Ace 6 原厂边界重新标定，不能直接套 cvchg 阈值 |
 | P1 | 离线/插电状态事件驱动（减少轮询） | 降低 shell 轮询与电池消耗 | 可作为后续 WebUI/守护优化方向 |
 | P2 | CSV 曲线/握手详情 | 便于真机验收 | 先补数据层与导出 |
-| P3 | Rust 状态机/多机型/内核引擎 | 工程量大、跨路线风险 | 不在维持 dtbo 路线期间贸然切换；`cvchg` GPL-2.0-only 代码不能并入本仓库 |
+| P3 | Rust 状态机/多机型/内核引擎 | 工程量大、跨路线风险 | 2027-01-02 起已按 GPL-2.0-only 收编为 `engine/` 独立引擎；ChargeKit dtbo 路线继续保留，按门禁二选一 |
 
 ## 9. 文章/上游声明核对
 
@@ -162,6 +163,7 @@
 - 酷安长文（v2.4 作者自述）：<https://www.coolapk.com/feed/75770444>
 - Ace6 ChargeKit `v1.4.4-ace6.49` Release：<https://github.com/yjysy2004/Ace6-ChargeKit/releases/tag/v1.4.4-ace6.49>
 - 正式版统一页 `ace6-v1.2.0`：<https://github.com/yjysy2004/Ace6-Kernel-Lab/releases/tag/ace6-v1.2.0>
+- 本仓库 GPL 引擎 fork：`engine/ACE6-FORK.md`（cvchg v2.6.0-beta.1，GPL-2.0-only）
 
 ---
 
