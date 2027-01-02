@@ -67,3 +67,9 @@ RELEASE-NOTES.md
 - Host 模拟：`module/tests/test-control.sh` 增至 239 项，覆盖多进程配置/owner 并发、锁等待与超时、binfmt 注册成功（FIFO 模拟内核创建条目）/失败、`diagnose` 的 binfmt/ntsync/DAMON 一致性。
 - 隔离环境：`unshare -n` 下用模块自带 nft 实测 nat/fwd/prio 规则建表/列出/删除；真实 `/proc/misc` 的 ntsync minor 做临时 mknod/删除。
 - 未覆盖：SELinux、FinaSU WebView 实机表现、触控手感、真实网络/流量（需真机与 AERA 恢复环境）。
+
+## v2.6.20 测试与验证说明
+
+- WebUI 五页（总览/性能/网络/监控/内核能力）新增左右滑动切页；只认明显水平滑动（≥60px、|dx|>1.5×|dy|、≤700ms），排除按钮/链接/输入/选择/标签/pre/code/开关/横向滚动区与屏幕边缘 24px；仅 passive touch 事件，不拦截纵向滚动与点击标签。
+- Host 测试：`node module/test-console.js`、`python3 -B module/validate.py`、`sh module/tests/test-control.sh`（239 项）通过；临时 Node 触摸手势自测（5 页/+首尾/边界/排除项/passive 监听）通过；`module/build.py` 打包与 module.sha256 校验通过。
+- 未覆盖：真机 WebView 手势手感、与系统返回手势的边界；需在 FinaSU WebUI 实机确认。

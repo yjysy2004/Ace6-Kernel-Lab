@@ -813,7 +813,10 @@
     monitor: ['terminalCard', 'bridgePanel', 'usagePanel', 'attributionPanel'],
     kernel: ['kernelToolsCard', 'moduleGuide', 'configPanel', 'howtoCard']
   };
+  var PAGE_ORDER = ['overview', 'performance', 'network', 'monitor', 'kernel'];
+  var SWIPE_MIN = 60, SWIPE_EDGE = 24, SWIPE_MAX_MS = 700;
   var currentPage = 'overview';
+  var swipeStart = null, swipeBound = false;
   function showPage(name) {
     if (!PAGE_GROUPS[name]) name = 'overview';
     currentPage = name;
@@ -825,12 +828,66 @@
       if (tab) tab.className = 'page-tab' + (on ? ' on' : '');
     });
   }
+  // 左右滑动切页：只在明显、短促的水平滑动时触发；控件、文字区和横向滚动区不接管。
+  function swipeBlocked(node) {
+    var el = node;
+    while (el && el.nodeType === 1) {
+      if (el.isContentEditable) return true;
+      var tag = el.tagName || '';
+      if (/^(BUTTON|A|INPUT|TEXTAREA|SELECT|OPTION|LABEL|SUMMARY|PRE|CODE)$/.test(tag)) return true;
+      var cls = ' ' + (typeof el.className === 'string' ? el.className : '') + ' ';
+      if (cls.indexOf(' pager ') >= 0 || cls.indexOf(' page-tab ') >= 0 || cls.indexOf(' switch ') >= 0) return true;
+      if (el.getAttribute && el.getAttribute('role') === 'button') return true;
+      if (el.hasAttribute && el.hasAttribute('data-no-swipe')) return true;
+      if (el !== document.body && el !== document.documentElement && el.scrollWidth > el.clientWidth + 4 && window.getComputedStyle) {
+        var ox = window.getComputedStyle(el).overflowX;
+        if (ox === 'auto' || ox === 'scroll') return true;
+      }
+      el = el.parentNode;
+    }
+    return false;
+  }
+  function swipePage(step) {
+    var idx = PAGE_ORDER.indexOf(currentPage);
+    if (idx < 0) return;
+    var next = idx + step;
+    if (next < 0 || next >= PAGE_ORDER.length) return;
+    showPage(PAGE_ORDER[next]);
+  }
+  function onSwipeStart(e) {
+    swipeStart = null;
+    if (!e || !e.touches || e.touches.length !== 1) return;
+    var t = e.touches[0];
+    var w = window.innerWidth || 0;
+    if (w && (t.clientX < SWIPE_EDGE || t.clientX > w - SWIPE_EDGE)) return;
+    if (swipeBlocked(e.target)) return;
+    swipeStart = { x: t.clientX, y: t.clientY, at: Date.now() };
+  }
+  function onSwipeEnd(e) {
+    var g = swipeStart; swipeStart = null;
+    if (!g || !e || !e.changedTouches || !e.changedTouches.length) return;
+    var t = e.changedTouches[0];
+    var dx = t.clientX - g.x, dy = t.clientY - g.y, dt = Date.now() - g.at;
+    if (dt < 0 || dt > SWIPE_MAX_MS) return;
+    if (Math.abs(dx) < SWIPE_MIN) return;
+    if (Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+    swipePage(dx < 0 ? 1 : -1);
+  }
+  function initSwipe() {
+    if (swipeBound) return;
+    swipeBound = true;
+    var opts = { passive: true };
+    document.addEventListener('touchstart', onSwipeStart, opts);
+    document.addEventListener('touchend', onSwipeEnd, opts);
+    document.addEventListener('touchcancel', function () { swipeStart = null; }, opts);
+  }
   function initPages() {
     var map = { pageOverview: 'overview', pagePerformance: 'performance', pageNetwork: 'network', pageMonitor: 'monitor', pageKernel: 'kernel' };
     Object.keys(map).forEach(function (id) {
       var el = $(id);
       if (el) el.addEventListener('click', function () { showPage(map[id]); });
     });
+    initSwipe();
     showPage('overview');
   }
   function runDiagnose() {

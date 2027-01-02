@@ -9,18 +9,18 @@ PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOS
 - **统一 Release [`ace6-v1.2.0`](https://github.com/yjysy2004/Ace6-Kernel-Lab/releases/tag/ace6-v1.2.0)**（正式版，Latest）同一页放两种内核与配套模块：
   - `Ace6-Stock-6.6.118-FinaSU-v1.2.0-AnyKernel3.zip`（原厂 6.6.118 基线，R2 full-root；FinaSU v2.3.0；原厂导出 9116/9116、驱动依赖 3272/3272）
   - `Ace6-uwuAOSP-6.6.142-FinaSU-v1.2.0-AnyKernel3.zip`（uwuAOSP 6.6.142；FinaSU v2.3.0；源码 `cb5ec4f`；**真 HMBIRD 调度类已编入**，`CONFIG_HMBIRD_SCHED=y`，默认不接管；vendor 导入 4871 匹配 / 0 不匹配 / 707 vendor-provided）
-  - `Ace6-Kernel-Center-v2.6.19.zip`、`Ace6-ChargeKit-v1.4.3-ace6.48.zip`（全功能）、`Ace6-ChargeKit-Lite-v1.4.3-lite.1-ace6.48.zip`（Lite）、`SHA256SUMS`、`RELEASE-NOTES.md`
-- **ChargeKit v1.4.3-ace6.48**：Ace 6 当前参数保持不变（**PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A/120W 标签**）；双引擎环境门禁；v1.4.0 审计修复 + v1.4.1–v1.4.3 WebUI 性能/可视化修复（轮询 4 秒、首屏降载；门禁禁用开关灰阶+「门禁禁用」标签、功能页顶部常显原因、应用条/恒压提示明确）。Host 测试 check/engine 372/service 66/unthrottle 107/dtbo 19/pps 2 全过；真机未验收。
-- **ChargeKit Lite v1.4.3-lite.1-ace6.48**：同页另发，仅 dtbo、保留 BL 解锁与越狱/临时 root 检测，不绑定内核版本/环境，不包含 cvchg/内核引擎；适合已解锁 BL + 永久 root、但不刷本项目内核的机器；与全功能版同一模块 ID，二选一安装。Lite 安装时对 BL 未解锁/越狱直接拒绝安装，界面已清理 full 版“假回锁/内核引擎/cvchg”残留；Lite 行为测试 17/17 通过；真机未验收。
+  - `Ace6-Kernel-Center-v2.6.20.zip`、`Ace6-ChargeKit-v1.4.4-ace6.49.zip`（全功能）、`Ace6-ChargeKit-Lite-v1.4.4-lite-ace6.49.zip`（Lite）、`SHA256SUMS`、`RELEASE-NOTES.md`
+- **ChargeKit v1.4.4-ace6.49**：Ace 6 当前参数保持不变（**PD/QC 27W、UFCS 120W/10.95A、PPS 10.95A/120W 标签**）；双引擎环境门禁；v1.4.0 审计修复 + v1.4.1–v1.4.4 WebUI 性能/可视化修复（轮询 4 秒、首屏降载、切页先切 DOM 再延迟加载并缓存/合并 root shell、五页左右滑动切页；门禁禁用开关灰阶+「门禁禁用」标签、功能页顶部常显原因、应用条/恒压提示明确）。Host 测试 check/engine 372/service 66/unthrottle 107/dtbo 19/pps 2 全过；真机未验收。
+- **ChargeKit Lite v1.4.4-lite-ace6.49**：同页另发，仅 dtbo、保留 BL 解锁与越狱/临时 root 检测，不绑定内核版本/环境，不包含 cvchg/内核引擎；适合已解锁 BL + 永久 root、但不刷本项目内核的机器；与全功能版同一模块 ID，二选一安装。Lite 安装时对 BL 未解锁/越狱直接拒绝安装，界面已清理 full 版“假回锁/内核引擎/cvchg”残留；Lite 行为测试 17/17 通过；真机未验收。
 - **多机型策略**：当前运行期只支持 PLQ110；其他机型不写规则、维持原厂。将来扩展只允许 **QC/PD 与 PPS 55W** 两项通用调整，其余保持原厂。参考数据（不参与运行期）：ChargeKit `docs/device-matrix-cvchg-v2.4.2-reference.md`（59 SKU，GPL-2.0-only）与 `docs/device-matrix-battery-kit-reference.md`（battery-kit 8 机型/17 设备 ID，上游无 LICENSE）；unthrottle 无机型表。
 - **ChargeKit 来源与许可**：代码基础来自 SkyBlue997/oplus-battery-kit v1.0.2 与 benbaobaoshigemi/oplus-charge-unthrottle v2.1（两者当前均无 LICENSE 文件，版权归原作者）；外部引擎/参考数据参考 aapplle/op13-cvchg（GPL-2.0-only，未并入其代码；GPL 全文在 ChargeKit `docs/licenses/GPL-2.0.txt`）。详见 ChargeKit NOTICE.md。
-- **Kernel Center 页面归位**：v2.6.19 起网络页只放网络项（BBR/CAKE、低延迟、优先应用、弱网、容器 NAT/IP 转发、端口转发、网络诊断），性能页放 NTSYNC/DAMON，内核能力页放 binfmt_misc；设备上的旧 v2.6.8 截图分类问题安装同页 v2.6.19 即可解决。
+- **Kernel Center 页面归位**：v2.6.19 起网络页只放网络项（BBR/CAKE、低延迟、优先应用、弱网、容器 NAT/IP 转发、端口转发、网络诊断），性能页放 NTSYNC/DAMON，内核能力页放 binfmt_misc；设备上的旧 v2.6.8 截图分类问题安装同页 v2.6.20 即可解决；v2.6.20 另加 WebUI 左右滑动切页（总览/性能/网络/监控/内核能力）。
 - **cvchg（外部内核引擎）**：GPL-2.0-only，不随包附带；需要越狱临时 root/BL 锁定场景的内核引擎时，从其 [Releases](https://github.com/aapplle/op13-cvchg/releases) 单独安装；不要在 ChargeKit unthrottle 运行时同时使用。
 - **HMBIRD（uwu 线）**：作者 6.6.89 HMBIRD core 到 6.6.142 的 KTM 移植；默认不启用；启用前确认 `/proc/hmbird_sched/scx_enable` 存在（取决于 DT `oplus,hmbird/version_type=HMBIRD_OGKI`），写 `1`/`0` 启停。该核心不含完整游戏策略栈，实机未验收。
 - **内核 AK3 不内嵌模块**；刷完内核重启后，在 FinaSU 管理器 → 模块 分别安装 Kernel Center 与 ChargeKit，再重启一次。
-- **R2 与 uwu 共用 Kernel Center v2.6.19**；本次发布 CI 用 root 跑完整 Kernel Center 测试（238 项通过；x86 runner 跳过仅 aarch64 的真实 nft 用例，本地 aarch64 239 项）。
+- **R2 与 uwu 共用 Kernel Center v2.6.20**；本次发布 CI 用 root 跑完整 Kernel Center 测试（238 项通过；x86 runner 跳过仅 aarch64 的真实 nft 用例，本地 aarch64 239 项）。v2.6.20 的 console/validate/control 239 项与构建校验通过，真机手势待验收。
 - 正式 Latest 为 `ace6-v1.2.0`；旧正式 Latest `r2-daily-root-v1.0.2` 与预发布 `ace6-v1.1.5..v1.1.9` 保留作回退。**HMBIRD 与 ChargeKit 真机未验收项仍在**，刷前备份 boot。
-- 正式版页面中的 ChargeKit 已从 v1.4.0 替换为 v1.4.3（历史预发布 `ace6-v1.1.9` 仍是 v1.4.0；`ace6-v1.1.8` 为 v1.3.2）。`v1.3.1-ace6.43` 为误改（PPS 压回 55W），该 ChargeKit Release 已删除；Ace6 参数已在 v1.3.2 恢复。
+- 正式版页面中的 ChargeKit 已从 v1.4.0 替换为 v1.4.4（历史预发布 `ace6-v1.1.9` 仍是 v1.4.0；`ace6-v1.1.8` 为 v1.3.2）。`v1.3.1-ace6.43` 为误改（PPS 压回 55W），该 ChargeKit Release 已删除；Ace6 参数已在 v1.3.2 恢复。
 
 ## PLQ110 模块信任与无线检查
 
@@ -38,9 +38,9 @@ PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOS
 
 [`baseline/package_beta3.py`](baseline/package_beta3.py) 是一次性 Beta3 发布脚本，锁定了旧 Image、旧 `uname` 串和旧 ZIP 摘要，**不能用于新内核打包**。新版本由统一工作流 `ace6-release.yml` 打包：同一页放 R2 内核、uwu 内核、Kernel Center ZIP、ChargeKit ZIP；内核包固定使用 beta3 模板（校验 SHA-256），不再手工另建锁定模板。
 
-## Ace6 内核功能中心模块（Kernel Center v2.6.19（同页或独立预发布均可））
+## Ace6 内核功能中心模块（Kernel Center v2.6.20（同页或独立预发布均可））
 
-[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块；**与内核在同一个 Release 页发布，但分开安装**：内核 AnyKernel3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何包含 `module.prop` 的 ZIP，内嵌会被判成模块 ZIP）。R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具）；刷完内核重启后，在 FinaSU 管理器 → 模块 安装 `Ace6-Kernel-Center-v2.6.19.zip`（及同页 ChargeKit ZIP），再重启。不改系统分区。
+[`module/ace6_kernel_center/`](module/ace6_kernel_center/) 是 KernelSU/FinaSU 模块；**与内核在同一个 Release 页发布，但分开安装**：内核 AnyKernel3 不内嵌模块（FinaSU 的 AnyKernel3 校验拒绝任何包含 `module.prop` 的 ZIP，内嵌会被判成模块 ZIP）。R2 与 uwu 共用同一份模块（同一版本、同一脚本/工具）；刷完内核重启后，在 FinaSU 管理器 → 模块 安装 `Ace6-Kernel-Center-v2.6.20.zip`（及同页 ChargeKit ZIP），再重启。不改系统分区。
 
 - **可切换开关**：BBR+FQ（V3/V1）、CAKE 默认队列（可单独开启，也可在 BBR+FQ 开启后叠加：开启 CAKE 会替换 fq）、低延迟优先（nft DSCP，可按应用 UID，配合 CAKE）、弱网优化（TCP 参数，可还原）、NTSYNC 节点、DAMON 主动回收 / 冷热排序。
 - **网络诊断与挂载**：只读诊断面板（tc/ip/ss/nft/节点/binfmt/文件系统）；`scripts/mount-share.sh` 挂载 SMB/NFS/ISO/Btrfs/XFS 等。

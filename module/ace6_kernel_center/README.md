@@ -1,3 +1,4 @@
+> v2.6.20：WebUI 支持左右滑动切页（总览/性能/网络/监控/内核能力；明显水平滑动才触发，控件/输入/横向滚动区/屏幕边缘返回手势不接管；点击标签切换不变）。测试：console、control 239 项、validate、build 校验通过；真机手势待验收。
 > v2.6.19：锁改为原子 PID 发布并校验所有权（修并发丢更新：10 进程写入曾只剩 9 键）；无 PID 锁仅 mtime 超 30 秒回收；`binfmt register` 写 register 后短暂等待并回读（宿主用 FIFO 模拟内核创建条目测成功路径）；`diagnose` 补 `BINFMT_STATE`/`NTSYNC_STATE`/`DAMON_RECLAIM_STATE`/`DAMON_LRU_SORT_STATE`；测试加多进程配置/owner 压测、锁等待/超时、真实 nft 在隔离 netns 的建表/删表（control 239 项；x86 CI 跳过仅 aarch64 的真实 nft 用例，238 项）。
 > v2.6.18：配置锁补“无 PID 僵锁短宽限回收”；`diagnose` 增加 `IP_FWD=on` 但无 owner 的 `abnormal` 检查。测试 control 210 项。
 > v2.6.17：IP 转发 owner 文件加并发锁（`$IPFWD_OWNERS.lock`，stale PID 回收、`release_all` 统一清零并恢复）；修 `_ipfwd_drop_owner` 提前 `mv` 导致追加 owner 时丢掉已有 owner 的问题；`restore-all` 在 nft 不可用时把 `NETPRIO=on` 也计入 `nft_unavailable`（不再假成功并删配置）。测试补 owner 锁、`release_all`、nft 不可用+NETPRIO（control 208 项）。

@@ -1,3 +1,12 @@
+# v2.6.20（WebUI 左右滑动切页）
+
+- 总览/性能/网络/监控/内核能力五页支持左右滑动切换：左滑下一页、右滑上一页、首尾不循环。
+- 只在明显水平滑动（≥60px、|dx|>1.5×|dy|、≤700ms）触发；排除按钮/链接/输入/选择/标签/pre/code/开关/横向滚动区，起点距屏幕边缘 24px 内不接管（留给系统返回手势）。
+- 仅挂 touchstart/touchend/touchcancel（passive），不 preventDefault，纵向滚动与点击标签切换不变。
+- 版本 v2.6.20 / versionCode 26020；console、control 239 项、validate、build 校验通过；真机手势待验收。
+
+---
+
 # Kernel Center v2.6.1
 
 基于 v2.6.0 独立副本（原始 v2.6.0 未改动，校验清单 `v2.6.0-source.sha256`）。
