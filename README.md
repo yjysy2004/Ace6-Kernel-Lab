@@ -1,5 +1,7 @@
 # OnePlus Ace 6 · R2 / uwuAOSP 内核工程
 
+> **许可（2027-01-02 起）**：本仓库整体按 **GPL-2.0-only** 发布（见 [LICENSE](LICENSE)）。上游内核、FinaSU/SUSFS、AK3 模板、Oplus 设备树与第三方补丁保留各自版权与许可；`ChargeKit` 仓库收编的 cvchg 引擎为 GPL-2.0-only 衍生。详见 ChargeKit 仓库 `NOTICE.md` 与 `engine/ACE6-FORK.md`。
+
 PLQ110 / ossi / SM8750。产出两个内核线（Stock 6.6.118，原 R2；uwuAOSP 6.6.142）的可刷 AnyKernel3 内核包 + 配套 Kernel Center / ChargeKit 模块 ZIP（同页发布、分开安装）与离线 ABI/布局/配置门禁：R2（原厂 6.6.118 基线，root 档内建 FinaSU v2.3.0 与完整 SUSFS）和 uwuAOSP（6.6.142，FinaSU 兼容）。不修改 vendor_boot/vendor_dlkm/dtbo/vbmeta；正式版已发布；HMBIRD/ChargeKit 的真机未验收项见下，刷前备份 boot。
 
 **分支**：`main` 已合并 R2 与 uwu 两条线（原 `r2-features` / `uwu-6.6.142` 分支已合并到 `main` 并删除）；两个内核共用同一份 Kernel Center 模块、veth-bridge 脚本、nft 1.0.9 工具和文档。
